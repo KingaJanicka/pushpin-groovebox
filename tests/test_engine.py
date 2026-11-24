@@ -488,3 +488,44 @@ def test_list_surge_midi_devices_parses_process_output():
         devices = asyncio.run(engine.list_surge_midi_devices())
     assert exec_mock.call_args.args == ("pw-jack", "surge-xt-cli", "--list-devices")
     assert devices["Pushpin 3"] == 3
+
+
+# --------------------------- Pure Data scheduler (latency of each Pd node)
+
+
+def test_pd_runs_in_callback_mode_by_default(monkeypatch):
+    monkeypatch.delenv(engine.PD_SCHEDULER_ENV, raising=False)
+    args = engine.puredata_args(128, "patch.pd")
+    assert "-callback" in args
+    assert "-nocallback" not in args
+    assert args[:3] == ["pw-jack", "-p", "128"]
+    assert args[-1] == "patch.pd"
+
+
+def test_pd_nocallback_fallback_uses_a_small_fifo(monkeypatch):
+    monkeypatch.setenv(engine.PD_SCHEDULER_ENV, "nocallback")
+    monkeypatch.delenv(engine.PD_AUDIOBUF_ENV, raising=False)
+    assert engine.pd_scheduler_args() == ["-nocallback", "-audiobuf", "5"]
+    monkeypatch.setenv(engine.PD_AUDIOBUF_ENV, "10")
+    assert engine.pd_scheduler_args() == ["-nocallback", "-audiobuf", "10"]
+
+
+def test_pd_bad_settings_fall_back(monkeypatch):
+    monkeypatch.setenv(engine.PD_SCHEDULER_ENV, "bogus")
+    assert engine.pd_scheduler_args() == ["-callback"]
+    monkeypatch.setenv(engine.PD_SCHEDULER_ENV, "nocallback")
+    monkeypatch.setenv(engine.PD_AUDIOBUF_ENV, "0")
+    assert engine.pd_scheduler_args() == ["-nocallback", "-audiobuf", "5"]
+
+
+def test_pd_node_launch_uses_the_shared_flags(app, log_dir, monkeypatch):
+    monkeypatch.delenv(engine.PD_SCHEDULER_ENV, raising=False)
+    app.get_pipewire_config = AsyncMock()
+    eng = make_engine(app, index=2)
+    exec_mock = fake_exec()
+    with patch("engine.asyncio.create_subprocess_exec", exec_mock), patch(
+        "engine.asyncio.sleep", AsyncMock()
+    ), patch.object(SurgeXTEngine, "configure_duplex_node", AsyncMock()):
+        asyncio.run(eng.start_pd_node())
+    args, _ = exec_mock.call_args
+    assert list(args) == engine.puredata_args(eng.buffer_size, "./puredata_nodes/passthrough_2.pd")

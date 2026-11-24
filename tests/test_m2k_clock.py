@@ -19,7 +19,9 @@ def script(bpm: float | None, jitter: float = 0.0) -> str:
     import random
     rnd = random.Random(7)
     lines = [(0.0, f"0 176 14 {KICK}"), (0.01, "0.01 176 84 127"),           # DSND full,
-             (0.01, "0.01 176 85 0"), (0.01, "0.01 176 83 64")]               # no feedback, DTIM a 1/4 note
+             (0.01, "0.01 176 85 0"), (0.01, "0.01 176 83 64"),               # no feedback, DTIM a 1/4 note,
+             (0.01, "0.01 176 57 0")]                                         # HOLD 0 (it plays out past the
+    # note-off, timed by the tempo: the hit would be longer at a slower clock)
     if bpm:
         per, k = 60.0 / bpm / 24, 0
         while k * per < 3.0:

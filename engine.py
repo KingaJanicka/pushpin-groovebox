@@ -67,6 +67,52 @@ async def spawn_logged(name: str, *args: str) -> asyncio.subprocess.Process:
             log.close()
 
 
+# How Pure Data's audio runs. "callback" (the default): Pd computes inside
+# JACK's process callback, so a Pd node adds no delay of its own. "nocallback":
+# Pd runs its own scheduler and swaps audio with JACK through a FIFO
+# -audiobuf ms deep; every Pd node on the path adds that much latency (audio-in
+# tracks pass through two). Set PUSHPIN_PD_SCHEDULER=nocallback if Pd proves
+# unstable in callback mode; PUSHPIN_PD_AUDIOBUF sets its FIFO (ms).
+PD_SCHEDULER_ENV = "PUSHPIN_PD_SCHEDULER"
+PD_AUDIOBUF_ENV = "PUSHPIN_PD_AUDIOBUF"
+DEFAULT_PD_AUDIOBUF_MS = 5
+
+
+def pd_scheduler_args() -> list[str]:
+    """Pd flags for the scheduler chosen by $PUSHPIN_PD_SCHEDULER."""
+    mode = os.environ.get(PD_SCHEDULER_ENV, "callback").strip().lower()
+    if mode != "nocallback":
+        if mode != "callback":
+            logger.warning("%s=%r is not callback/nocallback; using callback", PD_SCHEDULER_ENV, mode)
+        return ["-callback"]
+    audiobuf = os.environ.get(PD_AUDIOBUF_ENV, "").strip()
+    if not audiobuf.isdigit() or int(audiobuf) < 1:
+        if audiobuf:
+            logger.warning("%s=%r is not a whole number of ms; using %d", PD_AUDIOBUF_ENV, audiobuf, DEFAULT_PD_AUDIOBUF_MS)
+        audiobuf = str(DEFAULT_PD_AUDIOBUF_MS)
+    return ["-nocallback", "-audiobuf", audiobuf]
+
+
+def puredata_args(buffer_size: int, patch: str) -> list[str]:
+    """Command line for a headless 16-channel Pd JACK node running ``patch``."""
+    return [
+        "pw-jack",
+        "-p",
+        f"{buffer_size}",
+        "puredata",
+        "-jack",
+        # pushpin makes every link itself (Pd would take the first JACK
+        # client with outputs, e.g. m2k-jack, for its inputs)
+        "-nojackconnect",
+        "-nogui",
+        "-rt",
+        "-channels",
+        "16",
+        *pd_scheduler_args(),
+        patch,
+    ]
+
+
 # surge-xt-cli's --midi-input takes an index into *Surge's own* device list, which
 # is ordered differently from mido/rtmidi's. On the Pi, rtmidi lists Midi Through
 # and the two Push 2 ports first, so its index for "Pushpin N" was 3 too high:
@@ -672,20 +718,7 @@ class SurgeXTEngine(Engine):
         # await asyncio.sleep(1)
         pd_proc = await spawn_logged(
             f"puredata-{self.instrument_index}",
-            "pw-jack",
-            "-p",
-            f"{self.buffer_size}",
-            "puredata",
-            "-jack",
-            # pushpin makes every link itself (Pd would take the first JACK
-            # client with outputs, e.g. m2k-jack, for its inputs)
-            "-nojackconnect",
-            "-nogui",
-            "-rt",
-            "-channels",
-            "16",
-            "-nocallback",
-            f"./puredata_nodes/passthrough_{self.instrument_index}.pd",
+            *puredata_args(self.buffer_size, f"./puredata_nodes/passthrough_{self.instrument_index}.pd"),
         )
         self.pd_process = pd_proc
         self.puredata_process_id = pd_proc.pid

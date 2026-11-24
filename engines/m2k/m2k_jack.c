@@ -24,6 +24,9 @@
  *                MONO2K's slide: the pitch glides to it (at PORT; PORT 0, a quick fixed glide), the amp,
  *                the filter's envelope and the LFOs go on. The slid-from note's note-off is then ignored;
  *                the same note again, held over itself, is a tie: the note goes on (pushpin's addition)
+ *                A note off is MONO2K's own sequencer's gate end, not a key let go: AMP HOLD and DECAY play
+ *                out their time after it (pushpin's addition: the core's MIDI path cuts them to RELEASE).
+ *                HOLD INF and DECAY 127 still end with it; all notes off (CC 120/123) still cuts the note
  *   CC 3         mute (0 = heard)
  *   CC 7         level
  *   CC 48-55     SYN A-H (the machine's own page)
@@ -964,6 +967,9 @@ static void pp_handle_midi(int t, const uint8_t *m, size_t n)
         /* a trigless note since moved the core's note away from the one holding the amp: the core no longer knows
          * this note-off is that one's (with no other key held, as the core's own path would have let go) */
         if (trk[t].note != d1 && trk[t].gate && !sq.nheld[t]) voice_off(t);
+        /* pushpin's note-off is MONO2K's sequencer's gate end, not a key let go: the gate shuts but HOLD and
+         * DECAY play out (HOLD INF and DECAY 127 still end with the gate). All notes off still cuts them */
+        if (!trk[t].gate) trk[t].let_go = 0;
         pp_amp_note[t] = -1;
         return;
     }
