@@ -114,11 +114,15 @@ export class Panel {
     const n = 36 + (7 - r) * 8 + c;
     const ij = [r, c];
     this._press(rect, ij, () => this.midi._emit("padPressed", { n, ij, velocity: 100 }),
-      () => this.midi._emit("padReleased", { n, ij, velocity: 0 }));
+      () => this.midi._emit("padReleased", { n, ij, velocity: 0 }), { slide: true });
   }
 
-  /** Press on the left button, let go on release; the right button latches it held. */
-  _press(target, id, down, up) {
+  /**
+   * Press on the left button, let go on release; the right button latches it held.
+   * slide (pads): a finger or held mouse button sliding onto it presses it and
+   * sliding off lets go, as a finger across the Push's pads plays each one.
+   */
+  _press(target, id, down, up, { slide = false } = {}) {
     const key = String(id);
     let held = false;
     target.addEventListener("pointerdown", (e) => {
@@ -127,10 +131,29 @@ export class Panel {
         this._toggleLatch(id, key, down, up);
         return;
       }
+      // A touch belongs to where it went down until it lifts: let it go, so the
+      // pads it slides onto hear it (a mouse isn't held to one element anyway)
+      if (slide) {
+        try {
+          target.releasePointerCapture(e.pointerId);
+        } catch {
+          // (not a live pointer: a test's synthetic one)
+        }
+      }
       if (this.latched.has(key)) return; // (latched: a left click doesn't let go of it)
+      // (a touch enters before it goes down, with its finger already on: the enter
+      // pressed it already)
+      if (held) return;
       held = true;
       down();
     });
+    if (slide) {
+      target.addEventListener("pointerenter", (e) => {
+        if (!(e.buttons & 1) || held || this.latched.has(key)) return;
+        held = true;
+        down();
+      });
+    }
     const release = () => {
       if (held) up();
       held = false;
