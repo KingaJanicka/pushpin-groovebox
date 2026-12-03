@@ -26,9 +26,12 @@
 .push .scr.mono { font-family: var(--push-mono); }
 .push .pad { stroke: #000; stroke-width: 0.8; cursor: pointer; outline: none; transition: fill 0.1s; }
 .push .btn.held { stroke: var(--hw-focus, #ffb347); stroke-width: 2; }
-.push .ctl:hover .btn, .push .ctl:hover .knob, .push .ctl:hover .strip,
-.push .pad:hover { stroke: var(--hw-focus, #ffb347); stroke-width: 1.6; }
-.push .ctl:hover .tri { fill: rgb(255 179 71 / 0.12); }
+/* Only with a mouse: a touch screen keeps :hover on the last thing tapped, which looks held */
+@media (hover: hover) {
+  .push .ctl:hover .btn, .push .ctl:hover .knob, .push .ctl:hover .strip,
+  .push .pad:hover { stroke: var(--hw-focus, #ffb347); stroke-width: 1.6; }
+  .push .ctl:hover .tri { fill: rgb(255 179 71 / 0.12); }
+}
 .push .ctl:focus-visible .btn, .push .ctl:focus-visible .knob, .push .ctl:focus-visible .strip,
 .push .pad:focus-visible { stroke: var(--hw-focus, #ffb347); stroke-width: 2.6; }
 .push .ctl:focus-visible .tri { fill: rgb(255 179 71 / 0.25); }
