@@ -1,0 +1,9 @@
+{
+  "name": "pushpin-pyodide-spike",
+  "private": true,
+  "type": "module",
+  "description": "Pushpin's Python modes running in Pyodide (spike)",
+  "dependencies": {
+    "pyodide": "314.0.8"
+  }
+}

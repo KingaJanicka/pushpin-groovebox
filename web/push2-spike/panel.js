@@ -1,0 +1,320 @@
+// The whole Push 2 drawn on the page: the website manual's own drawing
+// (docs/assets/push-drawing.js, styled by docs/assets/push.css), played with the
+// mouse and lit by what was actually sent to the Push. The page loads
+// push-drawing.js with a <script> before this module.
+//
+// The LEDs show the MIDI sent to the Push (showOutgoing() decodes it), in the
+// manual's colours, so the page and the hardware can be compared side by side.
+//
+// With no Push plugged in, the drawing is played with the mouse:
+//   buttons, pads     click (held while the mouse button is down)
+//   encoders          drag up/down, or scroll; touched while dragged or scrolled (a click
+//                     without moving is a quick touch, as tapping the knob)
+//   touchstrip        drag
+//   holding two things at once (Shift + pad, a step + an encoder, ...):
+//                     right-click a button or pad to latch it held, right-click again
+//                     to let go; the keyboard's Shift and Alt hold Shift and Select
+
+const PD = window.PushDrawing;
+if (!PD) throw new Error("load docs/assets/push-drawing.js before panel.js");
+
+const NS = "http://www.w3.org/2000/svg";
+
+// What the default palette's named entries look like; Pushpin redefines the
+// palette with its own colours, and those use the RGB it sent
+const NAMED_CSS = {
+  orange: "#f80", yellow: "#ee0", turquoise: "#2dd", purple: "#93f", pink: "#f6c",
+  white: "#fff", light_gray: "#aaa", dark_gray: "#555", blue: "#36f", green: "#3c3", red: "#f22",
+};
+// push2_python's default palette: a white LED's brightness for each index it names
+const DEFAULT_WHITE = { 16: 64, 48: 160, 127: 255 };
+
+// Encoder feel: one click per this many pixels dragged or scrolled
+const DRAG_PX_PER_CLICK = 4;
+const WHEEL_PX_PER_CLICK = 20;
+// A wheel-turned knob counts as touched until this long after its last notch
+const WHEEL_TOUCH_MS = 400;
+// Keyboard keys that hold a Push button while down
+const KEY_HOLDS = { Shift: "shift", Alt: "select" };
+
+const ID_BY_NAME = new Map(Object.entries(PD.PUSH2_NAMES).map(([id, name]) => [name, id]));
+
+/** A white LED at this brightness (0-255), as the manual draws one: off, dim or on. */
+function whiteLed(w) {
+  if (!w) return null;
+  return w < 128 ? PD.DIM : PD.WHITE;
+}
+
+export class Panel {
+  /**
+   * midi: the Push2Midi (its palette names the colours; its _emit fakes input).
+   * screen: the 960x160 canvas the demo draws, copied into the drawn display.
+   */
+  constructor(container, midi, screen) {
+    this.midi = midi;
+    this.screen = screen;
+    this.customRgb = new Map(); // palette index -> [r, g, b], from sysex sent
+    this.customWhite = new Map(); // palette index -> white LED brightness, from sysex sent
+    this.latched = new Map(); // id or "r,c" -> its release function, for right-click holds
+    this._releaseAll = []; // each encoder's "let go now"
+    const releaseAll = () => this._releaseAll.forEach((f) => f());
+    addEventListener("blur", releaseAll);
+    document.addEventListener("visibilitychange", () => document.hidden && releaseAll());
+    this.push = PD.build({
+      onControl: (g, id, shape) => this._wire(g, id, shape),
+      onPad: (rect, r, c) => this._wirePad(rect, r, c),
+    });
+    this.svg = this.push.svg;
+    container.appendChild(this.svg);
+    this.svg.addEventListener("contextmenu", (e) => e.preventDefault());
+
+    // The demo's canvas, copied into the drawn display every frame
+    const fo = document.createElementNS(NS, "foreignObject");
+    for (const [k, v] of Object.entries({ x: 0, y: 0, width: 960, height: 160 })) fo.setAttribute(k, v);
+    this.mini = document.createElement("canvas");
+    this.mini.width = 960;
+    this.mini.height = 160;
+    this.mini.style.cssText = "width:100%;height:100%;display:block";
+    fo.appendChild(this.mini);
+    this.push.screenSvg.appendChild(fo);
+
+    this._keyboard();
+  }
+
+  // ── input ─────────────────────────────────────────────────────────────
+
+  _wire(g, id, shape) {
+    const name = PD.PUSH2_NAMES[id];
+    const title = document.createElementNS(NS, "title");
+    g.appendChild(title);
+    if (id === "touchstrip") {
+      title.textContent = "Touchstrip: drag";
+      this._touchstrip(shape);
+    } else if (id.startsWith("enc_")) {
+      title.textContent = `${name}: drag up/down or scroll to turn`;
+      this._encoder(g, name);
+    } else {
+      title.textContent = name;
+      this._press(g, id, () => this.midi._emit("buttonPressed", { name }), () => this.midi._emit("buttonReleased", { name }));
+    }
+  }
+
+  _wirePad(rect, r, c) {
+    const n = 36 + (7 - r) * 8 + c;
+    const ij = [r, c];
+    this._press(rect, ij, () => this.midi._emit("padPressed", { n, ij, velocity: 100 }),
+      () => this.midi._emit("padReleased", { n, ij, velocity: 0 }));
+  }
+
+  /** Press on the left button, let go on release; the right button latches it held. */
+  _press(target, id, down, up) {
+    const key = String(id);
+    let held = false;
+    target.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      if (e.button === 2) {
+        this._toggleLatch(id, key, down, up);
+        return;
+      }
+      if (this.latched.has(key)) return; // (latched: a left click doesn't let go of it)
+      held = true;
+      down();
+    });
+    const release = () => {
+      if (held) up();
+      held = false;
+    };
+    target.addEventListener("pointerup", release);
+    target.addEventListener("pointerleave", release);
+  }
+
+  _toggleLatch(id, key, down, up) {
+    if (this.latched.has(key)) {
+      this.latched.get(key)();
+      this.latched.delete(key);
+      this.push.setHeld(id, false);
+    } else {
+      down();
+      this.latched.set(key, up);
+      this.push.setHeld(id, true);
+    }
+  }
+
+  _keyboard() {
+    const down = new Set();
+    const release = (id) => {
+      this.midi._emit("buttonReleased", { name: PD.PUSH2_NAMES[id] });
+      this.push.setHeld(id, false);
+    };
+    addEventListener("keydown", (e) => {
+      const id = KEY_HOLDS[e.key];
+      if (!id || down.has(id) || e.target.closest?.("input, select, textarea")) return;
+      down.add(id);
+      this.midi._emit("buttonPressed", { name: PD.PUSH2_NAMES[id] });
+      this.push.setHeld(id, true);
+    });
+    addEventListener("keyup", (e) => {
+      const id = KEY_HOLDS[e.key];
+      if (!id || !down.has(id)) return;
+      down.delete(id);
+      release(id);
+    });
+    // A key let go while the page wasn't looking still lets go of its button
+    addEventListener("blur", () => {
+      for (const id of down) release(id);
+      down.clear();
+    });
+  }
+
+  _encoder(g, name) {
+    // Touched while a finger would be on it: while it's dragged, and while the wheel
+    // turns it (until WHEEL_TOUCH_MS after the last notch, or the pointer leaving).
+    // Hovering doesn't touch it: on the Push a quick touch and release means
+    // something (with a step held, it clears that encoder's lock), and a pointer
+    // passing over knobs isn't that.
+    let dragging = false, wheeling = false, touched = false, wheelTimer = 0;
+    const touch = () => {
+      const now = dragging || wheeling;
+      if (now !== touched) {
+        touched = now;
+        this.midi._emit(now ? "encoderTouched" : "encoderReleased", { name });
+      }
+    };
+    const turn = (clicks) => {
+      // one message a click, as a slow turn of the Push's knob sends them
+      for (let i = 0; i < Math.abs(clicks); i++) this.midi._emit("encoderRotated", { name, increment: Math.sign(clicks) });
+    };
+    let lastY = 0, dragRest = 0;
+    g.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      dragging = true;
+      lastY = e.clientY;
+      dragRest = 0;
+      try {
+        g.setPointerCapture(e.pointerId);
+      } catch {
+        // (not a live pointer: a test's synthetic one)
+      }
+      g.classList.add("dragging");
+      touch();
+    });
+    g.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      dragRest += lastY - e.clientY; // up turns clockwise
+      lastY = e.clientY;
+      const clicks = Math.trunc(dragRest / DRAG_PX_PER_CLICK);
+      dragRest -= clicks * DRAG_PX_PER_CLICK;
+      turn(clicks);
+    });
+    const endDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      g.classList.remove("dragging");
+      touch();
+    };
+    // However the drag ends: let go, cancelled, capture lost
+    g.addEventListener("pointerup", endDrag);
+    g.addEventListener("pointercancel", endDrag);
+    g.addEventListener("lostpointercapture", endDrag);
+    const endWheel = () => {
+      clearTimeout(wheelTimer);
+      if (!wheeling) return;
+      wheeling = false;
+      touch();
+    };
+    let wheelRest = 0;
+    g.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      wheeling = true;
+      touch();
+      clearTimeout(wheelTimer);
+      wheelTimer = setTimeout(endWheel, WHEEL_TOUCH_MS);
+      // lines (a mouse wheel's notches, in some browsers) are a click each; pixels add up
+      const px = e.deltaMode === 1 ? e.deltaY * WHEEL_PX_PER_CLICK : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+      wheelRest -= px;
+      const clicks = Math.trunc(wheelRest / WHEEL_PX_PER_CLICK);
+      wheelRest -= clicks * WHEEL_PX_PER_CLICK;
+      turn(clicks);
+    }, { passive: false });
+    g.addEventListener("pointerleave", endWheel);
+    // The page losing the pointer (another window, a hidden tab) lets go of it too
+    this._releaseAll.push(() => { endWheel(); endDrag(); });
+  }
+
+  _touchstrip(strip) {
+    let dragging = false;
+    const send = (e) => {
+      const r = strip.getBoundingClientRect();
+      const f = 1 - Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+      this.midi._emit("touchstrip", { value: Math.round(f * 16383) - 8192 });
+    };
+    strip.addEventListener("pointerdown", (e) => {
+      dragging = true;
+      strip.setPointerCapture(e.pointerId);
+      send(e);
+    });
+    strip.addEventListener("pointermove", (e) => dragging && send(e));
+    strip.addEventListener("pointerup", () => (dragging = false));
+  }
+
+  // ── LEDs, from the bytes sent to the Push ─────────────────────────────
+
+  showOutgoing(bytes) {
+    const [status, d1, d2] = bytes;
+    if (status === 0xf0) {
+      // palette entry: F0 00 21 1D 01 01 03 idx rl rh gl gh bl bh wl wh F7
+      if (bytes[6] === 0x03) {
+        const v = (k) => bytes[k] + (bytes[k + 1] << 7);
+        this.customRgb.set(bytes[7], [v(8), v(10), v(12)]);
+        this.customWhite.set(bytes[7], v(14));
+      }
+      return;
+    }
+    const type = status & 0xf0;
+    const anim = PD.animation(status & 0x0f);
+    if (type === 0x90 && d1 >= 36 && d1 <= 99) {
+      const r = 7 - Math.floor((d1 - 36) / 8), c = (d1 - 36) % 8;
+      this.push.setPad(r, c, this._padColor(d2), { anim });
+    } else if (type === 0xb0) {
+      const name = this.midi.buttonsByCc.get(d1)?.name;
+      const id = name && ID_BY_NAME.get(name);
+      if (!id) return;
+      const css = this.midi.buttonsByName.get(name).rgb ? this._rgbButtonColor(d2) : whiteLed(this._white(d2));
+      this.push.setButton(id, css, { anim });
+    }
+  }
+
+  _rgb(idx) {
+    // A palette entry the app defined first: Pushpin's index 0 is orange, its black is 10
+    if (this.customRgb.has(idx)) return this.customRgb.get(idx);
+    if (idx === 0) return null;
+    const css = NAMED_CSS[this.midi.palette[idx]?.[0]];
+    return css || `hsl(${(idx * 37) % 360} 70% 55%)`;
+  }
+
+  _padColor(idx) {
+    const c = this._rgb(idx);
+    if (!c || typeof c === "string") return c;
+    return c.every((v) => v === 0) ? null : `rgb(${c.join(", ")})`;
+  }
+
+  /** An RGB button: a grey (Pushpin's white, gray_dark for "available") lights as the manual's white LEDs do. */
+  _rgbButtonColor(idx) {
+    const c = this._rgb(idx);
+    if (!c || typeof c === "string") return c;
+    if (c[0] === c[1] && c[1] === c[2]) return whiteLed(c[0]);   // (black: off)
+    return `rgb(${c.join(", ")})`;
+  }
+
+  _white(idx) {
+    if (this.customWhite.has(idx)) return this.customWhite.get(idx);
+    if (idx === 0) return 0;
+    return DEFAULT_WHITE[idx] ?? Math.round((idx / 127) * 255);
+  }
+
+  /** Copy the demo's screen into the drawn display; call once a frame. */
+  drawScreen() {
+    this.mini.getContext("2d").drawImage(this.screen, 0, 0);
+  }
+}

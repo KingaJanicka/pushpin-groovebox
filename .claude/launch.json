@@ -4,8 +4,38 @@
     {
       "name": "docs",
       "runtimeExecutable": "python3",
-      "runtimeArgs": ["-m", "http.server", "8411", "-d", "docs"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8411",
+        "-d",
+        "docs"
+      ],
       "port": 8411
+    },
+    {
+      "name": "push2-spike",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8412",
+        "-d",
+        "."
+      ],
+      "port": 8412
+    },
+    {
+      "name": "pyodide-spike",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8413",
+        "-d",
+        "."
+      ],
+      "port": 8413
     }
   ]
 }

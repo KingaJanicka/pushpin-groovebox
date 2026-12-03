@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import isobar as iso
 import random
 import json
@@ -17,14 +18,18 @@ _init_state_cache: dict = {}
 
 
 def init_state(path: str = INIT_STATE_FILENAME) -> dict | None:
-    """The empty-clip state from ``path`` (read once), or None when missing."""
+    """The empty-clip state from ``path`` (read once), or None when missing.
+
+    A fresh copy every call: a sequencer edits its track lists in place, so
+    handing out the cached dict made every clip loaded without a file share
+    them (an octave set on one track's step changed another's)."""
     if path not in _init_state_cache:
         try:
             with open(path) as f:
                 _init_state_cache[path] = json.load(f)
         except (OSError, ValueError):
             return None
-    return _init_state_cache[path]
+    return copy.deepcopy(_init_state_cache[path])
 
 
 def lockable_controls(device):
@@ -77,7 +82,6 @@ class SequencerMetro(object):
     aux_4: list[Any] = []
     locks: list[Any] = []
     note: list[int | None] = []
-    playhead_track: Any = None
     note_track: Any = None
     midi_out_device: Any = None
     midi_in_name: str | None = None
@@ -94,6 +98,8 @@ class SequencerMetro(object):
         self, instrument, tick_callback, playhead, send_osc_func, global_timeline, app
     ):
         self.locks = []
+        # each clip file's text as last written (save_state skips an unchanged one)
+        self._saved_text: dict[str, str] = {}
 
         # stores values per step
         for step_idx in range(default_number_of_steps):
@@ -136,37 +142,13 @@ class SequencerMetro(object):
             if item.startswith(self.name) == True:
                 self.midi_in_name = item
 
-        self.note_pattern = iso.PSeq(self.note)
         self.midi_in_device = instrument.midi_out_device
         self.midi_in_name = instrument.midi_in_name
         self.midi_out_device = instrument.midi_out_device
 
         # self.load_state()
 
-        # We should use track.update() to update the sequencers to match the pad state
-        self.playhead_track = self.timeline.schedule(
-            {
-                "action": lambda: (
-                    # tick_callback(self.name, len(self.pitch)),
-                    self.seq_playhead_update(),
-                ),
-                "duration": 0.0625,
-            }, 
-        )
-    def reschedule_playhead_tracks(self):
-        # unschedule
-        # TODO: finish this func
-        self.timeline.unschedule(self.playhead_track)
-        
-        # self.playhead_track = self.timeline.schedule(
-        #     {
-        #         "action": lambda: (
-        #             # tick_callback(self.name, len(self.pitch)),
-        #             self.seq_playhead_update(),
-        #         ),
-        #         "duration": 0.0625,
-        #     }, 
-        # )
+        self.timeline.every_step_tick(self.seq_playhead_update)
 
     def get_track_by_name(self, name):
         if name == TRACK_NAMES_METRO[0]:
@@ -239,10 +221,18 @@ class SequencerMetro(object):
             sequencer_state = self.get_state()
             if not os.path.exists(seq_filename) and sequencer_state == init_state():
                 return
+            # json.dumps: the C encoder (json.dump to a file is the pure-Python one,
+            # ~10x slower for a sequence's nested lists)
+            text = json.dumps(sequencer_state)
+            if not hasattr(self, "_saved_text"):
+                self._saved_text = {}
+            if self._saved_text.get(seq_filename) == text and os.path.exists(seq_filename):
+                return  # unchanged since it was last written
             tmp = seq_filename + ".tmp"
             with open(tmp, "w") as f:
-                json.dump(sequencer_state, f)
+                f.write(text)
             os.replace(tmp, seq_filename)  # a crash mid-save leaves the old file
+            self._saved_text[seq_filename] = text
         except Exception as e:
             print("Exception in seq save_state")
             traceback.print_exc()
@@ -307,7 +297,7 @@ class SequencerMetro(object):
         self.advance_and_evaluate_sequencer_tick()
 
     def get_current_playhead_value(self):
-        return int((iso.PCurrentTime.get_beats(self) * 4 + 0.01))  # type: ignore[arg-type]
+        return int(self.timeline.current_time * 4 + 0.01)
 
     def reset_index(self):
         self.step_index = 0
@@ -395,11 +385,11 @@ class SequencerMetro(object):
                             # pull the knob back either.
                             self.play_lock(control, float(control.value), instrument)
                     self.held_pitch, self.held_octave, self.held_velocity = pitch, octave, velocity
-                    self.timeline.schedule(
-                        {"note": pitch_and_octave, "gate": gate, "amplitude": velocity}, count=1,
+                    self.timeline.play_note(
+                        pitch_and_octave, velocity, gate,
                         # the track's active engine's port (Surge's, or its mono2k port), looked up
                         # each step so an engine switch takes effect on the next note
-                        output_device=instrument.midi_out_device
+                        device=instrument.midi_out_device
                     )
                     self.controls_to_reset.clear()
             
@@ -407,6 +397,10 @@ class SequencerMetro(object):
             # This sends the param locks, out of the prev if statement
             # so it triggers even if the gate is off
             lock_scale_value = self.lock_scale_for_step(params)
+            # Most steps have no locks: skip walking every device's controls
+            # (on the clock thread, delaying every track's next note)
+            if not self.step_has_locks(self.step_index):
+                return
             for slot_idx, slot in enumerate(instrument.slots):
                 if slot != None:
                     for device_idx, device in enumerate(instrument.devices[slot_idx]):
@@ -464,6 +458,14 @@ class SequencerMetro(object):
             print("Error in evaluate_and_play_notes")
             traceback.print_exc()
 
+
+    def step_has_locks(self, index):
+        """Whether any device has a p-lock on step ``index``."""
+        return any(
+            value is not None
+            for device_locks in self.locks[index]
+            for value in device_locks
+        )
 
     def note_for_step(self, params):
         """The (pitch, octave, velocity) the current step plays. A muted pitch,

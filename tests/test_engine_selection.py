@@ -270,6 +270,41 @@ def test_add_track_on_an_unavailable_engine_explains_and_stays_open(app, tmp_pat
     app.toggle_engine_selection_mode.assert_not_called()
 
 
+def test_an_engine_this_build_cannot_offer_is_crossed_out_explained_and_refused(menu, app, monkeypatch):
+    # The browser demo has no Surge XT: UNAVAILABLE_ENGINES says so, and why
+    import modes.engine_selection_mode as esm
+    from user_interface.recording_context import RecordingContext
+
+    monkeypatch.setattr(esm, "UNAVAILABLE_ENGINES", {SURGE: "only in the Raspberry Pi version"})
+    mode, instrument, _ = menu
+    instrument.set_active_engine(M2K)
+    app.is_mode_active.return_value = True
+    mode.activate()
+    assert mode.options() == [(SURGE, "Surge XT", False), (M2K, "Monomachine", True)]
+    mode.on_button_pressed(B.BUTTON_LEFT)
+    assert mode.on_button_pressed(B.BUTTON_ADD_TRACK) is True
+    assert instrument.active_engine_name == M2K
+    app.add_display_notification.assert_called_with("Surge XT is only in the Raspberry Pi version")
+    app.toggle_engine_selection_mode.assert_not_called()             # the menu stays open
+
+    ctx = RecordingContext()
+    mode.update_display(ctx, 960, 160)
+    drawn = repr(ctx.commands)
+    assert "only in the Raspberry Pi version" in drawn                # the reason, under the menu
+    assert "line_to" in drawn                                         # and Surge XT crossed out
+
+
+def test_with_nothing_unavailable_the_menu_draws_no_reason(menu):
+    from user_interface.recording_context import RecordingContext
+
+    mode, _, _ = menu
+    mode.activate()
+    ctx = RecordingContext()
+    mode.update_display(ctx, 960, 160)
+    assert "line_to" not in repr(ctx.commands)
+    assert "ADD TRACK: select" in repr(ctx.commands)
+
+
 def test_menu_blocks_encoders_and_passes_other_buttons(menu):
     mode, _, _ = menu
     assert mode.on_encoder_rotated(B.ENCODER_TRACK1_ENCODER, 1) is True

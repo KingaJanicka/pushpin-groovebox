@@ -305,11 +305,11 @@ class MelodicMode(definitions.PyshaMode):
                 self.add_note_being_played(midi_note, "push")
                 # print("Illuminate local note check whatever")
             # print("before MIDO")
-            msg = mido.Message(
-                "note_on",
-                note=midi_note,
-                velocity=velocity if not self.fixed_velocity_mode else 127,
-            )
+            # Accent (fixed velocity) applies to the track's own synth too, not
+            # only to the MIDI out
+            if self.fixed_velocity_mode:
+                velocity = 127
+            msg = mido.Message("note_on", note=midi_note, velocity=velocity)
             self.app.send_midi(msg)
             instrument = self.app.instrument_selection_mode.get_current_instrument_short_name()
             self.app.send_osc("/mnote", [float(midi_note), float(velocity)], instrument)

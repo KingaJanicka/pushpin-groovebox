@@ -3,6 +3,7 @@
 Each test runs in its own temp dir: the state files are relative paths.
 """
 import json
+import os
 from unittest.mock import MagicMock
 
 import push2_python.constants
@@ -88,6 +89,27 @@ def test_clip_without_file_loads_the_init_state(app):
     seq.load_state(clip=7)
     assert seq.get_state() == empty_state()
     assert seq.velocity == [False] * 64
+
+
+def test_tracks_loaded_from_the_init_state_do_not_share_lists(app):
+    """Regression: two tracks' empty clips shared the cached init lists, so an
+    octave set in place on one track's step changed the other's."""
+    t2, t5 = make_seq(app, "Pushpin 1"), make_seq(app, "Pushpin 4")
+    t2.octave[0] = 6
+    t2.pitch[3] = 2
+    assert t5.octave[0] == 4
+    assert t5.pitch[3] is False
+    assert make_seq(app, "Pushpin 2").get_state() == empty_state()
+
+
+def test_editing_an_empty_clip_in_place_still_saves_it(app, in_tmp_dir):
+    """With the init state shared, an in-place edit also edited the init, so
+    the clip compared equal to it and was never written."""
+    seq = make_seq(app)
+    seq.octave[0] = 6
+    seq.save_state(clip=0)
+    with open(in_tmp_dir / seq.get_state_filename(0)) as f:
+        assert json.load(f)["octave"][0] == 6
 
 
 def test_empty_clip_without_file_is_not_written(app, in_tmp_dir):
@@ -288,3 +310,29 @@ def test_opening_the_clip_page_saves_every_track_first(clips, app, mocker):
     mocker.patch.object(ClipSelectionMode, "list_clips", lambda self: order("list"))
     clips.activate()
     assert [c.args for c in order.call_args_list] == [("save",), ("list",)]
+
+
+def test_saving_an_unchanged_clip_again_does_not_rewrite_it(app, in_tmp_dir):
+    # Saving every clip (on exit, or the browser demo's periodic save) writes only
+    # the ones that changed
+    seq = make_seq(app)
+    seq.gate = [True] * 64
+    seq.save_state(clip=1)
+    path = in_tmp_dir / seq.get_state_filename(1)
+    os.utime(path, (1000, 1000))
+    seq.save_state(clip=1)
+    assert os.path.getmtime(path) == 1000           # same text: left alone
+    seq.gate[0] = False
+    seq.save_state(clip=1)
+    assert os.path.getmtime(path) != 1000           # changed: written
+    with open(path) as f:
+        assert json.load(f)["gate"][0] is False
+
+
+def test_saved_file_is_the_same_json_as_before(app, in_tmp_dir):
+    # json.dumps writes what json.dump did: files from older versions compare equal
+    seq = make_seq(app)
+    seq.octave[2] = 5
+    seq.save_state(clip=0)
+    with open(in_tmp_dir / seq.get_state_filename(0)) as f:
+        assert f.read() == json.dumps(seq.get_state())
