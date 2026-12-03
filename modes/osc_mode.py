@@ -361,16 +361,10 @@ class OSCMode(PyshaMode):
         
         # Only pages when you're not trying to pick a new device
         if self.app.is_mode_active(self.app.menu_mode) == False:
-            instrument = self.get_current_instrument()
-            if new_instrument_page and instrument is not None and not instrument.devices_modulation:
-                # (no second page: an instrument with no devices in slots 8-15)
-                new_instrument_page = 0
             self.instrument_page = new_instrument_page or 0
             # The pages hold different numbers of devices (mono2k's second has
-            # one, VEL): a device past the new page's last selects its first
-            devices = self.get_current_instrument_page_devices() if instrument is not None else None
-            if devices is not None and self.current_device_index_and_page[0] >= len(devices):
-                self.current_device_index_and_page = [0, 0]
+            # 3): a device past the new page's last selects its first
+            self.keep_device_selection_valid()
             self.app.buttons_need_update = True
             self.query_all_instrument_page_params()
 
@@ -380,12 +374,23 @@ class OSCMode(PyshaMode):
             device.query_all_controls()
 
     def new_instrument_selected(self):
-        pass
-        # self.query_devices()
-        # if new_instrument:
-        #     for device in new_instrument.devices:
-        #         print(device)
-        #         device.query_visible_controls()
+        # The new track's pages can hold fewer devices than the last one's (a
+        # mono2k track's second page has 3, a Surge track's more): keep the
+        # selection on a device it has, or every button press would raise
+        # IndexError in get_current_instrument_device_and_page
+        self.keep_device_selection_valid()
+
+    def keep_device_selection_valid(self) -> None:
+        """Back to the first page (and device) if the current one isn't there."""
+        instrument = self.get_current_instrument()
+        if instrument is None:
+            return
+        if self.instrument_page == 1 and not instrument.devices_modulation:
+            # (no second page: an instrument with no devices in slots 8-15)
+            self.instrument_page = 0
+        devices = self.get_current_instrument_page_devices()
+        if devices is not None and self.current_device_index_and_page[0] >= len(devices):
+            self.current_device_index_and_page = [0, 0]
 
     def activate(self):
         # self.query_devices()
