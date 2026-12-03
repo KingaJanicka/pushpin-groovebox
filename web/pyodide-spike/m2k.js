@@ -2,7 +2,9 @@
 
 export class M2KSynth {
   static async create(wasmUrl, workletUrl) {
-    const ctx = new AudioContext({ latencyHint: "interactive" });
+    // The smallest buffer the browser allows (latencyHint 0), at the output's own sample
+    // rate (none given: no resampling between the synth and the speakers)
+    const ctx = new AudioContext({ latencyHint: 0 });
     const [module] = await Promise.all([
       WebAssembly.compileStreaming(fetch(wasmUrl)),
       ctx.audioWorklet.addModule(workletUrl),
@@ -38,6 +40,11 @@ export class M2KSynth {
   /** Audio can only start from a click or key press: call this from one. */
   resume() {
     return this.ctx.state === "running" ? Promise.resolve() : this.ctx.resume();
+  }
+
+  /** What the browser says a note takes to reach the speakers: [buffer ms, output ms]. */
+  latencyMs() {
+    return [this.ctx.baseLatency || 0, this.ctx.outputLatency || 0].map((s) => Math.round(s * 1000 * 10) / 10);
   }
 
   get running() {

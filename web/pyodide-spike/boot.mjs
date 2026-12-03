@@ -5,7 +5,9 @@
 //
 // `bridge` is what Python calls (pushpin_bridge): midi_send(bytes),
 // draw(commands), measure_text(cssFont, text) -> [width, ascent, descent],
-// osc_send(port, address, args), synth_midi(portName, bytes).
+// osc_send(port, address, args), synth_midi(portName, bytes), reload(), and
+// set_routing(ports, volumePort): which MIDI port plays which mono2k track, sent
+// before Python sends the first sound.
 
 export async function bootPushpin({ loadPyodide, zip, bridge, indexURL, log = console.log }) {
   const t0 = performance.now();

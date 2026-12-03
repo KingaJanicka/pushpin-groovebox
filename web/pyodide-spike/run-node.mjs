@@ -7,8 +7,9 @@ import { readFileSync } from "node:fs";
 import { loadPyodide } from "pyodide";
 import { bootPushpin } from "./boot.mjs";
 
-const sent = { midi: 0, sysex: 0, frames: 0, drawOps: 0, osc: 0, synth: [] };
+const sent = { midi: 0, sysex: 0, frames: 0, drawOps: 0, osc: 0, synth: [], synthCC: { routed: 0, lost: 0 } };
 let lastFrame = [];
+let routing = {};
 const bridge = {
   midi_send: (bytes) => {
     const b = bytes.toJs ? bytes.toJs() : bytes;
@@ -28,8 +29,14 @@ const bridge = {
   },
   osc_send: () => sent.osc++,
   reload: () => console.log("(the app asked to restart)"),
+  set_routing: (ports) => {
+    routing = ports.toJs({ dict_converter: Object.fromEntries });
+    ports.destroy();
+  },
   synth_midi: (port, bytes) => {
     const b = bytes.toJs ? bytes.toJs() : bytes;
+    // A CC the page would play: on a routed port (sounds sent before routing is known are lost)
+    if ((b[0] & 0xf0) === 0xb0) sent.synthCC[port in routing ? "routed" : "lost"]++;
     if ((b[0] & 0xf0) === 0x90 && b[2] > 0) sent.synth.push(`${port}: note ${b[1]} vel ${b[2]}`);
   },
 };

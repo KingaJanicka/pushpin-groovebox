@@ -57,7 +57,7 @@ function setStatus(id, text, ok) {
 // ── mono2k (sound) ──────────────────────────────────────────────────────
 
 let synth = null;
-let m2kTracks = {}; // "Pushpin 0 m2k" -> 0, from Python once it's up
+let m2kTracks = {}; // "Pushpin 0 m2k" -> 0: set by Python (set_routing) before it sends any sound
 let volumePort = -1;
 try {
   synth = await M2KSynth.create("dist/m2k.wasm", "m2k-worklet.js");
@@ -75,6 +75,9 @@ function setSound() {
   if (on) {
     const db = synth.peakDb();
     text += db > -90 ? ` ${db.toFixed(0)} dB` : " (silent)";
+    // What the browser adds between a note and the speakers (outputLatency: 0 where it isn't reported)
+    const [buffer, output] = synth.latencyMs();
+    text += ` · ${synth.ctx.sampleRate / 1000} kHz, latency ${buffer} ms buffer + ${output ? output + " ms output" : "output not reported"}`;
   }
   setStatus("soundStatus", text, on);
 }
@@ -114,6 +117,13 @@ const bridge = {
     if (window.pushpinNoReload) log("(restart asked for: not reloading while pushpinNoReload is set)");
     else location.reload();
   },
+  // Which port plays which mono2k track, and where the faders go: before the first sound is sent
+  set_routing: (ports, volume) => {
+    m2kTracks = ports.toJs({ dict_converter: Object.fromEntries });
+    ports.destroy();
+    volumePort = volume;
+    log(`mono2k tracks: ${Object.entries(m2kTracks).map(([p, t]) => `${p} → ${t + 1}`).join(", ")}`);
+  },
   synth_midi: (port, bytes) => {
     const b = bytes.toJs ? bytes.toJs() : bytes;
     if (bytes.destroy) bytes.destroy();
@@ -145,16 +155,7 @@ try {
 }
 
 window.pushpin = py; // for poking at it from the console
-{
-  const web = py.pyodide.pyimport("pushpin_web");
-  const ports = web.m2k_ports();
-  m2kTracks = ports.toJs({ dict_converter: Object.fromEntries });
-  ports.destroy();
-  volumePort = web.volume_node_port();
-  web.pysha.set_main_volumes(); // (again, now that the page routes them)
-  log(`mono2k tracks: ${Object.entries(m2kTracks).map(([p, t]) => `${p} → ${t + 1}`).join(", ")}`);
-  setSound();
-}
+setSound();
 
 for (const [type, toArgs] of Object.entries(PUSH_EVENTS)) {
   midi.addEventListener(type, (e) => {

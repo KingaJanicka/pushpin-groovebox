@@ -213,7 +213,14 @@ def start(root: str = ROOT) -> None:
 
     # As app.py's main(): the track faders to the volume node (here: the page's
     # per-track gains, from OSC /vol_N on that port), and the clock to one mono2k port
+    # The page can't play a port's MIDI until it knows the port's track: tell it first
+    pushpin_bridge.set_routing(m2k_ports(), volume_node_port())
     pysha.set_main_volumes()
+    # As main(): each track's devices start on their init values, so the pages show what
+    # the engine plays (mono2k: the machine's whole INIT sound, through the CC client).
+    # run_loop() then restores the saved sounds over it.
+    for inst in pysha.instruments.values():
+        inst.init_devices_sync()
     clock_port = instrument_module.mono2k_clock_port(pysha.instruments)
     if clock_port is not None:
         clock_port.send_clock = True

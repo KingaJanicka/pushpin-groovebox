@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pushpin in the browser (Pyodide spike)</title>
+<link rel="stylesheet" href="../../docs/assets/push.css">
 <style>
   :root { color-scheme: dark; --accent: #a80838; }
   body { font: 14px/1.4 system-ui, sans-serif; background: #111; color: #ddd; margin: 0; padding: 16px 20px; }
@@ -22,28 +23,9 @@
   #panel svg { width: 100%; display: block; user-select: none; touch-action: none; }
   #log { font-family: ui-monospace, monospace; font-size: 12px; height: 560px; overflow: auto; background: #181818; border: 1px solid #2a2a2a; padding: 6px 8px; white-space: pre; }
   #loading { font-family: ui-monospace, monospace; color: #ccc; }
-  /* the drawn Push, as in ../push2-spike */
-  .push .body { fill: #303033; stroke: #1b1b1d; stroke-width: 2; }
-  .push .ctl { cursor: pointer; }
-  .push .btn { fill: #0f0f11; stroke: #000; stroke-width: 0.8; }
-  .push .tri { stroke: none; fill: transparent; }
-  .push .diamond-x { stroke: #303033; stroke-width: 1.4; pointer-events: none; }
-  .push .btn-label { font: 600 7px system-ui, sans-serif; pointer-events: none; transition: fill .1s; }
-  .push .btn-label.mid { text-anchor: middle; font-size: 6.5px; }
-  .push .icon { fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; transition: stroke .1s; }
-  .push .knob { fill: #0d0d0f; stroke: #000; stroke-width: 1; }
-  .push .knob-top { fill: #1d1d20; stroke: #2b2b2f; stroke-width: 0.8; pointer-events: none; }
-  .push .wordmark { fill: #6b6b70; font: 700 8px ui-monospace, monospace; letter-spacing: 1px; text-anchor: middle; }
-  .push .strip { fill: #050506; stroke: #000; cursor: ns-resize; }
-  .push .bezel { fill: #0b0b0c; }
-  .push .pad { stroke: #000; stroke-width: 0.8; cursor: pointer; transition: fill .1s; }
-  .push .ctl:hover .btn, .push .ctl:hover .knob, .push .strip:hover, .push .pad:hover { stroke: #ffb347; stroke-width: 1.6; }
-  .push .ctl:hover .tri { fill: rgb(255 179 71 / 0.12); }
-  .push .blink { animation: blink .5s steps(2) infinite; }
+  /* the drawn Push is the website manual's: ../../docs/assets/push.css; dragging and scrolling here */
   .push .knob-ctl { cursor: ns-resize; }
-  .push .knob-ctl.dragging .knob { stroke: #ffb347; stroke-width: 2; }
-  .push .held { stroke: #ffb347 !important; stroke-width: 2.4 !important; stroke-dasharray: 3 2; }
-  @keyframes blink { 50% { opacity: .25; } }
+  .push .strip { cursor: ns-resize; }
 </style>
 </head>
 <body>
@@ -80,6 +62,7 @@ compiled to WebAssembly). Click anywhere to start the sound, then play the drawn
   <div id="log"></div>
 </div>
 
+<script src="../../docs/assets/push-drawing.js"></script>
 <script type="module" src="main.js"></script>
 </body>
 </html>

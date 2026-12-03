@@ -11,14 +11,14 @@
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function controls() {
+  // The drawn Push is docs/assets/push-drawing.js's: each control's <g> carries its id
   const svg = document.querySelector("#panel svg");
   const byTitle = new Map();
-  for (const g of svg.querySelectorAll("g.ctl")) {
-    const t = g.querySelector("title")?.textContent;
-    if (t) byTitle.set(t.replace(/: .*$/, ""), g);
+  for (const g of svg.querySelectorAll("g.ctl[data-id]")) {
+    if (g.dataset.id !== "touchstrip") byTitle.set(g.dataset.id, g);
   }
-  const encoders = [...byTitle.keys()].filter((n) => n.endsWith("Encoder"));
-  const buttons = [...byTitle.keys()].filter((n) => !n.endsWith("Encoder"));
+  const encoders = [...byTitle.keys()].filter((n) => n.startsWith("enc_"));
+  const buttons = [...byTitle.keys()].filter((n) => !n.startsWith("enc_"));
   const pads = [...svg.querySelectorAll(".pad")];
   const strip = svg.querySelector(".strip");
   return { byTitle, encoders, buttons, pads, strip };
@@ -110,7 +110,7 @@ export async function sweep({ random = 0, seed = 1, settle = 15 } = {}) {
     const r = rnd(12);
     if (r >= 10) {
       // something held while a few other things happen: Shift/Select + pad, a step + an encoder, ...
-      const [el, label] = r === 10 ? [c.byTitle.get(["Shift", "Select"][rnd(2)]), "Shift/Select"] : holdable[rnd(holdable.length)];
+      const [el, label] = r === 10 ? [c.byTitle.get(["shift", "select"][rnd(2)]), "Shift/Select"] : holdable[rnd(holdable.length)];
       await latch(el, label);
       for (let j = 0; j < 3; j++) {
         if (rnd(2)) await hit(rnd(64));

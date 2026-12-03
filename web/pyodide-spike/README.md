@@ -5,7 +5,9 @@ in a web page through [Pyodide](https://pyodide.org). The page acts as the
 hardware:
 
 - **Drawn Push:** pads, buttons, encoders and touchstrip. It reuses
-  `../push2-spike/panel.js`; every LED shown is what Pushpin sent.
+  `../push2-spike/panel.js` on the website manual's own drawing
+  (`docs/assets/push-drawing.js` and `push.css`); every LED shown is what
+  Pushpin sent, in the manual's colours.
 - **Real Push 2 (optional):** over Web MIDI and WebUSB, using
   `../push2-spike/push2-midi.js` and `../push2-spike/push2-display.js`.
 - **The screen:** Pushpin records each frame with
@@ -29,10 +31,10 @@ cd web/pyodide-spike
 npm install                 # Pyodide (and, after the first run, numpy) in node_modules/
 python3 build.py            # bundles the app into dist/pushpin.zip, copies m2k.wasm to dist/
 node run-node.mjs           # headless check: boots it, presses Play and Note, prints what happened
-cd .. && python3 -m http.server 8413
+cd ../.. && python3 -m http.server 8413   # the repo root: the page uses docs/assets/
 ```
 
-Then open <http://localhost:8413/pyodide-spike/>. `node run-node.mjs` has to run
+Then open <http://localhost:8413/web/pyodide-spike/>. `node run-node.mjs` has to run
 once before the page works offline. It downloads numpy's wheel from the Pyodide
 CDN into `node_modules/pyodide/`, and the page loads it from there.
 
