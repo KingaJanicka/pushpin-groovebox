@@ -90,6 +90,7 @@ sys.modules["user_interface.display_process"] = _display_module
 # the modes are imported: PresetSelectionMode copies it into a class attribute.)
 ROOT = "/pushpin"
 import definitions  # noqa: E402
+import osc_controls  # noqa: E402
 
 definitions.SURGE_STATE_FOLDER = f"{ROOT}/surge_state"
 
@@ -383,6 +384,86 @@ def m2k_ports() -> dict[str, int]:
 def volume_node_port() -> int:
     """The port Pushpin sends its track faders to (/vol_<channel>, two channels a track)."""
     return int(pysha.volume_node_osc_address)
+
+
+# ── the drawn Push's knobs ──────────────────────────────────────────────
+#
+# Dragging a drawn knob maps finger travel straight onto the control's range (the
+# page draws that range), so while one is dragged its clicks are all full size:
+# the speed acceleration a real knob gets would make the drawn range wrong.
+
+_exact_knobs = False
+_accel_factor = osc_controls.EncoderAcceleration.factor
+
+
+def _factor(self, increment):
+    factor = _accel_factor(self, increment)  # (keeps the knob's speed tracking current)
+    return osc_controls.ACCEL_FAST if _exact_knobs else factor
+
+
+osc_controls.EncoderAcceleration.factor = _factor
+
+
+def exact_knobs(on: bool) -> None:
+    """While a drawn knob is dragged: every click full size, no slow-turn steps."""
+    global _exact_knobs
+    _exact_knobs = bool(on)
+
+
+# Modes that leave the 8 track encoders to the device page (any other active mode,
+# a menu or the preset browser, takes them itself)
+_DEVICE_ENCODER_MODES = {
+    "MainControlsMode", "InstrumentSelectionMode", "OSCMode", "MelodicMode",
+    "MetroSequencerMode", "RhythmicMode", "SliceNotesMode", "MuteMode",
+}
+
+
+def knob_info(encoder_name: str) -> dict | None:
+    """What a track encoder turns right now, for the page's range guide.
+
+    {label, fraction (0..1 of the range), clicks (full-size clicks from min to max)},
+    or None where the encoder doesn't turn a device control (Tempo, Swing, a held
+    step's lock, a menu).
+    """
+    from push2_python import constants
+
+    p = pysha
+    encoders = [getattr(constants, f"ENCODER_TRACK{i}_ENCODER") for i in range(1, 9)]
+    if encoder_name not in encoders:
+        return None
+    if any(type(m).__name__ not in _DEVICE_ENCODER_MODES for m in p.active_modes):
+        return None
+    metro = p.metro_sequencer_mode
+    if p.steps_held or metro.show_scale_menu or metro.disable_controls:
+        return None
+    try:
+        controls = p.osc_mode.get_current_instrument_device().get_visible_controls()
+        control = controls[encoders.index(encoder_name)]
+    except Exception:
+        return None
+    label = getattr(control, "label", "") or ""
+    value = getattr(control, "value", None) or 0.0
+    if getattr(control, "groups", None):  # OSCControlSwitch: value is the group index
+        n = len(control.groups)
+        if n < 2:
+            return None
+        per = control.clicks_per_group or osc_controls.SCALING_FACTOR / n
+        return {"label": label, "fraction": value / (n - 1), "clicks": per * (n - 1)}
+    if getattr(control, "items", None):  # OSCControlMenu: value is the item index
+        n = len(control.items)
+        if n < 2:
+            return None
+        per = 1 / control.step if control.step else osc_controls.SCALING_FACTOR / n
+        return {"label": label, "fraction": value / (n - 1), "clicks": per * (n - 1)}
+    lo, hi = getattr(control, "min", None), getattr(control, "max", None)
+    if lo is None or hi is None or hi <= lo:
+        return None  # (a spacer)
+    span = hi - lo
+    if getattr(control, "quantized", False):
+        unit = control.step if control.step is not None else span / osc_controls.SCALING_FACTOR
+    else:
+        unit = osc_controls.normal_click(lo, hi)
+    return {"label": label, "fraction": min(max((value - lo) / span, 0.0), 1.0), "clicks": span / unit}
 
 
 def open_on_gate_page() -> None:
