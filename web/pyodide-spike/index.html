@@ -46,11 +46,12 @@
   .push .knob-ctl { cursor: ns-resize; }
   .push .strip { cursor: ns-resize; }
   /* The range guide beside a dragged knob's finger (panel.js): min at the bottom, max
-     at the top, the finger at the current value */
-  .knob-guide { position: fixed; width: 14px; pointer-events: none; z-index: 10; }
+     at the top, a mark at the current value; kept inside the visible Push */
+  .knob-guide { position: absolute; width: 14px; pointer-events: none; z-index: 10; }
   .knob-guide .kg-bar { position: absolute; inset: 0; border: 1px solid #ffb347; border-radius: 7px; background: rgb(255 179 71 / 0.08); overflow: hidden; }
   .knob-guide .kg-fill { position: absolute; left: 0; right: 0; bottom: 0; background: rgb(255 179 71 / 0.45); }
   .knob-guide span { position: absolute; left: 22px; white-space: nowrap; }
+  .knob-guide .kg-mark { position: absolute; left: -4px; right: -4px; height: 2px; top: var(--kg-finger); transform: translateY(-50%); background: #fff; border-radius: 1px; }
   /* min and max sit on the bar's ends, clear of the label at the finger */
   .knob-guide .kg-max, .knob-guide .kg-min { left: 50%; transform: translateX(-50%); font: 11px ui-monospace, monospace; color: #ffb347; background: rgb(0 0 0 / 0.75); padding: 0 4px; border-radius: 3px; }
   .knob-guide .kg-max { top: -17px; } .knob-guide .kg-min { bottom: -17px; }
