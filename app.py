@@ -17,6 +17,7 @@ import logging
 import jack
 import isobar as iso
 import sequencer.isobar_threads  # noqa: F401  (before any Track exists: stops a thread leak per note)
+from sequencer.scheduler import Scheduler, tune_interpreter_for_timing
 import re
 import shutdown
 from push_connection import PushConnection
@@ -26,7 +27,7 @@ from pythonosc.udp_client import SimpleUDPClient
 from pythonosc.osc_server import AsyncIOOSCUDPServer
 from pythonosc.dispatcher import Dispatcher
 
-from engine import disconnectPipewireLink, spawn_logged
+from engine import disconnectPipewireLink, puredata_args, spawn_logged
 from modes.melodic_mode import MelodicMode
 from modes.instrument_selection_mode import InstrumentSelectionMode
 from modes.instrument import mono2k_clock_port
@@ -155,15 +156,16 @@ class PyshaApp(object):
                 if settings.get("default_midi_in_device_name") in port:
                     iso_midi_in_device_name = port
                     self.iso_midi_in = iso.MidiInputDevice(device_name=iso_midi_in_device_name)
-                    self.global_timeline = iso.Timeline(output_device=iso.DummyOutputDevice(), clock_source=self.iso_midi_in)
-                    # self.global_timeline.background()
+                    self.global_timeline = Scheduler(external=True)
+                    self.iso_midi_in.clock_target = self.global_timeline
+                    self.global_timeline.listen()
             
             if iso_midi_in_device_name == None:
-                self.global_timeline = iso.Timeline(self.tempo, output_device=iso.DummyOutputDevice())
+                self.global_timeline = Scheduler(self.tempo)
     
         except:
             if iso_midi_in_device_name == None:
-                self.global_timeline = iso.Timeline(self.tempo, output_device=iso.DummyOutputDevice())
+                self.global_timeline = Scheduler(self.tempo)
 
     
     
@@ -1136,19 +1138,7 @@ class PyshaApp(object):
     async def start_pd_node(self, file_index = 8):
         self.pd_process = await spawn_logged(
             f"puredata-{file_index}",
-            "pw-jack",
-            "-p",
-            "128",
-            "puredata",
-            "-jack",
-            # pushpin makes the volume node's links itself
-            "-nojackconnect",
-            "-nogui",
-            "-rt",
-            "-channels",
-            "16",
-            "-nocallback",
-            f"./puredata_nodes/passthrough_{file_index}.pd",
+            *puredata_args(128, f"./puredata_nodes/passthrough_{file_index}.pd"),
         )
         
         self.puredata_process_id = self.pd_process.pid
@@ -1422,6 +1412,8 @@ async def main():
 if __name__ == "__main__":
     # systemd stops the service with SIGTERM: exit through the same path as Ctrl-C
     shutdown.install_sigterm_handler()
+    # The sequencer clock thread gets the GIL within ~1 ms of waking, not 5 ms
+    tune_interpreter_for_timing()
     try:
         app = PyshaApp()
         if midi_connected_received_before_app:

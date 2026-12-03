@@ -49,12 +49,13 @@ def evaluate(seq, step, roll=1, **mutes):
     scheduled event, or None when no note was scheduled."""
     seq.params = SequencerParams(sequencer_is_playing=True, **mutes)
     seq.step_index, seq.next_step_index = step, step + 1
-    seq.timeline.schedule.reset_mock()
+    seq.timeline.play_note.reset_mock()
     with patch("sequencer.sequencer_metro.random.randint", return_value=roll):
         seq.evaluate_and_play_notes()
-    if not seq.timeline.schedule.called:
+    if not seq.timeline.play_note.called:
         return None
-    return seq.timeline.schedule.call_args[0][0]
+    note, velocity, gate = seq.timeline.play_note.call_args[0]
+    return {"note": note, "amplitude": velocity, "gate": gate}
 
 
 def play(seq, step, **mutes):

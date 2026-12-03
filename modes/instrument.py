@@ -76,7 +76,6 @@ class Instrument(PyshaMode):
     ``midi_out_device``. Both engines run all the time and both are routed
     through the volume node; the inactive one gets no notes, so it is silent.
     """
-    timeline = None
 
     def __init__(
         self,
@@ -118,11 +117,6 @@ class Instrument(PyshaMode):
 
         midi_out_idx = [self.midi_in_name in output for output in iso.get_midi_input_names()].index(
             True
-        )
-
-        self.timeline = iso.Timeline(
-            self.app.tempo,
-            output_device=self.surge_midi_out_device
         )
 
         print("MIDI", midi_out_idx, mido.get_input_names()[midi_out_idx])  # type: ignore[attr-defined]
