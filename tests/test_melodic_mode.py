@@ -226,6 +226,14 @@ def test_fixed_velocity_mode_forces_velocity_127(melodic, app):
     assert sent.velocity == 127
 
 
+def test_fixed_velocity_mode_plays_the_tracks_synth_at_127_too(melodic, app):
+    # The note that plays the track's own synth (Surge's or mono2k's /mnote),
+    # not only the MIDI out's copy
+    melodic.fixed_velocity_mode = True
+    melodic.on_pad_pressed(pad_n=0, pad_ij=(7, 0), velocity=10)
+    app.send_osc.assert_any_call("/mnote", [0.0, 127.0], "INST1")
+
+
 # --------------------------------------------------------------------------- #
 # Buttons: octave shift, accent, touchstrip mode, transport
 # --------------------------------------------------------------------------- #

@@ -282,6 +282,17 @@ def test_autosave_saves_changes_only_and_not_too_often(browser):
     assert json.load(open(slot_file(mode, 0)))["params"][17] == 21.0
 
 
+def test_forced_autosave_saves_a_change_made_just_now(browser):
+    # On exit: a sound changed within M2K_AUTOSAVE_SECONDS of the last autosave
+    mode, instrument, _, _ = browser
+    mode.autosave_m2k(now=100.0)
+    instrument.osc["client"].send_message("/cc/73", 33.0)
+    mode.autosave_m2k(now=101.0)
+    assert json.load(open(slot_file(mode, 0)))["params"][17] != 33.0  # throttled
+    mode.autosave_m2k(now=101.5, force=True)
+    assert json.load(open(slot_file(mode, 0)))["params"][17] == 33.0
+
+
 def test_leaving_the_browser_saves_the_slot(browser):
     mode, instrument, _, _ = browser
     instrument.osc["client"].send_message("/cc/73", 55.0)

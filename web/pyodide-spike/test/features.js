@@ -1,0 +1,264 @@
+// Every feature the website manual describes, checked for what it should do (not
+// only that nothing raised): through the drawn Push, and through raw Push MIDI as
+// the hardware sends it. In the page's console, after a click (for the sound):
+//
+//   const { features } = await import("./test/features.js");
+//   await features();          // -> { passed, failed: [{ name, error }] }
+//
+// It changes the demo's state (tracks, sequences, sounds) and so saves them: press
+// "Forget saved state" afterwards for a fresh start.
+
+import { harness } from "./harness.js";
+
+const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function expect(cond, what) {
+  if (!cond) throw new Error(what);
+}
+
+export async function features() {
+  const H = harness();
+  window.pushpinNoReload = true;
+  H.py(`
+m = p.metro_sequencer_mode
+ps = p.preset_selection_mode
+def grid(track, layer):
+    g = m.metro_seq_pad_state[track][layer]
+    return [''.join('#' if v is True else ('o' if v == 'Off' else ('T' if v == 'Tie' else '.')) for v in row) for row in g]
+def machine(track):
+    return p.instruments[track].osc['client'].values.get('/cc/14')
+def mutes(track):
+    return list(p.mute_mode.tracks_active[track].values())
+`);
+  const top = () => H.S().modes.at(-1);
+  const has = (mode) => H.S().modes.includes(mode);
+  const toDevices = async () => {
+    for (const b of ["browse", "session", "mute"]) {
+      const want = { browse: "PresetSelectionMode", session: "ClipSelectionMode", mute: "MuteMode" }[b];
+      if (has(want)) await H.press(b, 120);
+    }
+  };
+  const toMode = async (mode) => { await toDevices(); for (let i = 0; i < 2 && !has(mode); i++) await H.press("note", 150); };
+
+  const results = { passed: [], failed: [] };
+  const check = async (name, fn) => {
+    const errorsBefore = H.S().errors;
+    try {
+      await fn();
+      const errors = H.S().errors - errorsBefore;
+      expect(errors === 0, `${errors} error(s) in Pushpin: ${window.pushpin.state().recent_errors.at(-1)?.slice(-300)}`);
+      results.passed.push(name);
+    } catch (e) {
+      results.failed.push({ name, error: e.message });
+    }
+  };
+
+  await H.press("lower_row_1", 100);
+  await toMode("MelodicMode");
+
+  // ── global buttons ──────────────────────────────────────────────────────
+  await check("Note switches Play and the Sequencer", async () => {
+    await H.press("note", 150); expect(has("MetroSequencerMode"), "no sequencer");
+    await H.press("note", 150); expect(has("MelodicMode"), "no keyboard");
+  });
+  for (const [b, mode] of [["session", "ClipSelectionMode"], ["mute", "MuteMode"], ["browse", "PresetSelectionMode"]]) {
+    await check(`${b} opens and closes ${mode}`, async () => {
+      await H.press(b, 150); expect(top() === mode, `top is ${top()}`);
+      await H.press(b, 150); expect(!has(mode), "still open");
+    });
+  }
+  await check("Setup steps through three pages and closes", async () => {
+    const pages = [];
+    for (let i = 0; i < 3; i++) { await H.press("setup", 120); pages.push(+H.py("str(p.settings_mode.current_page)")); }
+    expect(eq(pages, [0, 1, 2]), `pages ${pages}`);
+    await H.press("setup", 150); expect(!has("SettingsMode"), "still open");
+  });
+  await check("User turns the display off and on", async () => {
+    await H.press("user", 100); expect(H.py("str(p.use_push2_display)") === "False", "still on");
+    await H.press("user", 100); expect(H.py("str(p.use_push2_display)") === "True", "still off");
+  });
+  await check("Play sequences every track with MIDI clock; stop ends the notes", async () => {
+    H.take(); await H.press("play", 1500);
+    const l = H.take();
+    expect(H.S().playing, "not playing");
+    const tracks = new Set(H.notesOn(l).map((e) => e.t));
+    expect(tracks.size === 8, `notes on ${tracks.size} tracks`);
+    const clocks = l.filter((e) => e.k === "midi" && e.b[0] === 0xf8).length;
+    expect(clocks >= 60 && clocks <= 80, `${clocks} clock pulses in 1.5 s at 120 bpm`);
+    await H.press("play", 300);
+    expect(!H.S().playing, "still playing");
+    expect(H.take().some((e) => e.k === "midi" && (e.b[0] & 0xf0) === 0xb0 && e.b[1] === 123), "no all-notes-off");
+  });
+  await check("The lower row selects the tracks", async () => {
+    for (let i = 1; i <= 8; i++) { await H.press(`lower_row_${i}`, 60); expect(H.S().track === `Pushpin ${i - 1}`, `button ${i}: ${H.S().track}`); }
+    await H.press("lower_row_1", 100);
+  });
+
+  // ── device pages and encoders ───────────────────────────────────────────
+  await check("Upper row, page and left/right buttons choose devices and pages", async () => {
+    const labels = [];
+    for (let i = 1; i <= 8; i++) { await H.press(`upper_row_${i}`, 60); labels.push(H.D().label); }
+    expect(new Set(labels).size === 8, `devices ${labels}`);
+    await H.press("upper_row_1", 80); await H.press("upper_row_1", 80);
+    const page = H.D().page;
+    await H.press("page_right", 80); await H.press("page_left", 80);
+    expect(H.D().page === 0 || H.D().page === page, `page ${H.D().page}`);
+    await H.press("right", 100); expect(H.S().ipage === 1, "right: no second row");
+    await H.press("left", 100); expect(H.S().ipage === 0, "left: no first row");
+  });
+  await check("Encoders 1-8 turn the shown controls, and the synth follows", async () => {
+    if (H.D().page !== 0) await H.press("upper_row_1", 80);
+    const before = H.D().controls.map((c) => c[1]);
+    H.take();
+    for (let i = 1; i <= 8; i++) await H.turn(`enc_${i}`, 6, 40);
+    const after = H.D().controls.map((c) => c[1]);
+    const sent = H.take().filter((e) => e.k === "midi" && e.b[1] === 98).map((e) => e.b[2]);
+    expect(after.every((v, i) => v > before[i]), `values ${before} -> ${after}`);
+    expect(new Set(sent).size === 8, `synth parameters ${[...new Set(sent)]}`);
+    for (let i = 1; i <= 8; i++) await H.turn(`enc_${i}`, -6, 40);
+  });
+  await check("Tempo encoder: a BPM a click", async () => {
+    const t = H.S().tempo; await H.turn("enc_tempo", 3); expect(H.S().tempo === t + 3, `${t} -> ${H.S().tempo}`);
+    await H.turn("enc_tempo", -3);
+  });
+  await check("Master encoder: the sound's level reaches the synth", async () => {
+    H.take(); await H.turn("enc_master", -3);
+    expect(H.take().some((e) => e.k === "midi" && e.b[1] === 98 && e.b[2] === 7), "no level change sent");
+    await H.turn("enc_master", 3);
+  });
+  await check("Swing encoder: the track's fader reaches the synth", async () => {
+    H.take(); await H.turn("enc_swing", -3);
+    expect(H.take().some((e) => e.k === "gain" && e.t === 0), "no gain sent");
+    await H.turn("enc_swing", 3);
+  });
+
+  // ── menus ───────────────────────────────────────────────────────────────
+  await check("Add Device: the arrows choose another machine", async () => {
+    const was = H.json("machine('Pushpin 0')");
+    await H.press("add_device", 150); expect(top() === "MenuMode", "no menu");
+    await H.press("right"); await H.press("right"); await H.press("add_device", 300);
+    expect(!has("MenuMode"), "menu still open");
+    expect(H.json("machine('Pushpin 0')") !== was, `machine still ${was}`);
+  });
+  await check("Add Track: Surge XT and back to mono2k, keeping its sound", async () => {
+    const was = H.json("machine('Pushpin 0')");
+    await H.press("add_track", 150); await H.press("left"); await H.press("add_track", 300);
+    expect(H.S().engine === "surge-xt-cli", `engine ${H.S().engine}`);
+    await H.press("add_track", 150); await H.press("right"); await H.press("add_track", 300);
+    expect(H.S().engine === "mono2k", `engine ${H.S().engine}`);
+    expect(H.json("machine('Pushpin 0')") === was, "sound not brought back");
+  });
+
+  // ── play mode ───────────────────────────────────────────────────────────
+  await toMode("MelodicMode");
+  await check("Play: pads are semitones across and fourths up", async () => {
+    H.take(); await H.hit(7, 0); await H.hit(7, 1); await H.hit(6, 0);
+    const [a, b, c] = H.notesOn(H.take()).map((e) => e.b[1]);
+    expect(b === a + 1 && c === a + 5, `notes ${a} ${b} ${c}`);
+  });
+  await check("Octave up and down move the keyboard by 12", async () => {
+    H.take(); await H.hit(7, 0); await H.press("octave_up", 80); await H.hit(7, 0); await H.press("octave_down", 80);
+    const [a, b] = H.notesOn(H.take()).map((e) => e.b[1]);
+    expect(b === a + 12, `notes ${a} ${b}`);
+  });
+  await check("Real Push: pad velocity reaches the synth", async () => {
+    H.take(); await H.raw([0x90, 36, 30]); await H.raw([0x80, 36, 0]); await H.raw([0x90, 36, 120]); await H.raw([0x80, 36, 0]);
+    const v = H.notesOn(H.take()).map((e) => e.b[2]);
+    expect(eq(v, [30, 120]), `velocities ${v}`);
+  });
+  await check("Accent plays every pad at full velocity", async () => {
+    await H.press("accent", 80); H.take(); await H.raw([0x90, 36, 30]); await H.raw([0x80, 36, 0]); await H.press("accent", 80);
+    const v = H.notesOn(H.take()).map((e) => e.b[2]);
+    expect(eq(v, [127]), `velocities ${v}`);
+  });
+  await check("Real Push: buttons and encoders as raw MIDI", async () => {
+    await H.raw([0xb0, 85, 127]); await H.raw([0xb0, 85, 0], 300);
+    expect(H.S().playing, "Play (CC 85) didn't start");
+    await H.raw([0xb0, 85, 127]); await H.raw([0xb0, 85, 0], 200);
+    expect(!H.S().playing, "Play didn't stop");
+    const t = H.S().tempo; await H.raw([0xb0, 14, 1], 60); expect(H.S().tempo === t + 1, "tempo encoder (CC 14)");
+    await H.raw([0xb0, 14, 127], 60);
+  });
+
+  // ── sequencer ───────────────────────────────────────────────────────────
+  await toMode("MetroSequencerMode");
+  await check("Sequencer: a pad sets its stage's pitch", async () => {
+    await H.press("1_32t", 100);
+    await H.hit(2, 6, 60); await H.sleep(150);
+    expect(H.json("grid('Pushpin 0', 'pitch')").map((r) => r[6]).join("") === "..#.....", "column 7");
+  });
+  await check("Sequencer: hold a step and turn an encoder to lock it; Delete clears it", async () => {
+    await H.padDown(4, 6, 700); await H.turn("enc_1", 5, 100); await H.padUp(4, 6, 150);
+    const locked = H.json("[v for dev in m.instrument_sequencers['Pushpin 0'].locks[6*8] for v in dev if v is not None]");
+    expect(locked.length === 1, `locks ${locked}`);
+    await H.padDown(4, 6, 700); await H.press("delete", 100); await H.padUp(4, 6, 150);
+    expect(H.json("[v for dev in m.instrument_sequencers['Pushpin 0'].locks[6*8] for v in dev if v is not None]").length === 0, "lock not cleared");
+  });
+  await check("Gate layer: Select + pad sets a stage's length, Shift + pad ties", async () => {
+    await H.press("1_16", 100);
+    await H.down("select"); await H.hit(3, 1); await H.up("select"); await H.sleep(150);
+    // (rows 3-7 are the stage's five pulses: row 3 on, rows 4-5 off unless tied before)
+    const col = H.json("grid('Pushpin 0', 'gate')").map((r) => r[1]).join("");
+    expect(col.slice(0, 3) === "..." && col[3] === "#" && /^[oT]{3}$/.test(col.slice(4, 7)), `stage length: ${col}`);
+    // Shift + a pulse toggles its tie
+    const tie = () => H.json("grid('Pushpin 0', 'gate')")[6][1];
+    const was = tie();
+    await H.down("shift"); await H.hit(6, 1); await H.up("shift"); await H.sleep(150);
+    const now = tie();
+    expect((was === "T") !== (now === "T"), `tie ${was} -> ${now}`);
+    await H.press("1_32t", 100);
+  });
+  await check("Timing page: Scale shows it, the encoders change it", async () => {
+    await H.press("scale", 120);
+    const t = () => H.json("[float(getattr(c, 'value', 0) or 0) for c in m.instrument_scale_edit_controls['Pushpin 0']]");
+    const before = t(); await H.turn("enc_1", 3); await H.turn("enc_5", 3);
+    const after = t();
+    expect(after[0] > before[0] && after[4] > before[4], "unchanged");
+    await H.turn("enc_1", -3); await H.turn("enc_5", -3);
+    await H.press("scale", 120);
+  });
+
+  // ── clips, mutes, presets, rename ───────────────────────────────────────
+  await check("Clips: a pad switches its track's clip", async () => {
+    await H.press("session", 150);
+    await H.hit(3, 4); await H.sleep(150);
+    expect(H.py("str(m.current_clip('Pushpin 4'))") === "3", "clip");
+    await H.hit(0, 4); await H.sleep(150);
+    await H.press("session", 150);
+  });
+  await check("Mutes: a pad mutes one layer of one track", async () => {
+    await H.press("mute", 150);
+    await H.hit(1, 3); await H.sleep(100);
+    expect(H.json("mutes('Pushpin 3')")[1] === false, "not muted");
+    await H.hit(1, 3); await H.sleep(100);
+    expect(H.json("mutes('Pushpin 3')")[1] === true, "not back");
+    await H.press("mute", 150);
+  });
+  await check("Presets: hold a slot, choose with the encoders, let go to load", async () => {
+    await H.press("browse", 150);
+    const was = H.json("machine('Pushpin 0')");
+    await H.padDown(4, 0, 800); await H.turn("enc_1", 2, 120); await H.turn("enc_2", 3, 120); await H.padUp(4, 0, 300);
+    expect(H.json("ps.current_slot('Pushpin 0')") === 4, "slot (the pad's row)");
+    expect(H.json("machine('Pushpin 0')") !== was, "same sound");
+  });
+  await check("Presets: Save to New, then Rename", async () => {
+    const list = () => H.json("sorted(__import__('os').listdir(ps.m2k_sounds.user_folder)) if __import__('os').path.isdir(ps.m2k_sounds.user_folder) else []");
+    const before = list();
+    await H.press("upper_row_2", 300);
+    const added = list().filter((f) => !before.includes(f));
+    expect(added.length === 1, `saved ${added}`);
+    await H.press("upper_row_3", 200);
+    expect(H.py("str(p.is_mode_active(p.rename_mode))") === "True", "no editor");
+    // Up changes the first letter; a name that's taken keeps the editor open, so
+    // go on to the next letter until one is free (as you would on the Push)
+    for (let i = 0; i < 30 && H.py("str(p.is_mode_active(p.rename_mode))") === "True"; i++) {
+      await H.press("up"); await H.press("select", 250);
+    }
+    expect(H.py("str(p.is_mode_active(p.rename_mode))") === "False", "editor still open");
+    const now = list().filter((f) => !before.includes(f));
+    expect(now.length === 1 && now[0] !== added[0], `renamed ${added} -> ${now}`);
+    if (has("PresetSelectionMode")) await H.press("browse", 150);
+  });
+
+  window.pushpinNoReload = false;
+  return { passed: results.passed.length, failed: results.failed, names: results.passed };
+}

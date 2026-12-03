@@ -183,6 +183,106 @@ class _ErrorLog(logging.Handler):
 logging.getLogger().addHandler(_ErrorLog())
 
 
+# ── Saved state ─────────────────────────────────────────────────────────
+# On the Pi, what Pushpin writes (sequences, sound slots, presets, settings, each
+# track's engine) is still there after a restart. Here the page keeps a copy in
+# the browser (IndexedDB, mounted at /persist by boot.mjs): each file under
+# SAVED_FILES/<its path>. restore_saved() puts it back before the app starts;
+# save_changes() copies what the app has written since, and drops what it deleted.
+SAVED_FILES = "/persist/files"
+_saved_since: float | None = None
+
+
+def _saved_roots(root: str) -> list[tuple[str, bool]]:
+    """(path, whole tree?) of what Pushpin writes: its own files at the top of the
+    app folder and the surge_state folder, and the user config folder."""
+    return [(root, False), (definitions.SURGE_STATE_FOLDER, True), (definitions.USER_CONFIG_FOLDER, True)]
+
+
+def _files(path: str, tree: bool):
+    if not os.path.isdir(path):
+        return
+    if tree:
+        for dirpath, _, names in os.walk(path):
+            for name in names:
+                yield os.path.join(dirpath, name)
+    else:
+        for name in os.listdir(path):
+            full = os.path.join(path, name)
+            if os.path.isfile(full):
+                yield full
+
+
+def restore_saved(saved: str = SAVED_FILES) -> int:
+    """Put the saved files back where the app keeps them; how many."""
+    import shutil
+
+    global _saved_since
+    n = 0
+    for dirpath, _, names in os.walk(saved):
+        for name in names:
+            src = os.path.join(dirpath, name)
+            dst = "/" + os.path.relpath(src, saved)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copyfile(src, dst)
+            n += 1
+    _saved_since = time.time()
+    return n
+
+
+_events_at_save = -1
+
+
+def save_changes(root: str = ROOT, saved: str = SAVED_FILES, force: bool = False) -> int:
+    """Copy what the app wrote since start-up (or since it was restored) into the
+    saved copy, and drop saved files the app has deleted; how many changed.
+    Nothing changes without input from the Push, so with none since the last
+    save (and not ``force``) it does nothing: it costs the clock a few ms."""
+    global _events_at_save
+    if not force and stats["events"] == _events_at_save:
+        return 0
+    _events_at_save = stats["events"]
+    import shutil
+
+    import shutdown
+
+    # What the Pi saves when Pushpin stops (each track's sequence, the SCALE
+    # page): a page can close at any moment, so on every save
+    if pysha is not None:
+        shutdown.save_on_exit(pysha)
+    since = _saved_since if _saved_since is not None else 0.0
+    changed = 0
+    for path, tree in _saved_roots(root):
+        for src in _files(path, tree):
+            dst = saved + src
+            mirrored = os.path.exists(dst)
+            if not mirrored and os.stat(src).st_mtime <= since:
+                continue  # (shipped with the app, never written: not the user's)
+            with open(src, "rb") as f:
+                data = f.read()
+            if mirrored:
+                with open(dst, "rb") as f:
+                    if f.read() == data:
+                        continue
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            with open(dst, "wb") as f:
+                f.write(data)
+            changed += 1
+    for dirpath, _, names in os.walk(saved):
+        for name in names:
+            dst = os.path.join(dirpath, name)
+            if not os.path.exists("/" + os.path.relpath(dst, saved)):
+                os.remove(dst)
+                changed += 1
+    return changed
+
+
+def forget_saved(saved: str = SAVED_FILES) -> None:
+    import shutil
+
+    shutil.rmtree(saved, ignore_errors=True)
+
+
 def start(root: str = ROOT) -> None:
     """Build the app as app.py's __main__ does, minus engines, PipeWire and USB."""
     global pysha
@@ -286,7 +386,13 @@ def push_connected() -> None:
 
 def event(action: str, *args) -> None:
     """A Push event from the page, as push2_python would deliver it."""
-    args = tuple(tuple(a) if isinstance(a, list) else a for a in args)
+    try:
+        from pyodide.ffi import jsnull
+    except ImportError:  # (an older Pyodide: null is None already)
+        jsnull = None
+    # As push2_python: pad_ij is a tuple (a JS array arrives as a proxy), no pad is None
+    args = tuple(a.to_py() if hasattr(a, "to_py") else a for a in args)
+    args = tuple(tuple(a) if isinstance(a, list) else None if a is jsnull else a for a in args)
     stats["events"] += 1
     try:
         pysha.push.trigger_action(action, *args)

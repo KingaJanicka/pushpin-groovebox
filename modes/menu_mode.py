@@ -178,10 +178,10 @@ class MenuMode(PyshaMode):
             self.app.osc_mode.get_current_instrument_short_name_helper()
         )
 
-        if button_name is push2_constants.BUTTON_LEFT:
+        if button_name == push2_constants.BUTTON_LEFT:
             if self.selected_menu_item_index - 1 >= 0:
                 self.selected_menu_item_index -= 1
-        elif button_name is push2_constants.BUTTON_RIGHT:
+        elif button_name == push2_constants.BUTTON_RIGHT:
             number_of_devices_in_current_slot = len(devices_in_current_slot)
             if (
                 0
@@ -189,7 +189,7 @@ class MenuMode(PyshaMode):
                 < number_of_devices_in_current_slot
             ):
                 self.selected_menu_item_index += 1
-        elif button_name is push2_constants.BUTTON_UP:
+        elif button_name == push2_constants.BUTTON_UP:
             number_of_devices_in_current_slot = len(devices_in_current_slot)
             if (
                 0
@@ -197,7 +197,7 @@ class MenuMode(PyshaMode):
                 < number_of_devices_in_current_slot
             ):
                 self.selected_menu_item_index -= 8
-        elif button_name is push2_constants.BUTTON_DOWN:
+        elif button_name == push2_constants.BUTTON_DOWN:
             number_of_devices_in_current_slot = len(devices_in_current_slot)
             if (
                 0

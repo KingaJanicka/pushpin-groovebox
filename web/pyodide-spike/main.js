@@ -83,6 +83,7 @@ function setSound() {
 }
 setInterval(setSound, 250);
 window.pushpinSynth = () => synth; // for the console
+window.pushpinMidi = midi; // (the Push connection: test/ feeds it raw Push MIDI)
 
 // ── Pushpin ─────────────────────────────────────────────────────────────
 
@@ -147,6 +148,7 @@ try {
     bridge,
     indexURL: new URL("./node_modules/pyodide/", import.meta.url).href,
     log,
+    persist: true,
   });
 } catch (e) {
   log(`Pushpin failed to start: ${e.message || e}`);
@@ -155,6 +157,19 @@ try {
 }
 
 window.pushpin = py; // for poking at it from the console
+
+// What Pushpin saves stays in this browser, as it stays on the Pi's card: stored
+// every few seconds and when the page goes away
+const saveNow = (force = false) => !window.pushpinNoSave && py.save(force).catch((e) => log(`saving: ${e.message || e}`));
+setInterval(saveNow, 3000);
+addEventListener("pagehide", () => saveNow(true));
+$("forgetBtn").disabled = false;
+$("forgetBtn").onclick = async () => {
+  if (!confirm("Forget every sequence, sound and setting saved in this browser, and start again?")) return;
+  window.pushpinNoSave = true;
+  await py.forget();
+  location.reload();
+};
 setSound();
 
 for (const [type, toArgs] of Object.entries(PUSH_EVENTS)) {

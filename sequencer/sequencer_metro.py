@@ -98,6 +98,8 @@ class SequencerMetro(object):
         self, instrument, tick_callback, playhead, send_osc_func, global_timeline, app
     ):
         self.locks = []
+        # each clip file's text as last written (save_state skips an unchanged one)
+        self._saved_text: dict[str, str] = {}
 
         # stores values per step
         for step_idx in range(default_number_of_steps):
@@ -219,10 +221,18 @@ class SequencerMetro(object):
             sequencer_state = self.get_state()
             if not os.path.exists(seq_filename) and sequencer_state == init_state():
                 return
+            # json.dumps: the C encoder (json.dump to a file is the pure-Python one,
+            # ~10x slower for a sequence's nested lists)
+            text = json.dumps(sequencer_state)
+            if not hasattr(self, "_saved_text"):
+                self._saved_text = {}
+            if self._saved_text.get(seq_filename) == text and os.path.exists(seq_filename):
+                return  # unchanged since it was last written
             tmp = seq_filename + ".tmp"
             with open(tmp, "w") as f:
-                json.dump(sequencer_state, f)
+                f.write(text)
             os.replace(tmp, seq_filename)  # a crash mid-save leaves the old file
+            self._saved_text[seq_filename] = text
         except Exception as e:
             print("Exception in seq save_state")
             traceback.print_exc()

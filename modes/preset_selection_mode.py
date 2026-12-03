@@ -197,11 +197,11 @@ class PresetSelectionMode(definitions.PyshaMode):
         for name in self.app.instruments:
             self.restore_m2k_slot(self.app.instruments[name])
 
-    def autosave_m2k(self, now=None):
+    def autosave_m2k(self, now=None, force=False):
         """Save each mono2k track's current slot when its sound changed (at most
-        every M2K_AUTOSAVE_SECONDS)."""
+        every M2K_AUTOSAVE_SECONDS, unless ``force``: on exit)."""
         now = time.monotonic() if now is None else now
-        if now - self._m2k_autosave_at < M2K_AUTOSAVE_SECONDS:
+        if not force and now - self._m2k_autosave_at < M2K_AUTOSAVE_SECONDS:
             return
         self._m2k_autosave_at = now
         for name in self.app.instruments:
