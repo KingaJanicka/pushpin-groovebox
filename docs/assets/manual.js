@@ -8,56 +8,8 @@
   const root = document.getElementById("manual");
   if (!root) return;
 
-  // ---- Layout (viewBox units, roughly millimetres x 2.1) -----------------
-  // Proportions follow the Push 2 itself: encoders along the top, the upper
-  // button row ABOVE the display and the lower row below it, a wide touch
-  // strip, pads a little wider than tall, and the diamond arrow keys.
-  const W = 800, H = 643;
-  const COL_X = (i) => 146 + i * 61;           // the 8 columns over the display and pads
-  const PAD_W = 54, PAD_H = 40, PAD_Y = 255, ROW = 46;
-  const ENC_Y = 32;
-
-  // [id, label, x, y, w, h, icon]
-  const SIDE_BUTTONS = [
-    ["tap_tempo", "Tap Tempo", 12, 61, 55, 24], ["metronome", "Metronome", 68, 61, 56, 24],
-    ["delete", "Delete", 12, 107, 43, 40], ["undo", "Undo", 12, 148, 43, 42],
-    ["mute", "Mute", 12, 213, 36, 24], ["solo", "Solo", 49, 213, 36, 24], ["stop", "Stop Clip", 86, 213, 38, 24],
-    ["convert", "Convert", 12, 255, 43, 37], ["double_loop", "Double Loop", 12, 293, 43, 37], ["quantize", "Quantize", 12, 331, 43, 38],
-    ["duplicate", "Duplicate", 12, 375, 43, 38], ["new", "New", 12, 414, 43, 38],
-    ["fixed_length", "Fixed Length", 12, 463, 43, 36], ["automate", "Automate", 12, 500, 43, 36],
-    ["record", "", 12, 538, 43, 38, "record"], ["play", "", 12, 579, 43, 41, "play"],
-
-    ["setup", "Setup", 705, 61, 40, 24], ["user", "User", 746, 61, 40, 24],
-    ["add_device", "Add Device", 651, 107, 42, 40], ["add_track", "Add Track", 651, 148, 42, 42],
-    ["device", "Device", 705, 107, 40, 40], ["mix", "Mix", 746, 107, 40, 40],
-    ["browse", "Browse", 705, 148, 40, 42], ["clip", "Clip", 746, 148, 40, 42],
-    ["master", "Master", 651, 213, 42, 24],
-    ["repeat", "Repeat", 705, 393, 40, 40], ["accent", "Accent", 746, 393, 40, 40],
-    ["scale", "Scale", 705, 434, 40, 36], ["layout", "Layout", 746, 434, 40, 36],
-    ["note", "Note", 705, 471, 40, 34], ["session", "Session", 746, 471, 40, 34],
-    ["shift", "Shift", 705, 595, 40, 25], ["select", "Select", 746, 595, 40, 25],
-  ];
-  // The two diamond keys: [x, y, size, [top, right, bottom, left] ids, labels]
-  const DIAMONDS = [
-    [705, 213, 81, ["up", "right", "down", "left"], ["", "", "", ""]],
-    [705, 510, 81, ["octave_up", "page_right", "octave_down", "page_left"], ["Octave", "Page", "Octave", "Page"]],
-  ];
-  // The scene buttons right of the pads, top to bottom
-  const SCENE = ["1_32t", "1_32", "1_16t", "1_16", "1_8t", "1_8", "1_4t", "1_4"];
-  const SCENE_LABEL = { "1_4": "1/4", "1_4t": "1/4t", "1_8": "1/8", "1_8t": "1/8t", "1_16": "1/16", "1_16t": "1/16t", "1_32": "1/32", "1_32t": "1/32t" };
-
-  const NAMES = {
-    enc_tempo: "Tempo encoder", enc_swing: "Swing encoder (track volume)", enc_master: "Master encoder (synth volume)",
-    touchstrip: "Touch strip", up: "Up", down: "Down", left: "Left", right: "Right",
-    octave_up: "Octave Up", octave_down: "Octave Down", page_left: "Page Left", page_right: "Page Right",
-  };
-  for (let i = 1; i <= 8; i++) {
-    NAMES["enc_" + i] = "Encoder " + i;
-    NAMES["upper_row_" + i] = "Upper button " + i;
-    NAMES["lower_row_" + i] = "Lower button " + i;
-  }
-  SIDE_BUTTONS.forEach(([id, label]) => { if (!NAMES[id]) NAMES[id] = label; });
-  SCENE.forEach((id) => { NAMES[id] = SCENE_LABEL[id]; });
+  // The Push's layout and control names: push-drawing.js
+  const { NAMES } = window.PushDrawing;
 
   const DEVICE_CONTROLS = new Set(["upper_row_1", "upper_row_2", "upper_row_3", "upper_row_4", "upper_row_5", "upper_row_6", "upper_row_7", "upper_row_8",
     "page_left", "page_right", "left", "right", "enc_1", "enc_2", "enc_3", "enc_4", "enc_5", "enc_6", "enc_7", "enc_8"]);
@@ -497,145 +449,33 @@
   }
 
   // ---- Drawing the panel --------------------------------------------------
+  // The Push itself is push-drawing.js (shared with the browser demos); this
+  // wires each control to the manual's help and pressing.
+  let push = null;          // PushDrawing.build()'s result
   function buildPanel() {
-    const s = svg("svg", { viewBox: `0 0 ${W} ${H}`, class: "push", role: "group", "aria-label": "Push 2 controller" });
-    svg("rect", { x: 1, y: 1, width: W - 2, height: H - 2, rx: 10, class: "body" }, s);
-
-    // Encoders: tempo and swing, eight above the display, master
-    const encs = [["enc_tempo", 36], ["enc_swing", 99]];
-    for (let i = 1; i <= 8; i++) encs.push(["enc_" + i, COL_X(i - 1) + PAD_W / 2]);
-    encs.push(["enc_master", 745]);
-    encs.forEach(([id, cx]) => control(s, id, (g) => {
-      g.addEventListener("wheel", (e) => turn(id, e), { passive: false });
-      const k = svg("circle", { cx: cx, cy: ENC_Y, r: 13.5, class: "knob" }, g);
-      svg("circle", { cx: cx, cy: ENC_Y, r: 10, class: "knob-top" }, g);
-      return k;
-    }));
-    const mark = svg("text", { x: 672, y: ENC_Y + 3, class: "wordmark" }, s);
-    mark.textContent = "PUSHPIN";
-
-    // Display: the bezel, and the screen in its own 960x160 pixels
-    svg("rect", { x: 138, y: 105, width: 497, height: 88, rx: 2, class: "bezel" }, s);
-    const scr = svg("svg", { x: 142, y: 109, width: 489, height: 80, viewBox: "0 0 960 160", preserveAspectRatio: "none", class: "screen-px" }, s);
-    svg("rect", { x: 0, y: 0, width: 960, height: 160, fill: "#000" }, scr);
-    el.screen = svg("g", {}, scr);
-
-    // The upper row sits above the display, the lower row below it
-    for (let i = 0; i < 8; i++) {
-      rowButton(s, "upper_row_" + (i + 1), COL_X(i), 61);
-      rowButton(s, "lower_row_" + (i + 1), COL_X(i), 213);
-    }
-
-    SIDE_BUTTONS.forEach(([id, label, x, y, w, h, icon]) => button(s, id, label, x, y, w, h, icon));
-    DIAMONDS.forEach((dm) => diamond(s, dm));
-
-    // Touch strip
-    control(s, "touchstrip", (g) => {
-      const r = svg("rect", { x: 77, y: PAD_Y, width: 47, height: 7 * ROW + PAD_H, rx: 2, class: "strip" }, g);
-      for (let i = 0; i < 4; i++) svg("circle", { cx: 100.5, cy: PAD_Y + 2.6 * ROW + i * 12, r: 2, class: "strip-led" }, g);
-      return r;
-    });
-
-    // Pads
-    const pg = svg("g", { class: "pads" }, s);
-    for (let r = 0; r < 8; r++) {
-      pads.push([]);
-      for (let c = 0; c < 8; c++) {
-        const p = svg("rect", { x: COL_X(c), y: PAD_Y + r * ROW, width: PAD_W, height: PAD_H, rx: 3, class: "pad",
-          tabindex: r === 0 && c === 0 ? 0 : -1, role: "button", "aria-label": "Pad, row " + (r + 1) + ", column " + (c + 1) }, pg);
-        p.dataset.r = r; p.dataset.c = c;
+    push = window.PushDrawing.build({
+      onControl(g, id) {
+        g.addEventListener("pointerenter", () => { state.hover = id; renderInfo(); });
+        g.addEventListener("focus", () => { state.hover = id; renderInfo(); });
+        if (id.startsWith("enc_")) g.addEventListener("wheel", (e) => turn(id, e), { passive: false });
+        g.addEventListener("click", () => press(id));
+        g.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); press(id); }
+        });
+      },
+      onPad(p, r, c) {
         p.addEventListener("pointerenter", () => hoverPad(r, c));
         p.addEventListener("focus", () => hoverPad(r, c));
         p.addEventListener("click", () => { if (state.mode !== "seq" && state.mode !== "presets") pressPad(r, c); });
         p.addEventListener("pointerdown", (e) => padDown(e, r, c));
         p.addEventListener("keydown", (e) => padKeys(e, r, c));
-        pads[r].push(p);
-      }
-    }
-
-    // Scene buttons, 1/32t at the top
-    SCENE.forEach((id, r) => button(s, id, SCENE_LABEL[id], 651, PAD_Y + r * ROW, 42, PAD_H, "chevron"));
-
-    s.addEventListener("pointerleave", () => { state.hover = null; renderInfo(); });
-    return s;
-  }
-
-  const labels = {};        // id -> the text or icon that lights up
-  const leds = {};          // id -> the LED bar of an upper or lower row button
-
-  function control(parent, id, draw) {
-    const g = svg("g", { class: "ctl", tabindex: 0, role: "button", "data-id": id, "aria-label": NAMES[id] || id }, parent);
-    el[id] = draw(g);
-    g.addEventListener("pointerenter", () => { state.hover = id; renderInfo(); });
-    g.addEventListener("focus", () => { state.hover = id; renderInfo(); });
-    g.addEventListener("click", () => press(id));
-    g.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); press(id); }
+      },
     });
-    return g;
-  }
-
-  // Labels sit top-left, as printed on the Push; long ones wrap
-  function printLabel(g, label, x, y, w) {
-    const words = label.length * 4.3 > w - 6 ? label.split(" ") : [label];
-    const t = svg("text", { x: x + 4, y: y + 10, class: "btn-label" }, g);
-    words.forEach((word, i) => {
-      const span = svg("tspan", { x: x + 4, dy: i ? 8.5 : 0 }, t);
-      span.textContent = word;
-    });
-    return t;
-  }
-
-  function button(parent, id, label, x, y, w, h, icon) {
-    control(parent, id, (g) => {
-      const r = svg("rect", { x: x, y: y, width: w, height: h, rx: 2, class: "btn" }, g);
-      if (icon === "record") labels[id] = svg("circle", { cx: x + w / 2, cy: y + h / 2, r: 8, class: "icon-line" }, g);
-      else if (icon === "play") labels[id] = svg("path", { d: `M${x + w / 2 - 6} ${y + h / 2 - 9} L${x + w / 2 + 8} ${y + h / 2} L${x + w / 2 - 6} ${y + h / 2 + 9} Z`, class: "icon-line" }, g);
-      else {
-        const lab = svg("g", { class: "lab" }, g);
-        printLabel(lab, label, x, y, w);
-        if (icon === "chevron") {
-          const cx = x + w - 13, cy = y + h - 13;
-          svg("path", { d: `M${cx} ${cy - 5} L${cx + 5} ${cy} L${cx} ${cy + 5}`, class: "chevron" }, lab);
-        }
-        labels[id] = lab;
-      }
-      return r;
-    });
-  }
-
-  function rowButton(parent, id, x, y) {
-    control(parent, id, (g) => {
-      const r = svg("rect", { x: x, y: y, width: PAD_W + 2, height: 24, rx: 2, class: "btn" }, g);
-      leds[id] = svg("rect", { x: x + 5, y: y + 10.5, width: PAD_W - 8, height: 3, rx: 1.5, class: "led" }, g);
-      return r;
-    });
-  }
-
-  // A square key split corner to corner into four triangles, chevrons pointing out
-  function diamond(parent, [x, y, size, ids, words]) {
-    const cx = x + size / 2, cy = y + size / 2;
-    const corners = [[x, y], [x + size, y], [x + size, y + size], [x, y + size]];
-    const chev = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-    svg("rect", { x: x, y: y, width: size, height: size, rx: 2, class: "btn diamond-base" }, parent);
-    ids.forEach((id, i) => control(parent, id, (g) => {
-      const a = corners[i], b = corners[(i + 1) % 4];
-      const tri = svg("path", { d: `M${a[0]} ${a[1]} L${b[0]} ${b[1]} L${cx} ${cy} Z`, class: "btn tri" }, g);
-      const [dx, dy] = chev[i];
-      const px = cx + dx * 12, py = cy + dy * 12;
-      const tip = [px + dx * 4, py + dy * 4];
-      const side = [-dy * 6, dx * 6];
-      const path = `M${px - dx * 2 + side[0]} ${py - dy * 2 + side[1]} L${tip[0]} ${tip[1]} L${px - dx * 2 - side[0]} ${py - dy * 2 - side[1]}`;
-      const icon = svg("g", {}, g);
-      svg("path", { d: path, class: "chevron" }, icon);
-      if (words[i]) {
-        const t = svg("text", { x: cx + dx * 29, y: cy + dy * 28 + 2.5, class: "btn-label mid" }, icon);
-        t.textContent = words[i];
-      }
-      labels[id] = icon;
-      return tri;
-    }));
-    svg("path", { d: `M${x} ${y} L${x + size} ${y + size} M${x + size} ${y} L${x} ${y + size}`, class: "diamond-x" }, parent);
+    Object.assign(el, push.el);
+    el.screen = push.screen;
+    push.pads.forEach((row) => pads.push(row));
+    push.svg.addEventListener("pointerleave", () => { state.hover = null; renderInfo(); });
+    return push.svg;
   }
 
   // ---- Pressing things ----------------------------------------------------
@@ -1085,8 +925,8 @@
 
   function renderPads() {
     const g = padColors();
-    // an unlit pad (LED off): near black, well apart from gray_dark (a rest, an empty slot)
-    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) pads[r][c].style.fill = g[r][c] === "#000000" ? "#060607" : g[r][c];
+    // black is an unlit pad (push-drawing.js draws it near black, apart from gray_dark)
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) push.setPad(r, c, g[r][c] === "#000000" ? null : g[r][c]);
   }
 
   function buttonLights() {
@@ -1136,15 +976,11 @@
       const shape = el[id];
       if (!shape || !shape.classList || !shape.classList.contains("btn")) return;
       const v = lit[id];
-      const held = !!state.held[id];
-      shape.classList.toggle("held", held);
+      push.setHeld(id, !!state.held[id]);
       const selected = typeof v === "string" && v.startsWith("sel:");
-      const col = v === "on" ? "#ffffff" : v === "dim" ? "#8e8e95" : v ? v.replace("sel:", "") : "";
-      if (leds[id]) {
-        leds[id].style.fill = col || "";
-        leds[id].classList.toggle("selected", selected);
-      }
-      if (labels[id]) labels[id].style.color = col;   // labels and icons draw in currentColor
+      const PD = window.PushDrawing;
+      const col = v === "on" ? PD.WHITE : v === "dim" ? PD.DIM : v ? v.replace("sel:", "") : "";
+      push.setButton(id, col, { selected });
     });
   }
 

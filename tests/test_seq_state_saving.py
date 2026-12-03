@@ -3,6 +3,7 @@
 Each test runs in its own temp dir: the state files are relative paths.
 """
 import json
+import os
 from unittest.mock import MagicMock
 
 import push2_python.constants
@@ -309,3 +310,29 @@ def test_opening_the_clip_page_saves_every_track_first(clips, app, mocker):
     mocker.patch.object(ClipSelectionMode, "list_clips", lambda self: order("list"))
     clips.activate()
     assert [c.args for c in order.call_args_list] == [("save",), ("list",)]
+
+
+def test_saving_an_unchanged_clip_again_does_not_rewrite_it(app, in_tmp_dir):
+    # Saving every clip (on exit, or the browser demo's periodic save) writes only
+    # the ones that changed
+    seq = make_seq(app)
+    seq.gate = [True] * 64
+    seq.save_state(clip=1)
+    path = in_tmp_dir / seq.get_state_filename(1)
+    os.utime(path, (1000, 1000))
+    seq.save_state(clip=1)
+    assert os.path.getmtime(path) == 1000           # same text: left alone
+    seq.gate[0] = False
+    seq.save_state(clip=1)
+    assert os.path.getmtime(path) != 1000           # changed: written
+    with open(path) as f:
+        assert json.load(f)["gate"][0] is False
+
+
+def test_saved_file_is_the_same_json_as_before(app, in_tmp_dir):
+    # json.dumps writes what json.dump did: files from older versions compare equal
+    seq = make_seq(app)
+    seq.octave[2] = 5
+    seq.save_state(clip=0)
+    with open(in_tmp_dir / seq.get_state_filename(0)) as f:
+        assert f.read() == json.dumps(seq.get_state())

@@ -11,11 +11,12 @@ page drives a Push 2 straight from Chrome, with no Python and no drivers:
   so Pushpin's button names work unchanged.
 - `push2-map.js`: the button/encoder map, generated from push2_python's
   `push2_map` (Ableton's `Push2-map.json`).
-- `panel.js`: the whole Push 2 drawn on the page (the docs manual's layout):
-  all 65 buttons, 11 encoders, the touchstrip, pads and display. Its LEDs are
-  decoded from the MIDI actually sent, so the page and the hardware should match.
-  With no Push plugged in, it fakes input: click, scroll over an encoder, drag
-  the strip.
+- `panel.js`: the whole Push 2 on the page, drawn by the website manual's own
+  `docs/assets/push-drawing.js` (styled by `push.css`): all 65 buttons, 11
+  encoders, the touchstrip, pads and display. Its LEDs are decoded from the MIDI
+  actually sent and shown in the manual's colours, so the page, the manual and
+  the hardware match. With no Push plugged in, it fakes input: click, drag or
+  scroll an encoder, drag the strip, right-click to hold.
 - `app.js` / `index.html`: a demo that echoes everything you do onto the Push's
   own screen and LEDs.
 
@@ -24,10 +25,10 @@ No sound: this spike covers the controller only.
 ## Run it
 
 ```bash
-python3 -m http.server 8412 -d web/push2-spike
+python3 -m http.server 8412   # from the repo root: the page uses docs/assets/
 ```
 
-Open <http://localhost:8412> in **Chrome or Edge** (WebUSB and Web MIDI need
+Open <http://localhost:8412/web/push2-spike/> in **Chrome or Edge** (WebUSB and Web MIDI need
 `localhost` or https). Quit Live and Pushpin first: only one program can claim
 the display. Then:
 

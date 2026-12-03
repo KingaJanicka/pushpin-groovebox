@@ -300,8 +300,23 @@ class Push2:
 
     def trigger_action(self, *args, **kwargs):
         action_name = args[0]
+        # Names from the page are new strings; push2_python hands over the ones in its
+        # constants and map, and code comparing with `is` relies on that
+        rest = tuple(_CANONICAL.get(a, a) if isinstance(a, str) else a for a in args[1:])
         for func in action_handler_registry.get(action_name, [])[:1]:
-            func(self, *args[1:], **kwargs)
+            func(self, *rest, **kwargs)
+
+
+# Each control name push2_python knows, as its own string object (its constants
+# first, then the map's names)
+_CANONICAL: dict[str, str] = {}
+for _part in ("Buttons", "RotaryEncoders"):
+    for _item in push2_map["Parts"].get(_part, []):
+        if isinstance(_item, dict) and isinstance(_item.get("Name"), str):
+            _CANONICAL.setdefault(_item["Name"], _item["Name"])
+for _value in vars(constants).values():
+    if isinstance(_value, str):
+        _CANONICAL[_value] = _value
 
 
 def _action(name):

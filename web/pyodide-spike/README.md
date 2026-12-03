@@ -5,7 +5,9 @@ in a web page through [Pyodide](https://pyodide.org). The page acts as the
 hardware:
 
 - **Drawn Push:** pads, buttons, encoders and touchstrip. It reuses
-  `../push2-spike/panel.js`; every LED shown is what Pushpin sent.
+  `../push2-spike/panel.js` on the website manual's own drawing
+  (`docs/assets/push-drawing.js` and `push.css`); every LED shown is what
+  Pushpin sent, in the manual's colours.
 - **Real Push 2 (optional):** over Web MIDI and WebUSB, using
   `../push2-spike/push2-midi.js` and `../push2-spike/push2-display.js`.
 - **The screen:** Pushpin records each frame with
@@ -29,15 +31,68 @@ cd web/pyodide-spike
 npm install                 # Pyodide (and, after the first run, numpy) in node_modules/
 python3 build.py            # bundles the app into dist/pushpin.zip, copies m2k.wasm to dist/
 node run-node.mjs           # headless check: boots it, presses Play and Note, prints what happened
-cd .. && python3 -m http.server 8413
+cd ../.. && python3 -m http.server 8413   # the repo root: the page uses docs/assets/
 ```
 
-Then open <http://localhost:8413/pyodide-spike/>. `node run-node.mjs` has to run
+Then open <http://localhost:8413/web/pyodide-spike/>. `node run-node.mjs` has to run
 once before the page works offline. It downloads numpy's wheel from the Pyodide
 CDN into `node_modules/pyodide/`, and the page loads it from there.
 
 Re-run `build.py` after changing any Python. It bundles the tracked files as they
 are on disk.
+
+## On the website
+
+The site (GitHub Pages: `docs/` on `main`, at pushpin.kinga.dev) serves a copy of
+this page at <https://pushpin.kinga.dev/demo/>, from `docs/demo/`. The copy isn't
+rebuilt automatically, so republish it whenever the app or the page should change
+on the site:
+
+```bash
+python3 web/pyodide-spike/publish.py   # runs build.py, then rewrites docs/demo/
+python3 -m http.server 8411 -d docs    # check it as Pages serves it: localhost:8411/demo/
+```
+
+Then commit `docs/demo/`. It goes live once it reaches `main`. Edit the sources
+here, never `docs/demo/`. The copy changes only paths: Pyodide is loaded from
+jsDelivr at the version `package.json` pins, and the Push 2 modules go in
+`push2/`. It's about 2.8 MB, mostly `m2k.wasm`.
+
+## Checking every feature
+
+`test/features.js` checks what each feature of the website manual should do, the
+way the Pi does it, not only that nothing fails: the mode buttons, Play and its
+MIDI clock, track and device selection, the encoders reaching the synth, the
+device and engine menus, the keyboard (layout, octaves, velocity, Accent), the
+sequencer (pitch, locks, gate length and ties, the timing page), clips, mutes,
+the preset browser, Save to New and Rename. Some checks feed raw Push MIDI the
+way the hardware sends it. In the page's console, after a click:
+
+```js
+const { features } = await import("./test/features.js");
+await features();   // -> { passed: 28, failed: [] }
+```
+
+It changes and saves the demo's state; press **Forget saved state** afterwards.
+
+## Saved state
+
+Like the Pi, the demo keeps what Pushpin saves (sequences, the timing page, each
+track's mono2k sounds and engine, presets, settings) across reloads. It stores
+them in the browser's IndexedDB. `boot.mjs` mounts that at `/persist`, and
+`pushpin_web.restore_saved()` puts the files back before the app starts. Every
+3 seconds after input, and when the page closes, the page runs Pushpin's own
+exit save, then `save_changes()` copies what changed. **Forget saved state**
+clears it.
+
+- **Survives closing the browser.** After the first save, the page asks the
+  browser to keep the storage permanently (`navigator.storage.persist()`).
+  Without that, a browser may clear it when the disk runs low. Safari clears a
+  site's stored data after 7 days without a visit, whatever it is.
+- **Only one tab saves.** A second tab still plays, but says its changes won't
+  be saved, so two copies of Pushpin can't overwrite each other's work (Web Locks).
+- **Not cookies.** A saved state is about 3.6 MB (20 KB compressed); a cookie
+  holds 4 KB and is sent with every request to the site.
 
 ## Checking every control
 
@@ -62,6 +117,21 @@ It found three bugs in Pushpin itself, which happen on the Pi too:
   After that, every button press raised `IndexError` in `osc_mode.py`.
 - **Add Device could raise `IndexError`.** The device menu kept the item it had
   highlighted the last time it was open, even when the slot now had fewer devices.
+
+`test/features.js` found four more, also on the Pi:
+
+- **The device menu's arrows compared button names with `is`.** They only matched
+  because push2_python happens to hand over the very string objects of its
+  constants. Names from anywhere else (the browser) never moved the highlight, so
+  the machine couldn't be changed. They now use `==`. The browser's push2_python
+  stand-in also hands over push2_python's own name objects, as the hardware does.
+- **Accent didn't reach the track's synth.** It fixed the velocity only for the
+  MIDI out's copy of the note, not for Surge's or mono2k's.
+- **Saving a sequence took 64 ms.** It took about 8 ms per track on the page's
+  thread: `json.dump` to a file is Python's slow encoder. Now it uses
+  `json.dumps` and skips a clip that hasn't changed.
+- **A mono2k sound changed just before stopping was lost.** The autosave runs only
+  every 5 s, and the exit save didn't include the sounds. It does now.
 
 ## How it fits together
 
@@ -113,8 +183,6 @@ harness.
 
 - Python runs on the page's main thread. A Web Worker would keep a slow Python
   frame from delaying input and the display.
-- Saved state is written to Pyodide's in-memory file system and lost on reload.
-  IndexedDB (`IDBFS`) would keep it.
 - MIDI reaches the worklet at the start of its next 128-frame block (up to
   about 3 ms late), not at the exact sample as on JACK.
 - Surge XT. Its DSP could be built for WebAssembly too, but much more work: see

@@ -30,6 +30,17 @@ function log(text) {
   if (lines.length > 400) lines.splice(0, lines.length - 400);
   logDirty = true;
 }
+// Shown only when asked for (remembered in this browser); it keeps the lines meanwhile
+const showLog = (on) => {
+  $("grid").classList.toggle("show-log", on);
+  $("showLog").checked = on;
+  if (on) $("log").scrollTop = 1e9;
+};
+showLog(localStorage.getItem("pushpin-demo-show-log") === "1");
+$("showLog").addEventListener("change", (e) => {
+  localStorage.setItem("pushpin-demo-show-log", e.target.checked ? "1" : "0");
+  showLog(e.target.checked);
+});
 setInterval(() => {
   if (!logDirty) return;
   logDirty = false;
@@ -57,7 +68,7 @@ function setStatus(id, text, ok) {
 // ── mono2k (sound) ──────────────────────────────────────────────────────
 
 let synth = null;
-let m2kTracks = {}; // "Pushpin 0 m2k" -> 0, from Python once it's up
+let m2kTracks = {}; // "Pushpin 0 m2k" -> 0: set by Python (set_routing) before it sends any sound
 let volumePort = -1;
 try {
   synth = await M2KSynth.create("dist/m2k.wasm", "m2k-worklet.js");
@@ -75,11 +86,15 @@ function setSound() {
   if (on) {
     const db = synth.peakDb();
     text += db > -90 ? ` ${db.toFixed(0)} dB` : " (silent)";
+    // What the browser adds between a note and the speakers (outputLatency: 0 where it isn't reported)
+    const [buffer, output] = synth.latencyMs();
+    text += ` · ${synth.ctx.sampleRate / 1000} kHz, latency ${buffer} ms buffer + ${output ? output + " ms output" : "output not reported"}`;
   }
   setStatus("soundStatus", text, on);
 }
 setInterval(setSound, 250);
 window.pushpinSynth = () => synth; // for the console
+window.pushpinMidi = midi; // (the Push connection: test/ feeds it raw Push MIDI)
 
 // ── Pushpin ─────────────────────────────────────────────────────────────
 
@@ -114,6 +129,13 @@ const bridge = {
     if (window.pushpinNoReload) log("(restart asked for: not reloading while pushpinNoReload is set)");
     else location.reload();
   },
+  // Which port plays which mono2k track, and where the faders go: before the first sound is sent
+  set_routing: (ports, volume) => {
+    m2kTracks = ports.toJs({ dict_converter: Object.fromEntries });
+    ports.destroy();
+    volumePort = volume;
+    log(`mono2k tracks: ${Object.entries(m2kTracks).map(([p, t]) => `${p} → ${t + 1}`).join(", ")}`);
+  },
   synth_midi: (port, bytes) => {
     const b = bytes.toJs ? bytes.toJs() : bytes;
     if (bytes.destroy) bytes.destroy();
@@ -137,6 +159,7 @@ try {
     bridge,
     indexURL: new URL("./node_modules/pyodide/", import.meta.url).href,
     log,
+    persist: true,
   });
 } catch (e) {
   log(`Pushpin failed to start: ${e.message || e}`);
@@ -145,16 +168,42 @@ try {
 }
 
 window.pushpin = py; // for poking at it from the console
-{
-  const web = py.pyodide.pyimport("pushpin_web");
-  const ports = web.m2k_ports();
-  m2kTracks = ports.toJs({ dict_converter: Object.fromEntries });
-  ports.destroy();
-  volumePort = web.volume_node_port();
-  web.pysha.set_main_volumes(); // (again, now that the page routes them)
-  log(`mono2k tracks: ${Object.entries(m2kTracks).map(([p, t]) => `${p} → ${t + 1}`).join(", ")}`);
-  setSound();
+
+// What Pushpin saves stays in this browser, as it stays on the Pi's card: stored
+// every few seconds and when the page goes away
+// Browsers may clear "best-effort" storage when the disk runs low: once something
+// has been saved, ask for it to be kept (Chrome decides by itself, Firefox asks)
+let askedToKeep = false;
+const keepStorage = async () => {
+  if (askedToKeep || !navigator.storage?.persist) return;
+  askedToKeep = true;
+  const kept = (await navigator.storage.persisted()) || (await navigator.storage.persist());
+  log(kept ? "saved state: kept by this browser until you clear it" : "saved state: kept while the browser has room (it didn't grant permanent storage)");
+};
+const saveNow = (force = false) =>
+  !window.pushpinNoSave &&
+  py.save(force).then((n) => n && keepStorage()).catch((e) => log(`saving: ${e.message || e}`));
+// One tab saves: two would each write their own Pushpin over the other's
+if (navigator.locks) {
+  navigator.locks.request("pushpin-demo-saved-state", { ifAvailable: true }, (lock) => {
+    if (!lock) {
+      window.pushpinNoSave = true;
+      log("this demo is open in another tab: what you change here won't be saved (close the other tab and reload to save)");
+      return;
+    }
+    return new Promise(() => {}); // held while this page is open
+  });
 }
+setInterval(saveNow, 3000);
+addEventListener("pagehide", () => saveNow(true));
+$("forgetBtn").disabled = false;
+$("forgetBtn").onclick = async () => {
+  if (!confirm("Forget every sequence, sound and setting saved in this browser, and start again?")) return;
+  window.pushpinNoSave = true;
+  await py.forget();
+  location.reload();
+};
+setSound();
 
 for (const [type, toArgs] of Object.entries(PUSH_EVENTS)) {
   midi.addEventListener(type, (e) => {

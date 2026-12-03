@@ -110,3 +110,21 @@ def test_activate_opens_on_the_first_item_when_the_device_isnt_listed(app, mocke
     mode.selected_menu_item_index = 7
     mode.activate()
     assert mode.selected_menu_item_index == 0
+
+
+def test_arrows_work_with_button_names_that_are_equal_but_not_the_constants(app):
+    # push2_python hands over its own string objects, so `is` against the
+    # constants happened to work on the Pi; names built elsewhere (the browser
+    # demo's, or any copy) are equal strings but other objects, and the menu
+    # must still move
+    mode = make_mode(app, devices=["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"])
+    copy = lambda name: "".join(list(name))
+    mode.selected_menu_item_index = 0
+    mode.on_button_pressed(copy(push2_constants.BUTTON_RIGHT))
+    assert mode.selected_menu_item_index == 1
+    mode.on_button_pressed(copy(push2_constants.BUTTON_DOWN))
+    assert mode.selected_menu_item_index == 9
+    mode.on_button_pressed(copy(push2_constants.BUTTON_UP))
+    assert mode.selected_menu_item_index == 1
+    mode.on_button_pressed(copy(push2_constants.BUTTON_LEFT))
+    assert mode.selected_menu_item_index == 0
