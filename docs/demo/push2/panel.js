@@ -29,8 +29,16 @@ const NAMED_CSS = {
 // push2_python's default palette: a white LED's brightness for each index it names
 const DEFAULT_WHITE = { 16: 64, 48: 160, 127: 255 };
 
-// Encoder feel: one click per this many pixels dragged or scrolled
-const DRAG_PX_PER_CLICK = 4;
+// Encoder feel. A drag maps finger travel onto the control's whole range: FULL_SWEEP_PX
+// from min to max with the finger on the knob, and finer the further the finger moves
+// sideways from it (as Loopy Pro's knobs): another FULL_SWEEP_PX for every FINE_PX
+// away, up to MAX_FINE times. Where the page doesn't know the range (Tempo, a held
+// step's lock), a click is UNKNOWN_PX_PER_CLICK near the knob.
+const FULL_SWEEP_PX = 180;
+const FINE_PX = 90;
+const MAX_FINE = 8;
+const UNKNOWN_PX_PER_CLICK = 4;
+const MIN_PX_PER_CLICK = 0.75;
 const WHEEL_PX_PER_CLICK = 20;
 // A wheel-turned knob counts as touched until this long after its last notch
 const WHEEL_TOUCH_MS = 400;
@@ -188,33 +196,47 @@ export class Panel {
       // one message a click, as a slow turn of the Push's knob sends them
       for (let i = 0; i < Math.abs(clicks); i++) this.midi._emit("encoderRotated", { name, increment: Math.sign(clicks) });
     };
-    let lastY = 0, dragRest = 0;
+    let lastY = 0, dragRest = 0, centreX = 0, radius = 0;
+    // How finely a drag turns: 1 with the finger over the knob, more the further away
+    const fineness = (x) => Math.min(MAX_FINE, 1 + Math.max(0, Math.abs(x - centreX) - radius) / FINE_PX);
+    const pxPerClick = (info, x) =>
+      Math.max(MIN_PX_PER_CLICK, info ? FULL_SWEEP_PX / info.clicks : UNKNOWN_PX_PER_CLICK) * fineness(x);
     g.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
       dragging = true;
       lastY = e.clientY;
       dragRest = 0;
+      const r = g.getBoundingClientRect();
+      centreX = r.left + r.width / 2;
+      radius = r.width / 2;
       try {
         g.setPointerCapture(e.pointerId);
       } catch {
         // (not a live pointer: a test's synthetic one)
       }
       g.classList.add("dragging");
+      this.onKnobDrag?.(true);
       touch();
+      this._guide(name, e, fineness(e.clientX), pxPerClick);
     });
     g.addEventListener("pointermove", (e) => {
       if (!dragging) return;
+      const info = this.knobInfo?.(name);
+      const step = pxPerClick(info, e.clientX);
       dragRest += lastY - e.clientY; // up turns clockwise
       lastY = e.clientY;
-      const clicks = Math.trunc(dragRest / DRAG_PX_PER_CLICK);
-      dragRest -= clicks * DRAG_PX_PER_CLICK;
+      const clicks = Math.trunc(dragRest / step);
+      dragRest -= clicks * step;
       turn(clicks);
+      this._guide(name, e, fineness(e.clientX), pxPerClick);
     });
     const endDrag = () => {
       if (!dragging) return;
       dragging = false;
       g.classList.remove("dragging");
+      this.onKnobDrag?.(false);
+      this._guide(null);
       touch();
     };
     // However the drag ends: let go, cancelled, capture lost
@@ -244,6 +266,40 @@ export class Panel {
     g.addEventListener("pointerleave", endWheel);
     // The page losing the pointer (another window, a hidden tab) lets go of it too
     this._releaseAll.push(() => { endWheel(); endDrag(); });
+  }
+
+  /**
+   * The range guide beside a dragged knob's finger: a bar from min (bottom) to max
+   * (top), drawn so that the finger is at the control's current value. Moving the
+   * finger to the bar's top turns the control all the way up. Hidden for knobs whose
+   * range the page doesn't know (knobInfo returns nothing).
+   */
+  _guide(name, e, fine, pxPerClick) {
+    const info = name && this.knobInfo?.(name);
+    if (!info) {
+      if (this.guideEl) this.guideEl.hidden = true;
+      return;
+    }
+    if (!this.guideEl) {
+      this.guideEl = document.createElement("div");
+      this.guideEl.className = "knob-guide";
+      this.guideEl.innerHTML = '<div class="kg-bar"><div class="kg-fill"></div></div>' +
+        '<span class="kg-max">max</span><span class="kg-min">min</span><span class="kg-label"></span>';
+      document.body.appendChild(this.guideEl);
+    }
+    const el = this.guideEl;
+    const length = info.clicks * pxPerClick(info, e.clientX);
+    const top = e.clientY - (1 - info.fraction) * length;
+    // Beside the finger, on the side with more room (a finger covers what's under it)
+    const right = e.clientX < innerWidth / 2;
+    el.hidden = false;
+    el.style.left = `${right ? e.clientX + 44 : e.clientX - 44 - 14}px`;
+    el.style.top = `${top}px`;
+    el.style.height = `${length}px`;
+    el.querySelector(".kg-fill").style.height = `${info.fraction * 100}%`;
+    el.querySelector(".kg-label").textContent = fine > 1.05 ? `${info.label} · fine ×${fine.toFixed(1)}` : info.label;
+    el.style.setProperty("--kg-finger", `${(1 - info.fraction) * length}px`);
+    el.classList.toggle("kg-left", !right);
   }
 
   _touchstrip(strip) {

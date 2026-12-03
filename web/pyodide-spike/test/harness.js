@@ -46,13 +46,26 @@ export function harness() {
     async press(id, ms = 60) { const g = ctl(id); fire(g, "pointerdown"); fire(g, "pointerup"); await sleep(ms); },
     async down(id, ms = 30) { fire(ctl(id), "pointerdown"); await sleep(ms); },
     async up(id, ms = 30) { fire(ctl(id), "pointerup"); await sleep(ms); },
+    /** Drag the knob from its centre, a pixel at a time, until `clicks` clicks went out
+     *  (how far a click is depends on the control's range: panel.js). */
     async turn(id, clicks, ms = 60) {
       const g = ctl(id);
-      fire(g, "pointerenter");
-      fire(g, "pointerdown", { button: 0, clientY: 300, pointerId: 9 });
-      fire(g, "pointermove", { clientY: 300 - 4 * clicks, pointerId: 9 });
-      fire(g, "pointerup", { button: 0, clientY: 300 - 4 * clicks, pointerId: 9 });
-      fire(g, "pointerleave");
+      const r = g.getBoundingClientRect();
+      const x = r.left + r.width / 2, y0 = r.top + r.height / 2;
+      const midi = window.pushpinMidi, emit = midi._emit;
+      let sent = 0;
+      midi._emit = (type, d) => { if (type === "encoderRotated") sent++; return emit.call(midi, type, d); };
+      try {
+        fire(g, "pointerdown", { button: 0, clientX: x, clientY: y0, pointerId: 9 });
+        let y = y0;
+        for (let px = 0; sent < Math.abs(clicks) && px < 4000; px++) {
+          y -= Math.sign(clicks);
+          fire(g, "pointermove", { clientX: x, clientY: y, pointerId: 9 });
+        }
+        fire(g, "pointerup", { button: 0, clientX: x, clientY: y, pointerId: 9 });
+      } finally {
+        midi._emit = emit;
+      }
       await sleep(ms);
     },
     pad: (r, c) => document.querySelectorAll("#panel .pad")[r * 8 + c],

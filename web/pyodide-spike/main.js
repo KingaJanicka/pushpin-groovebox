@@ -171,6 +171,20 @@ try {
 
 window.pushpin = py; // for poking at it from the console
 
+// The drawn knobs: what each one turns (for the range guide beside the finger), and
+// full-size clicks while one is dragged (pushpin_web.knob_info, exact_knobs)
+{
+  const web = py.pyodide.pyimport("pushpin_web");
+  panel.knobInfo = (name) => {
+    const info = web.knob_info(name);
+    if (!info) return null;
+    const out = info.toJs({ dict_converter: Object.fromEntries });
+    info.destroy();
+    return out;
+  };
+  panel.onKnobDrag = (on) => web.exact_knobs(on);
+}
+
 // What Pushpin saves stays in this browser, as it stays on the Pi's card: stored
 // every few seconds and when the page goes away
 // Browsers may clear "best-effort" storage when the disk runs low: once something
