@@ -3,13 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pushpin in the browser (Pyodide spike)</title>
+<title>Try Pushpin in your browser</title>
+<meta name="description" content="Pushpin, the hackable groovebox for Ableton Push 2, running in your browser: play it on screen or on your own Push 2.">
+<link rel="icon" href="../../docs/favicon.ico">
 <link rel="stylesheet" href="../../docs/assets/push.css">
 <style>
   :root { color-scheme: dark; --accent: #a80838; }
   body { font: 14px/1.4 system-ui, sans-serif; background: #111; color: #ddd; margin: 0; padding: 16px 20px; }
   h1 { font-size: 18px; margin: 0 0 4px; }
   p.lede { margin: 0 0 12px; color: #999; max-width: 75ch; }
+  a { color: #e7a; }
+  p.home { margin: 0 0 8px; } p.home a { color: #999; text-decoration: none; } p.home a:hover { color: #eee; }
+  footer { margin-top: 24px; color: #777; font-size: 12px; max-width: 75ch; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
   button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid #444; background: #222; color: #eee; cursor: pointer; }
   button:hover { border-color: var(--accent); }
@@ -20,6 +25,10 @@
   #screen { width: 100%; max-width: 960px; aspect-ratio: 6 / 1; border: 1px solid #333; display: block; background: #000; }
   .grid { display: grid; grid-template-columns: minmax(0, 800px) minmax(260px, 1fr); gap: 20px; margin-top: 14px; align-items: start; }
   @media (max-width: 1100px) { .grid { grid-template-columns: minmax(0, 800px); } #log { height: 220px; } }
+  /* the log is for poking at the app: hidden until "show log" is ticked */
+  .grid:not(.show-log) { grid-template-columns: minmax(0, 800px); }
+  .grid:not(.show-log) #log, .grid:not(.show-log) .log-opt { display: none; }
+  .grid label { color: #999; font-size: 12px; margin-right: 12px; }
   #panel svg { width: 100%; display: block; user-select: none; touch-action: none; }
   #log { font-family: ui-monospace, monospace; font-size: 12px; height: 560px; overflow: auto; background: #181818; border: 1px solid #2a2a2a; padding: 6px 8px; white-space: pre; }
   #loading { font-family: ui-monospace, monospace; color: #ccc; }
@@ -29,10 +38,15 @@
 </style>
 </head>
 <body>
-<h1>Pushpin in the browser: the real Python modes in Pyodide</h1>
-<p class="lede">Pushpin's own <code>app.py</code> and modes, running in this page, playing mono2k (the MONO2K core,
-compiled to WebAssembly). Click anywhere to start the sound, then play the drawn Push below, or connect a real one
-(Chrome/Edge). Surge XT isn't here: its device pages answer the way Surge would, silently.</p>
+<p class="home"><a href="../../docs/index.html">← Pushpin</a></p>
+<h1>Try Pushpin in your browser</h1>
+<p class="lede">This is Pushpin's own code, the same Python that runs on the Raspberry Pi, running in this page
+(in <a href="https://pyodide.org/">Pyodide</a>) and playing mono2k, compiled to WebAssembly. Click anywhere to start
+the sound, then play the drawn Push below. Surge XT is only in the Raspberry Pi version. What you make is kept in this
+browser for next time.</p>
+<p class="lede">Have a Push&nbsp;2? Plug it in and press <em>Connect MIDI</em>, then <em>Connect display</em>, in
+Chrome or Edge on a computer; other browsers have the drawn Push only. Quit Ableton Live first: only one program can
+use the Push at a time.</p>
 
 <div class="row">
   <button id="midiBtn" disabled>Connect MIDI (pads, buttons, LEDs)</button>
@@ -50,18 +64,23 @@ compiled to WebAssembly). Click anywhere to start the sound, then play the drawn
 
 <canvas id="screen" width="960" height="160"></canvas>
 
-<div class="grid">
+<div class="grid" id="grid">
   <div>
     <div id="panel"></div>
     <p style="color:#888;font-size:12px">Click pads and buttons. Turn an encoder by dragging it up or down, or scrolling
     over it (that touches it; a click without moving taps it). Drag the touchstrip. To hold two things at once, right-click a button or pad
     to latch it held (right-click again to let go); the Shift and Alt keys hold Shift and Select.
     Every LED shown is what Pushpin sent.</p>
-    <label style="color:#999;font-size:12px"><input type="checkbox" id="logNotes"> log notes</label>
-    <label style="color:#999;font-size:12px;margin-left:12px"><input type="checkbox" id="logOsc"> log OSC</label>
+    <label><input type="checkbox" id="showLog"> show log</label>
+    <label class="log-opt"><input type="checkbox" id="logNotes"> log notes</label>
+    <label class="log-opt"><input type="checkbox" id="logOsc"> log OSC</label>
   </div>
   <div id="log"></div>
 </div>
+
+<footer>Pushpin is MIT licensed; mono2k, the synth playing here, is GPL-3.0, and its source and the WebAssembly
+build are in <a href="https://github.com/kingajanicka/pushpin-groovebox/tree/main/engines/m2k">engines/m2k</a>.
+The page's own code is in <a href="https://github.com/kingajanicka/pushpin-groovebox/tree/main/web">web/</a>.</footer>
 
 <script src="../../docs/assets/push-drawing.js"></script>
 <script type="module" src="main.js"></script>

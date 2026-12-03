@@ -30,6 +30,17 @@ function log(text) {
   if (lines.length > 400) lines.splice(0, lines.length - 400);
   logDirty = true;
 }
+// Shown only when asked for (remembered in this browser); it keeps the lines meanwhile
+const showLog = (on) => {
+  $("grid").classList.toggle("show-log", on);
+  $("showLog").checked = on;
+  if (on) $("log").scrollTop = 1e9;
+};
+showLog(localStorage.getItem("pushpin-demo-show-log") === "1");
+$("showLog").addEventListener("change", (e) => {
+  localStorage.setItem("pushpin-demo-show-log", e.target.checked ? "1" : "0");
+  showLog(e.target.checked);
+});
 setInterval(() => {
   if (!logDirty) return;
   logDirty = false;

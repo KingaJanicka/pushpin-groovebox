@@ -41,6 +41,23 @@ CDN into `node_modules/pyodide/`, and the page loads it from there.
 Re-run `build.py` after changing any Python. It bundles the tracked files as they
 are on disk.
 
+## On the website
+
+The site (GitHub Pages: `docs/` on `main`, at pushpin.kinga.dev) serves a copy of
+this page at <https://pushpin.kinga.dev/demo/>, from `docs/demo/`. The copy isn't
+rebuilt automatically, so republish it whenever the app or the page should change
+on the site:
+
+```bash
+python3 web/pyodide-spike/publish.py   # runs build.py, then rewrites docs/demo/
+python3 -m http.server 8411 -d docs    # check it as Pages serves it: localhost:8411/demo/
+```
+
+Then commit `docs/demo/`. It goes live once it reaches `main`. Edit the sources
+here, never `docs/demo/`. The copy changes only paths: Pyodide is loaded from
+jsDelivr at the version `package.json` pins, and the Push 2 modules go in
+`push2/`. It's about 2.8 MB, mostly `m2k.wasm`.
+
 ## Checking every feature
 
 `test/features.js` checks what each feature of the website manual should do, the
