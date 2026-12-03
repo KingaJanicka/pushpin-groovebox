@@ -68,15 +68,18 @@ export class Panel {
     container.appendChild(this.svg);
     this.svg.addEventListener("contextmenu", (e) => e.preventDefault());
 
-    // The demo's canvas, copied into the drawn display every frame
-    const fo = document.createElementNS(NS, "foreignObject");
-    for (const [k, v] of Object.entries({ x: 0, y: 0, width: 960, height: 160 })) fo.setAttribute(k, v);
+    // The demo's canvas, copied into the drawn display every frame. It lies over the
+    // drawing's screen as plain HTML: WebKit (Safari, every iOS browser) doesn't scale
+    // a canvas inside the SVG (foreignObject) with the drawing, and draws it full size
+    const scr = this.push.screenSvg;
+    const pct = (attr, of) => `${(Number(scr.getAttribute(attr)) / of) * 100}%`;
     this.mini = document.createElement("canvas");
     this.mini.width = 960;
     this.mini.height = 160;
-    this.mini.style.cssText = "width:100%;height:100%;display:block";
-    fo.appendChild(this.mini);
-    this.push.screenSvg.appendChild(fo);
+    this.mini.style.cssText = `position:absolute;pointer-events:none;left:${pct("x", PD.W)};top:${pct("y", PD.H)};` +
+      `width:${pct("width", PD.W)};height:${pct("height", PD.H)}`;
+    container.style.position = "relative";
+    container.appendChild(this.mini);
 
     this._keyboard();
   }
