@@ -114,11 +114,15 @@ export class Panel {
     const n = 36 + (7 - r) * 8 + c;
     const ij = [r, c];
     this._press(rect, ij, () => this.midi._emit("padPressed", { n, ij, velocity: 100 }),
-      () => this.midi._emit("padReleased", { n, ij, velocity: 0 }));
+      () => this.midi._emit("padReleased", { n, ij, velocity: 0 }), { slide: true });
   }
 
-  /** Press on the left button, let go on release; the right button latches it held. */
-  _press(target, id, down, up) {
+  /**
+   * Press on the left button, let go on release; the right button latches it held.
+   * slide (pads): a finger or held mouse button sliding onto it presses it and
+   * sliding off lets go, as a finger across the Push's pads plays each one.
+   */
+  _press(target, id, down, up, { slide = false } = {}) {
     const key = String(id);
     let held = false;
     target.addEventListener("pointerdown", (e) => {
@@ -127,10 +131,29 @@ export class Panel {
         this._toggleLatch(id, key, down, up);
         return;
       }
+      // A touch belongs to where it went down until it lifts: let it go, so the
+      // pads it slides onto hear it (a mouse isn't held to one element anyway)
+      if (slide) {
+        try {
+          target.releasePointerCapture(e.pointerId);
+        } catch {
+          // (not a live pointer: a test's synthetic one)
+        }
+      }
       if (this.latched.has(key)) return; // (latched: a left click doesn't let go of it)
+      // (a touch enters before it goes down, with its finger already on: the enter
+      // pressed it already)
+      if (held) return;
       held = true;
       down();
     });
+    if (slide) {
+      target.addEventListener("pointerenter", (e) => {
+        if (!(e.buttons & 1) || held || this.latched.has(key)) return;
+        held = true;
+        down();
+      });
+    }
     const release = () => {
       if (held) up();
       held = false;
@@ -270,9 +293,12 @@ export class Panel {
 
   /**
    * The range guide beside a dragged knob's finger: a bar from min (bottom) to max
-   * (top), drawn so that the finger is at the control's current value. Moving the
-   * finger to the bar's top turns the control all the way up. Hidden for knobs whose
-   * range the page doesn't know (knobInfo returns nothing).
+   * (top), with a mark at the control's current value. It stays inside the part of
+   * the drawn Push that's on screen (the window turned sideways, or zoomed in): where
+   * the range's true length fits, the mark is level with the finger and moving the
+   * finger to the bar's top turns the control all the way up; where it doesn't, the
+   * bar is the range drawn smaller. Hidden for knobs whose range the page doesn't
+   * know (knobInfo returns nothing).
    */
   _guide(name, e, fine, pxPerClick) {
     const info = name && this.knobInfo?.(name);
@@ -283,23 +309,46 @@ export class Panel {
     if (!this.guideEl) {
       this.guideEl = document.createElement("div");
       this.guideEl.className = "knob-guide";
-      this.guideEl.innerHTML = '<div class="kg-bar"><div class="kg-fill"></div></div>' +
+      this.guideEl.innerHTML = '<div class="kg-bar"><div class="kg-fill"></div></div><div class="kg-mark"></div>' +
         '<span class="kg-max">max</span><span class="kg-min">min</span><span class="kg-label"></span>';
       document.body.appendChild(this.guideEl);
     }
     const el = this.guideEl;
+    const b = this._visiblePush();
+    const PAD = 20, BAR = 14, GAP = 44; // (room for "max"/"min" past the ends; the bar's width; off the finger)
+    // (in page coordinates, as the guide is placed: zoomed in, iOS Safari doesn't
+    // agree with itself on where a fixed element goes)
+    const x = e.clientX + scrollX, y = e.clientY + scrollY;
     const length = info.clicks * pxPerClick(info, e.clientX);
-    const top = e.clientY - (1 - info.fraction) * length;
-    // Beside the finger, on the side with more room (a finger covers what's under it)
-    const right = e.clientX < innerWidth / 2;
+    const height = Math.max(40, Math.min(length, b.bottom - b.top - 2 * PAD));
+    const toValue = (1 - info.fraction) * height; // the mark, down from the bar's top
+    const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+    const top = clamp(y - toValue, b.top + PAD, b.bottom - PAD - height);
+    // Beside the finger, on the side with more of the Push (a finger covers what's under it)
+    const right = x < (b.left + b.right) / 2;
+    const left = clamp(right ? x + GAP : x - GAP - BAR, b.left + 4, b.right - BAR - 4);
     el.hidden = false;
-    el.style.left = `${right ? e.clientX + 44 : e.clientX - 44 - 14}px`;
+    el.style.left = `${left}px`;
     el.style.top = `${top}px`;
-    el.style.height = `${length}px`;
+    el.style.height = `${height}px`;
     el.querySelector(".kg-fill").style.height = `${info.fraction * 100}%`;
     el.querySelector(".kg-label").textContent = fine > 1.05 ? `${info.label} · fine ×${fine.toFixed(1)}` : info.label;
-    el.style.setProperty("--kg-finger", `${(1 - info.fraction) * length}px`);
+    el.style.setProperty("--kg-finger", `${toValue}px`);
     el.classList.toggle("kg-left", !right);
+  }
+
+  /** The drawn Push's on-screen part, in page pixels: its box, cut to the visual
+   *  viewport (which, zoomed in, is a window onto the page). */
+  _visiblePush() {
+    const r = this.svg.getBoundingClientRect();
+    const px = r.left + scrollX, py = r.top + scrollY;
+    const vv = window.visualViewport;
+    const vx = vv ? vv.pageLeft : scrollX, vy = vv ? vv.pageTop : scrollY;
+    const vw = vv ? vv.width : innerWidth, vh = vv ? vv.height : innerHeight;
+    return {
+      left: Math.max(px, vx), right: Math.min(px + r.width, vx + vw),
+      top: Math.max(py, vy), bottom: Math.min(py + r.height, vy + vh),
+    };
   }
 
   _touchstrip(strip) {
