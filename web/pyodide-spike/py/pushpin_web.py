@@ -333,6 +333,8 @@ def start(root: str = ROOT) -> None:
         clock_port.send_clock = True
         pysha.global_timeline.add_output_device(clock_port)
 
+    open_on_gate_page()
+
     loop = asyncio.get_event_loop()
     _tasks.append(loop.create_task(_run_loop()))
     _tasks.append(loop.create_task(_clock()))
@@ -381,6 +383,19 @@ def m2k_ports() -> dict[str, int]:
 def volume_node_port() -> int:
     """The port Pushpin sends its track faders to (/vol_<channel>, two channels a track)."""
     return int(pysha.volume_node_osc_address)
+
+
+def open_on_gate_page() -> None:
+    """The demo opens on the sequencer's gate layer, as if Note, then 1/16, were pressed.
+
+    (The Pi opens on the keyboard; here the first thing a visitor sees is the sequence.)
+    """
+    from push2_python import constants
+
+    if not pysha.is_mode_active(pysha.metro_sequencer_mode):
+        pysha.set_metro_sequencer_mode()
+    for action in ("on_button_pressed", "on_button_released"):
+        event(action, constants.BUTTON_1_16)
 
 
 def push_connected() -> None:

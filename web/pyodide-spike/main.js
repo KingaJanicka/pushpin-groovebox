@@ -77,9 +77,11 @@ try {
   log(`no sound: m2k.wasm didn't load (${e.message}). Build it: engines/m2k/build_wasm.sh, then build.py`);
 }
 // Browsers start audio only from a click or key: the first one anywhere does it
-const startAudio = () => synth && synth.resume().then(() => setSound());
-addEventListener("pointerdown", startAudio, { capture: true });
-addEventListener("keydown", startAudio, { capture: true });
+// (iOS counts only a finished tap, not a touch going down, so it's tried on both)
+const startAudio = () => synth && !synth.running && synth.resume().then(() => setSound());
+for (const type of ["pointerdown", "pointerup", "touchend", "keydown"]) addEventListener(type, startAudio, { capture: true });
+// iOS: play through the ring/silent switch, as music apps do (Safari 17+)
+if (navigator.audioSession) navigator.audioSession.type = "playback";
 function setSound() {
   const on = synth && synth.running;
   let text = synth ? (on ? "sound: on (mono2k)" : "sound: click anywhere to start") : "sound: m2k.wasm missing";
