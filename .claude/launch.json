@@ -12,6 +12,12 @@
       "runtimeExecutable": "python3",
       "runtimeArgs": ["-m", "http.server", "8412", "-d", "web/push2-spike"],
       "port": 8412
+    },
+    {
+      "name": "pyodide-spike",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "8413", "-d", "web"],
+      "port": 8413
     }
   ]
 }
