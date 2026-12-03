@@ -129,6 +129,7 @@ export class Panel {
     };
     target.addEventListener("pointerup", release);
     target.addEventListener("pointerleave", release);
+    target.addEventListener("pointercancel", release); // (a touch the browser took over)
   }
 
   _toggleLatch(id, key, down, up) {

@@ -79,7 +79,7 @@ try {
 // Browsers start audio only from a click or key: the first one anywhere does it
 // (iOS counts only a finished tap, not a touch going down, so it's tried on both)
 const startAudio = () => synth && !synth.running && synth.resume().then(() => setSound());
-for (const type of ["pointerdown", "pointerup", "touchend", "keydown"]) addEventListener(type, startAudio, { capture: true });
+for (const type of ["pointerdown", "pointerup", "touchend", "click", "keydown"]) addEventListener(type, startAudio, { capture: true });
 // iOS: play through the ring/silent switch, as music apps do (Safari 17+)
 if (navigator.audioSession) navigator.audioSession.type = "playback";
 function setSound() {

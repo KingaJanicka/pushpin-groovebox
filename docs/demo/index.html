@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- published by web/pyodide-spike/publish.py from c98716d: edit the source there -->
+<!-- published by web/pyodide-spike/publish.py from ff1680e: edit the source there -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Try Pushpin in your browser</title>
 <meta name="description" content="Pushpin, the hackable groovebox for Ableton Push 2, running in your browser: play it on screen or on your own Push 2.">
 <link rel="icon" href="../favicon.ico">
-<link rel="stylesheet" href="../assets/push.css">
+<link rel="stylesheet" href="../assets/push.css?v=2">
 <style>
   :root { color-scheme: dark; --accent: #a80838; }
   body { font: 14px/1.4 system-ui, sans-serif; background: #111; color: #ddd; margin: 0; padding: 16px 20px; }
@@ -27,13 +27,20 @@
   /* Touch screens and phones: the drawn Push's own screen is enough (the big copy still
      draws, hidden: the drawn Push copies it) */
   @media (pointer: coarse), (max-width: 700px) { #screen { display: none; } }
+  /* Touch screens: holding a pad or button mustn't select the text around it or open the
+     long-press menu, and quick taps mustn't zoom (Safari wants the -webkit- forms).
+     The log stays selectable, to copy from. */
+  @media (pointer: coarse) {
+    body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+    #log { -webkit-user-select: text; user-select: text; }
+  }
   .grid { display: grid; grid-template-columns: minmax(0, 800px) minmax(260px, 1fr); gap: 20px; margin-top: 14px; align-items: start; }
   @media (max-width: 1100px) { .grid { grid-template-columns: minmax(0, 800px); } #log { height: 220px; } }
   /* the log is for poking at the app: hidden until "show log" is ticked */
   .grid:not(.show-log) { grid-template-columns: minmax(0, 800px); }
   .grid:not(.show-log) #log, .grid:not(.show-log) .log-opt { display: none; }
   .grid label { color: #999; font-size: 12px; margin-right: 12px; }
-  #panel svg { width: 100%; display: block; user-select: none; touch-action: none; }
+  #panel svg { width: 100%; display: block; -webkit-user-select: none; user-select: none; touch-action: none; }
   #log { font-family: ui-monospace, monospace; font-size: 12px; height: 560px; overflow: auto; background: #181818; border: 1px solid #2a2a2a; padding: 6px 8px; white-space: pre; }
   #loading { font-family: ui-monospace, monospace; color: #ccc; }
   /* the drawn Push is the website manual's: ../assets/push.css; dragging and scrolling here */
