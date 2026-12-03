@@ -23,6 +23,9 @@ logger = logging.getLogger("engine_selection_mode")
 
 TRACK_ENGINES_FILENAME = "track_engines.json"
 ENGINE_ORDER = [engine.DEFAULT_ENGINE, engine.MONO2K_ENGINE]
+# Engines this build of Pushpin can't offer, and why (shown in the menu, which
+# crosses them out). Empty on the Pi; the browser demo has no Surge XT.
+UNAVAILABLE_ENGINES: dict[str, str] = {}
 
 LEFT = push2_python.constants.BUTTON_LEFT
 RIGHT = push2_python.constants.BUTTON_RIGHT
@@ -71,7 +74,10 @@ class EngineSelectionMode(definitions.PyshaMode):
         """(engine name, label, available) for the current track, in button order."""
         instrument = self.current_instrument()
         available = instrument.available_engines() if instrument is not None else []
-        return [(name, engine.ENGINE_LABELS[name], name in available) for name in ENGINE_ORDER]
+        return [
+            (name, engine.ENGINE_LABELS[name], name in available and name not in UNAVAILABLE_ENGINES)
+            for name in ENGINE_ORDER
+        ]
 
     def close(self) -> None:
         if self.app.is_mode_active(self):
@@ -83,6 +89,9 @@ class EngineSelectionMode(definitions.PyshaMode):
         if instrument is None:
             return False
         label = engine.ENGINE_LABELS.get(engine_name, engine_name)
+        if engine_name in UNAVAILABLE_ENGINES:
+            self.app.add_display_notification(f"{label} is {UNAVAILABLE_ENGINES[engine_name]}")
+            return False
         if engine_name not in instrument.available_engines():
             hint = " (build engines/m2k)" if engine_name == engine.MONO2K_ENGINE else ""
             self.app.add_display_notification(f"{label} isn't available{hint}")
@@ -135,8 +144,10 @@ class EngineSelectionMode(definitions.PyshaMode):
         instrument = self.current_instrument()
         active = instrument.active_engine_name if instrument is not None else None
         active_label = engine.ENGINE_LABELS.get(active, "-") if active else "-"
-        for idx, (name, label, available) in enumerate(self.options()):
-            if idx == self.selected_index:
+        options = self.options()
+        for idx, (name, label, available) in enumerate(options):
+            unoffered = name in UNAVAILABLE_ENGINES
+            if idx == self.selected_index and not unoffered:
                 background = definitions.YELLOW
             elif available:
                 background = definitions.GRAY_LIGHT
@@ -148,16 +159,34 @@ class EngineSelectionMode(definitions.PyshaMode):
                 20,
                 label,
                 height=25,
-                font_color=definitions.BLACK,
+                font_color=definitions.GRAY_LIGHT if unoffered else definitions.BLACK,
                 background_color=background,
                 font_size_percentage=0.7,
                 center_vertically=True,
                 center_horizontally=True,
                 rectangle_padding=1,
             )
+            if unoffered:
+                # Crossed out; a highlighted one gets a yellow frame instead of the fill
+                part_w = w // 8
+                ctx.save()
+                ctx.set_line_width(2)
+                ctx.set_source_rgb(*definitions.get_color_rgb_float(definitions.GRAY_LIGHT))
+                ctx.move_to(idx * part_w + 12, 20 + 12.5)
+                ctx.line_to((idx + 1) * part_w - 12, 20 + 12.5)
+                ctx.stroke()
+                if idx == self.selected_index:
+                    ctx.set_source_rgb(*definitions.get_color_rgb_float(definitions.YELLOW))
+                    ctx.rectangle(idx * part_w + 2, 20 + 2, part_w - 4, 25 - 4)
+                    ctx.stroke()
+                ctx.restore()
         title = f"{definitions.track_label(instrument.name)}: {active_label}" if instrument is not None else "No track"
         show_text(ctx, 0, 60, title, height=25, font_color=definitions.WHITE)
-        show_text(ctx, 0, 100, "< > choose, ADD TRACK: select", height=20, font_color=definitions.GRAY_LIGHT)
+        name, label, _ = options[self.selected_index]
+        if name in UNAVAILABLE_ENGINES:
+            show_text(ctx, 0, 100, f"{label} is {UNAVAILABLE_ENGINES[name]}", height=20, font_color=definitions.YELLOW)
+        else:
+            show_text(ctx, 0, 100, "< > choose, ADD TRACK: select", height=20, font_color=definitions.GRAY_LIGHT)
 
     def on_button_pressed(self, button_name: str) -> bool | None:
         options = self.options()

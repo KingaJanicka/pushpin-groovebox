@@ -98,14 +98,16 @@ import app as app_module  # noqa: E402
 import engine as engine_module  # noqa: E402
 
 
+SURGE_UNAVAILABLE = "only in the Raspberry Pi version"
+
+
 def _offer_mono2k(root: str) -> None:
     """Give every track a mono2k voice, and start each on it unless the user chose otherwise.
 
     Pushpin builds a track's mono2k voice only when m2k-jack is built (an executable
     at engine.m2k_binary()); here the page plays mono2k, so a placeholder stands in
-    for the binary. Tracks start on Surge XT by default, which has no sound here, so
-    track_engines.json (where EngineSelectionMode keeps each track's choice) is
-    seeded with mono2k for every track the first time.
+    for the binary. Surge XT has no sound here, so track_engines.json (where
+    EngineSelectionMode keeps each track's choice) puts every track on mono2k.
     """
     path = engine_module.m2k_binary()
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -116,14 +118,19 @@ def _offer_mono2k(root: str) -> None:
 
     from modes.engine_selection_mode import TRACK_ENGINES_FILENAME
 
-    engines_path = os.path.join(root, TRACK_ENGINES_FILENAME)
-    if not os.path.exists(engines_path):
-        import json
+    # Surge XT isn't in the browser: the ADD TRACK menu crosses it out and says
+    # why, and every track plays mono2k (even if a saved state says otherwise)
+    from modes import engine_selection_mode
 
-        with open(os.path.join(root, "definitions", "instrument_listing.json")) as f:
-            names = json.load(f)
-        with open(engines_path, "w") as f:
-            json.dump({name: engine_module.MONO2K_ENGINE for name in names}, f)
+    engine_selection_mode.UNAVAILABLE_ENGINES[engine_module.DEFAULT_ENGINE] = SURGE_UNAVAILABLE
+
+    import json
+
+    engines_path = os.path.join(root, TRACK_ENGINES_FILENAME)
+    with open(os.path.join(root, "definitions", "instrument_listing.json")) as f:
+        names = json.load(f)
+    with open(engines_path, "w") as f:
+        json.dump({name: engine_module.MONO2K_ENGINE for name in names}, f)
 
 app_module.Scheduler = BrowserScheduler
 app_module.DisplayProcess = BrowserDisplayProcess

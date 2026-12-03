@@ -68,6 +68,15 @@ them in the browser's IndexedDB. `boot.mjs` mounts that at `/persist`, and
 exit save, then `save_changes()` copies what changed. **Forget saved state**
 clears it.
 
+- **Survives closing the browser.** After the first save, the page asks the
+  browser to keep the storage permanently (`navigator.storage.persist()`).
+  Without that, a browser may clear it when the disk runs low. Safari clears a
+  site's stored data after 7 days without a visit, whatever it is.
+- **Only one tab saves.** A second tab still plays, but says its changes won't
+  be saved, so two copies of Pushpin can't overwrite each other's work (Web Locks).
+- **Not cookies.** A saved state is about 3.6 MB (20 KB compressed); a cookie
+  holds 4 KB and is sent with every request to the site.
+
 ## Checking every control
 
 `test/sweep-controls.js` presses every button, turns every encoder (by dragging and by

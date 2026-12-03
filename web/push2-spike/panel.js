@@ -8,7 +8,8 @@
 //
 // With no Push plugged in, the drawing is played with the mouse:
 //   buttons, pads     click (held while the mouse button is down)
-//   encoders          drag up/down, or scroll; touched while the pointer is on them
+//   encoders          drag up/down, or scroll; touched while dragged or scrolled (a click
+//                     without moving is a quick touch, as tapping the knob)
 //   touchstrip        drag
 //   holding two things at once (Shift + pad, a step + an encoder, ...):
 //                     right-click a button or pad to latch it held, right-click again
@@ -31,6 +32,8 @@ const DEFAULT_WHITE = { 16: 64, 48: 160, 127: 255 };
 // Encoder feel: one click per this many pixels dragged or scrolled
 const DRAG_PX_PER_CLICK = 4;
 const WHEEL_PX_PER_CLICK = 20;
+// A wheel-turned knob counts as touched until this long after its last notch
+const WHEEL_TOUCH_MS = 400;
 // Keyboard keys that hold a Push button while down
 const KEY_HOLDS = { Shift: "shift", Alt: "select" };
 
@@ -53,6 +56,10 @@ export class Panel {
     this.customRgb = new Map(); // palette index -> [r, g, b], from sysex sent
     this.customWhite = new Map(); // palette index -> white LED brightness, from sysex sent
     this.latched = new Map(); // id or "r,c" -> its release function, for right-click holds
+    this._releaseAll = []; // each encoder's "let go now"
+    const releaseAll = () => this._releaseAll.forEach((f) => f());
+    addEventListener("blur", releaseAll);
+    document.addEventListener("visibilitychange", () => document.hidden && releaseAll());
     this.push = PD.build({
       onControl: (g, id, shape) => this._wire(g, id, shape),
       onPad: (rect, r, c) => this._wirePad(rect, r, c),
@@ -160,10 +167,14 @@ export class Panel {
   }
 
   _encoder(g, name) {
-    // Touched while the pointer is on it or dragging it (the Push's knobs sense a finger)
-    let hovering = false, dragging = false, touched = false;
+    // Touched while a finger would be on it: while it's dragged, and while the wheel
+    // turns it (until WHEEL_TOUCH_MS after the last notch, or the pointer leaving).
+    // Hovering doesn't touch it: on the Push a quick touch and release means
+    // something (with a step held, it clears that encoder's lock), and a pointer
+    // passing over knobs isn't that.
+    let dragging = false, wheeling = false, touched = false, wheelTimer = 0;
     const touch = () => {
-      const now = hovering || dragging;
+      const now = dragging || wheeling;
       if (now !== touched) {
         touched = now;
         this.midi._emit(now ? "encoderTouched" : "encoderReleased", { name });
@@ -173,8 +184,6 @@ export class Panel {
       // one message a click, as a slow turn of the Push's knob sends them
       for (let i = 0; i < Math.abs(clicks); i++) this.midi._emit("encoderRotated", { name, increment: Math.sign(clicks) });
     };
-    g.addEventListener("pointerenter", () => { hovering = true; touch(); });
-    g.addEventListener("pointerleave", () => { hovering = false; touch(); });
     let lastY = 0, dragRest = 0;
     g.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
@@ -182,7 +191,11 @@ export class Panel {
       dragging = true;
       lastY = e.clientY;
       dragRest = 0;
-      g.setPointerCapture?.(e.pointerId);
+      try {
+        g.setPointerCapture(e.pointerId);
+      } catch {
+        // (not a live pointer: a test's synthetic one)
+      }
       g.classList.add("dragging");
       touch();
     });
@@ -200,11 +213,23 @@ export class Panel {
       g.classList.remove("dragging");
       touch();
     };
+    // However the drag ends: let go, cancelled, capture lost
     g.addEventListener("pointerup", endDrag);
     g.addEventListener("pointercancel", endDrag);
+    g.addEventListener("lostpointercapture", endDrag);
+    const endWheel = () => {
+      clearTimeout(wheelTimer);
+      if (!wheeling) return;
+      wheeling = false;
+      touch();
+    };
     let wheelRest = 0;
     g.addEventListener("wheel", (e) => {
       e.preventDefault();
+      wheeling = true;
+      touch();
+      clearTimeout(wheelTimer);
+      wheelTimer = setTimeout(endWheel, WHEEL_TOUCH_MS);
       // lines (a mouse wheel's notches, in some browsers) are a click each; pixels add up
       const px = e.deltaMode === 1 ? e.deltaY * WHEEL_PX_PER_CLICK : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
       wheelRest -= px;
@@ -212,6 +237,9 @@ export class Panel {
       wheelRest -= clicks * WHEEL_PX_PER_CLICK;
       turn(clicks);
     }, { passive: false });
+    g.addEventListener("pointerleave", endWheel);
+    // The page losing the pointer (another window, a hidden tab) lets go of it too
+    this._releaseAll.push(() => { endWheel(); endDrag(); });
   }
 
   _touchstrip(strip) {

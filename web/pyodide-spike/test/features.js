@@ -107,14 +107,25 @@ def mutes(track):
   });
   await check("Encoders 1-8 turn the shown controls, and the synth follows", async () => {
     if (H.D().page !== 0) await H.press("upper_row_1", 80);
-    const before = H.D().controls.map((c) => c[1]);
-    H.take();
-    for (let i = 1; i <= 8; i++) await H.turn(`enc_${i}`, 6, 40);
-    const after = H.D().controls.map((c) => c[1]);
-    const sent = H.take().filter((e) => e.k === "midi" && e.b[1] === 98).map((e) => e.b[2]);
-    expect(after.every((v, i) => v > before[i]), `values ${before} -> ${after}`);
-    expect(new Set(sent).size === 8, `synth parameters ${[...new Set(sent)]}`);
-    for (let i = 1; i <= 8; i++) await H.turn(`enc_${i}`, -6, 40);
+    // Up, or down for a control already at its top (a saved sound may have put it there)
+    const params = new Set(), moved = [];
+    for (let i = 1; i <= 8; i++) {
+      for (const clicks of [6, -6]) {
+        const was = H.D().controls[i - 1][1];
+        H.take(); await H.turn(`enc_${i}`, clicks, 40);
+        // an NRPN's parameter (CC 98), or a plain CC (switch-like controls)
+        const ccs = H.take().filter((e) => e.k === "midi" && (e.b[0] & 0xf0) === 0xb0);
+        const nrpn = ccs.filter((e) => e.b[1] === 98).map((e) => `nrpn ${e.b[2]}`);
+        const sent = nrpn.length ? nrpn : ccs.filter((e) => ![99, 98, 6, 38].includes(e.b[1])).map((e) => `cc ${e.b[1]}`);
+        if (H.D().controls[i - 1][1] !== was) {
+          moved.push(i); sent.forEach((n) => params.add(n));
+          await H.turn(`enc_${i}`, -clicks, 40);
+          break;
+        }
+      }
+    }
+    expect(moved.length === 8, `encoders that moved their control: ${moved}`);
+    expect(params.size === 8, `synth parameters ${[...params]}`);
   });
   await check("Tempo encoder: a BPM a click", async () => {
     const t = H.S().tempo; await H.turn("enc_tempo", 3); expect(H.S().tempo === t + 3, `${t} -> ${H.S().tempo}`);
@@ -135,21 +146,39 @@ def mutes(track):
   await check("Add Device: the arrows choose another machine", async () => {
     const was = H.json("machine('Pushpin 0')");
     await H.press("add_device", 150); expect(top() === "MenuMode", "no menu");
-    await H.press("right"); await H.press("right"); await H.press("add_device", 300);
+    // (Left instead, when the menu opened on the last machine)
+    const at = () => +H.py("str(p.menu_mode.selected_menu_item_index)");
+    const start = at(); await H.press("right"); await H.press("right");
+    if (at() === start) { await H.press("left"); await H.press("left"); }
+    await H.press("add_device", 300);
     expect(!has("MenuMode"), "menu still open");
     expect(H.json("machine('Pushpin 0')") !== was, `machine still ${was}`);
   });
-  await check("Add Track: Surge XT and back to mono2k, keeping its sound", async () => {
-    const was = H.json("machine('Pushpin 0')");
-    await H.press("add_track", 150); await H.press("left"); await H.press("add_track", 300);
-    expect(H.S().engine === "surge-xt-cli", `engine ${H.S().engine}`);
-    await H.press("add_track", 150); await H.press("right"); await H.press("add_track", 300);
+  await check("Add Track: Surge XT is crossed out and refused (only on the Pi)", async () => {
+    await H.press("add_track", 150); expect(top() === "EngineSelectionMode", "no menu");
+    await H.press("left");
+    H.py(`
+_orig_notify = p.add_display_notification
+_shown = []
+def _notify(text, *a, **k):
+    _shown.append(text)
+    return _orig_notify(text, *a, **k)
+p.add_display_notification = _notify
+`);
+    await H.press("add_track", 300);
     expect(H.S().engine === "mono2k", `engine ${H.S().engine}`);
-    expect(H.json("machine('Pushpin 0')") === was, "sound not brought back");
+    expect(top() === "EngineSelectionMode", "menu closed");
+    expect(H.json("_shown").some((t) => /only in the Raspberry Pi version/.test(t)), `message ${H.json("_shown")}`);
+    H.py("p.add_display_notification = _orig_notify");
+    await H.press("add_track", 200);   // mono2k highlighted? closes on the track's own engine
+    if (has("EngineSelectionMode")) { await H.press("right"); await H.press("add_track", 200); }
+    expect(!has("EngineSelectionMode"), "menu still open");
   });
 
   // ── play mode ───────────────────────────────────────────────────────────
   await toMode("MelodicMode");
+  // (from the default octave: a saved state may have moved the keyboard)
+  H.py("p.melodic_mode.set_root_midi_note(64)");
   await check("Play: pads are semitones across and fourths up", async () => {
     H.take(); await H.hit(7, 0); await H.hit(7, 1); await H.hit(6, 0);
     const [a, b, c] = H.notesOn(H.take()).map((e) => e.b[1]);

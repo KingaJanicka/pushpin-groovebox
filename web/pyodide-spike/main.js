@@ -160,7 +160,29 @@ window.pushpin = py; // for poking at it from the console
 
 // What Pushpin saves stays in this browser, as it stays on the Pi's card: stored
 // every few seconds and when the page goes away
-const saveNow = (force = false) => !window.pushpinNoSave && py.save(force).catch((e) => log(`saving: ${e.message || e}`));
+// Browsers may clear "best-effort" storage when the disk runs low: once something
+// has been saved, ask for it to be kept (Chrome decides by itself, Firefox asks)
+let askedToKeep = false;
+const keepStorage = async () => {
+  if (askedToKeep || !navigator.storage?.persist) return;
+  askedToKeep = true;
+  const kept = (await navigator.storage.persisted()) || (await navigator.storage.persist());
+  log(kept ? "saved state: kept by this browser until you clear it" : "saved state: kept while the browser has room (it didn't grant permanent storage)");
+};
+const saveNow = (force = false) =>
+  !window.pushpinNoSave &&
+  py.save(force).then((n) => n && keepStorage()).catch((e) => log(`saving: ${e.message || e}`));
+// One tab saves: two would each write their own Pushpin over the other's
+if (navigator.locks) {
+  navigator.locks.request("pushpin-demo-saved-state", { ifAvailable: true }, (lock) => {
+    if (!lock) {
+      window.pushpinNoSave = true;
+      log("this demo is open in another tab: what you change here won't be saved (close the other tab and reload to save)");
+      return;
+    }
+    return new Promise(() => {}); // held while this page is open
+  });
+}
 setInterval(saveNow, 3000);
 addEventListener("pagehide", () => saveNow(true));
 $("forgetBtn").disabled = false;
