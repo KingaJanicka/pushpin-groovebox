@@ -207,6 +207,9 @@ class PyshaMode(object):
     def on_encoder_touched(self, encoder_name: str) -> None:
         pass
 
+    def on_encoder_released(self, encoder_name: str) -> None:
+        pass
+
     def on_button_pressed(self, button_name: str) -> None:
         pass
 

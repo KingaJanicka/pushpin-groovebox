@@ -54,6 +54,9 @@ class MenuMode(PyshaMode):
         instrument = self.app.osc_mode.get_current_instrument()
         device = self.app.osc_mode.get_current_instrument_device()
         devices_in_current_slot = self.app.osc_mode.get_current_slot_devices()
+        # Open on the current device (else the first): an index kept from the last
+        # time the menu was open can be past the end of this slot's list
+        self.selected_menu_item_index = 0
         for idx, item in enumerate(devices_in_current_slot):
             if item == device:
                 self.selected_menu_item_index = idx
@@ -204,8 +207,10 @@ class MenuMode(PyshaMode):
                 self.selected_menu_item_index += 8
 
         elif button_name == push2_constants.BUTTON_ADD_DEVICE:
+            if not 0 <= self.selected_menu_item_index < len(devices_in_current_slot):
+                return True  # (nothing selected in this slot's list)
             selected_device = devices_in_current_slot[self.selected_menu_item_index]
-            
+
             try:
                 
                 # Using the blocking select call here

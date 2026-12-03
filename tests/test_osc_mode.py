@@ -93,5 +93,29 @@ def test_update_current_device_page_sets_index_and_page(osc_mode, fake_instrumen
     assert app.buttons_need_update is True
 
 
-def test_new_instrument_selected_is_noop(osc_mode):
-    assert osc_mode.new_instrument_selected() is None
+def test_new_instrument_selected_keeps_a_device_the_track_has(osc_mode, app, fake_instrument):
+    # A Surge track's second page had a 5th device selected; the new track's has 1
+    app.instruments["INST1"] = fake_instrument          # devices_modulation: [amp]
+    osc_mode.instrument_page = 1
+    osc_mode.current_device_index_and_page = [4, 2]
+    osc_mode.new_instrument_selected()
+    assert osc_mode.current_device_index_and_page == [0, 0]
+    assert osc_mode.instrument_page == 1
+    # and the buttons that ask for the current device no longer raise IndexError
+    device, _ = osc_mode.get_current_instrument_device_and_page()
+    assert device is fake_instrument.devices_modulation[0]
+
+
+def test_new_instrument_selected_keeps_a_valid_selection(osc_mode):
+    osc_mode.instrument_page = 0
+    osc_mode.current_device_index_and_page = [2, 1]       # the 3rd of 3 devices, its page 2
+    osc_mode.new_instrument_selected()
+    assert osc_mode.current_device_index_and_page == [2, 1]
+
+
+def test_new_instrument_selected_leaves_a_missing_second_page(osc_mode, fake_instrument):
+    fake_instrument.devices_modulation = []
+    osc_mode.instrument_page = 1
+    osc_mode.current_device_index_and_page = [0, 0]
+    osc_mode.new_instrument_selected()
+    assert osc_mode.instrument_page == 0

@@ -85,3 +85,28 @@ def test_display_lays_out_rows_of_eight_and_never_passes_column_seven(app, mocke
     assert placed["D26"] == (2, 95)
     assert all(0 <= column < 8 for column, _ in placed.values())
     assert placed["D32"][0] == 0
+
+
+def test_add_device_past_the_slots_list_does_nothing(app):
+    # An index left from a slot with more devices: no IndexError, nothing selected
+    mode = make_mode(app, devices=["only one"])
+    mode.selected_menu_item_index = 5
+    assert mode.on_button_pressed(push2_constants.BUTTON_ADD_DEVICE) is True
+    app.toggle_menu_mode.assert_not_called()
+
+
+def test_activate_opens_on_the_current_device(app, mocker):
+    a, b = mocker.MagicMock(), mocker.MagicMock()
+    mode = make_mode(app, devices=[a, b])
+    app.osc_mode.get_current_instrument_device.return_value = b
+    mode.selected_menu_item_index = 7
+    mode.activate()
+    assert mode.selected_menu_item_index == 1
+
+
+def test_activate_opens_on_the_first_item_when_the_device_isnt_listed(app, mocker):
+    mode = make_mode(app, devices=[mocker.MagicMock(), mocker.MagicMock()])
+    app.osc_mode.get_current_instrument_device.return_value = mocker.MagicMock()
+    mode.selected_menu_item_index = 7
+    mode.activate()
+    assert mode.selected_menu_item_index == 0
