@@ -4,7 +4,14 @@
 //
 // The LEDs show what was actually sent to the Push (Panel.showOutgoing() decodes
 // the MIDI bytes), so the page and the hardware can be compared side by side.
-// Clicking, wheeling and dragging the drawing fakes input when no Push is plugged in.
+//
+// With no Push plugged in, the drawing is played with the mouse:
+//   buttons, pads     click (held while the mouse button is down)
+//   encoders          drag up/down, or scroll; touched while the pointer is on them
+//   touchstrip        drag
+//   holding two things at once (Shift + pad, a step + an encoder, ...):
+//                     right-click a button or pad to latch it held, right-click again
+//                     to let go; the keyboard's Shift and Alt hold Shift and Select
 
 const NS = "http://www.w3.org/2000/svg";
 const W = 800, H = 643;
@@ -52,6 +59,12 @@ function el(tag, attrs, parent) {
   return e;
 }
 
+// Encoder feel: one click per this many pixels dragged or scrolled
+const DRAG_PX_PER_CLICK = 4;
+const WHEEL_PX_PER_CLICK = 20;
+// Keyboard keys that hold a Push button while down
+const KEY_HOLDS = { Shift: "Shift", Alt: "Select" };
+
 export class Panel {
   /**
    * midi: the Push2Midi (its palette names the colours; its _emit fakes input).
@@ -64,8 +77,37 @@ export class Panel {
     this.pads = new Map(); // MIDI note -> rect
     this.encoders = new Map(); // name -> circle
     this.customRgb = new Map(); // palette index -> css, from sysex sent
+    this.latched = new Map(); // shape -> its release function, for right-click holds
     this.svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "push" }, container);
+    this.svg.addEventListener("contextmenu", (e) => e.preventDefault());
     this._build();
+    this._keyboard();
+  }
+
+  _keyboard() {
+    const down = new Set();
+    addEventListener("keydown", (e) => {
+      const name = KEY_HOLDS[e.key];
+      if (!name || down.has(name) || e.target.closest?.("input, select, textarea")) return;
+      down.add(name);
+      this.midi._emit("buttonPressed", { name });
+      this.buttons.get(name)?.shape.classList.add("held");
+    });
+    addEventListener("keyup", (e) => {
+      const name = KEY_HOLDS[e.key];
+      if (!name || !down.has(name)) return;
+      down.delete(name);
+      this.midi._emit("buttonReleased", { name });
+      this.buttons.get(name)?.shape.classList.remove("held");
+    });
+    // A key let go while the page wasn't looking still lets go of its button
+    addEventListener("blur", () => {
+      for (const name of down) {
+        this.midi._emit("buttonReleased", { name });
+        this.buttons.get(name)?.shape.classList.remove("held");
+      }
+      down.clear();
+    });
   }
 
   // ── drawing ───────────────────────────────────────────────────────────
@@ -110,10 +152,16 @@ export class Panel {
     }
   }
 
-  _press(shape, down, up) {
+  /** Press on the left button, let go on release; the right button latches it held. */
+  _press(shape, down, up, outline = shape) {
     let held = false;
     shape.addEventListener("pointerdown", (e) => {
       e.preventDefault();
+      if (e.button === 2) {
+        this._toggleLatch(outline, down, up);
+        return;
+      }
+      if (this.latched.has(outline)) return; // (latched: a left click doesn't let go of it)
       held = true;
       down();
     });
@@ -125,21 +173,79 @@ export class Panel {
     shape.addEventListener("pointerleave", release);
   }
 
-  _buttonPress(shape, name) {
-    shape.style.cursor = "pointer";
-    this._press(shape, () => this.midi._emit("buttonPressed", { name }), () => this.midi._emit("buttonReleased", { name }));
+  _toggleLatch(outline, down, up) {
+    if (this.latched.has(outline)) {
+      this.latched.get(outline)();
+      this.latched.delete(outline);
+      outline.classList.remove("held");
+    } else {
+      down();
+      this.latched.set(outline, up);
+      outline.classList.add("held");
+    }
+  }
+
+  _buttonPress(g, name, outline) {
+    g.style.cursor = "pointer";
+    this._press(g, () => this.midi._emit("buttonPressed", { name }), () => this.midi._emit("buttonReleased", { name }), outline);
   }
 
   _encoder(name, cx) {
-    const g = el("g", { class: "ctl" }, this.svg);
+    const g = el("g", { class: "ctl knob-ctl" }, this.svg);
     const ring = el("circle", { cx, cy: ENC_Y, r: 13.5, class: "knob" }, g);
     el("circle", { cx, cy: ENC_Y, r: 10, class: "knob-top" }, g);
-    el("title", {}, g).textContent = `${name}: scroll to turn`;
-    g.addEventListener("pointerenter", () => this.midi._emit("encoderTouched", { name }));
-    g.addEventListener("pointerleave", () => this.midi._emit("encoderReleased", { name }));
+    el("title", {}, g).textContent = `${name}: drag up/down or scroll to turn`;
+    // Touched while the pointer is on it or dragging it (the Push's knobs sense a finger)
+    let hovering = false, dragging = false, touched = false;
+    const touch = () => {
+      const now = hovering || dragging;
+      if (now !== touched) {
+        touched = now;
+        this.midi._emit(now ? "encoderTouched" : "encoderReleased", { name });
+      }
+    };
+    const turn = (clicks) => {
+      // one message a click, as a slow turn of the Push's knob sends them
+      for (let i = 0; i < Math.abs(clicks); i++) this.midi._emit("encoderRotated", { name, increment: Math.sign(clicks) });
+    };
+    g.addEventListener("pointerenter", () => { hovering = true; touch(); });
+    g.addEventListener("pointerleave", () => { hovering = false; touch(); });
+    let lastY = 0, dragRest = 0;
+    g.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      dragging = true;
+      lastY = e.clientY;
+      dragRest = 0;
+      g.setPointerCapture?.(e.pointerId);
+      g.classList.add("dragging");
+      touch();
+    });
+    g.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      dragRest += lastY - e.clientY; // up turns clockwise
+      lastY = e.clientY;
+      const clicks = Math.trunc(dragRest / DRAG_PX_PER_CLICK);
+      dragRest -= clicks * DRAG_PX_PER_CLICK;
+      turn(clicks);
+    });
+    const endDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      g.classList.remove("dragging");
+      touch();
+    };
+    g.addEventListener("pointerup", endDrag);
+    g.addEventListener("pointercancel", endDrag);
+    let wheelRest = 0;
     g.addEventListener("wheel", (e) => {
       e.preventDefault();
-      this.midi._emit("encoderRotated", { name, increment: e.deltaY < 0 ? 1 : -1 });
+      // lines (a mouse wheel's notches, in some browsers) are a click each; pixels add up
+      const px = e.deltaMode === 1 ? e.deltaY * WHEEL_PX_PER_CLICK : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+      wheelRest -= px;
+      const clicks = Math.trunc(wheelRest / WHEEL_PX_PER_CLICK);
+      wheelRest -= clicks * WHEEL_PX_PER_CLICK;
+      turn(clicks);
     }, { passive: false });
     this.encoders.set(name, ring);
   }
@@ -149,7 +255,7 @@ export class Panel {
     const shape = el("rect", { x, y, width: PAD_W + 2, height: 24, rx: 2, class: "btn" }, g);
     const led = el("rect", { x: x + 5, y: y + 10.5, width: PAD_W - 8, height: 3, rx: 1.5, fill: OFF }, g);
     el("title", {}, g).textContent = name;
-    this._buttonPress(g, name);
+    this._buttonPress(g, name, shape);
     this.buttons.set(name, { shape, led });
   }
 
@@ -169,7 +275,7 @@ export class Panel {
       });
     }
     el("title", {}, g).textContent = name;
-    this._buttonPress(g, name);
+    this._buttonPress(g, name, shape);
     this.buttons.set(name, { shape, led, icon });
   }
 
@@ -193,7 +299,7 @@ export class Panel {
         el("text", { x: cx + dx * 29, y: cy + dy * 28 + 2.5, class: "btn-label mid", fill: "#666" }, g).textContent = words[i];
       }
       el("title", {}, g).textContent = name;
-      this._buttonPress(g, name);
+      this._buttonPress(g, name, shape);
       this.buttons.set(name, { shape, led, icon: "chevron" });
     });
     el("path", { d: `M${x} ${y} L${x + size} ${y + size} M${x + size} ${y} L${x} ${y + size}`, class: "diamond-x" }, this.svg);

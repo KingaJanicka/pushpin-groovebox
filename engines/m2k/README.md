@@ -44,6 +44,18 @@ engines/m2k/build/m2k-jack --render /tmp/x.wav --script s.txt     # lines: secon
 engines/m2k/build/m2k-jack --render /tmp/x.wav --stems /tmp/x     # also /tmp/x_t1.wav ... _t8, _fx
 ```
 
+## In a browser: m2k.wasm
+
+`m2k_wasm.c` builds the same engine as WebAssembly, for a web page's AudioWorklet
+(web/pyodide-spike plays Pushpin's tracks on it). JACK's ports are replaced by
+`wm_midi(track, …)` and `wm_render(frames)`. The tracks are mixed with per-track
+gains, plus the bus's return.
+
+```bash
+engines/m2k/build_wasm.sh                  # needs zig (brew install zig, or ZIG=/path/to/zig)
+node --test web/pyodide-spike/test/m2k-wasm.test.mjs   # must match m2k-jack --render, sample for sample
+```
+
 ## Ports and outputs
 
 The JACK client is `M2K` (`--name`). Per track *n* = 1–8:

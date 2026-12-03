@@ -39,6 +39,9 @@
   .push .ctl:hover .btn, .push .ctl:hover .knob, .push .strip:hover, .push .pad:hover { stroke: #ffb347; stroke-width: 1.6; }
   .push .ctl:hover .tri { fill: rgb(255 179 71 / 0.12); }
   .push .blink { animation: blink .5s steps(2) infinite; }
+  .push .knob-ctl { cursor: ns-resize; }
+  .push .knob-ctl.dragging .knob { stroke: #ffb347; stroke-width: 2; }
+  .push .held { stroke: #ffb347 !important; stroke-width: 2.4 !important; stroke-dasharray: 3 2; }
   @keyframes blink { 50% { opacity: .25; } }
   .warn { background: #3a1a1a; border: 1px solid #733; padding: 8px 10px; border-radius: 6px; margin-bottom: 10px; display: none; }
 </style>
@@ -68,7 +71,8 @@ quit anything else using it (Live, Pushpin), then connect both halves. Chrome or
   <div>
     <div id="panel"></div>
     <p style="color:#888;font-size:12px">Every LED here is what was sent to the Push. With no Push: click pads and buttons,
-    scroll over an encoder to turn it (hovering touches it), drag the touchstrip.</p>
+    drag an encoder up/down or scroll over it (the pointer on it touches it), drag the touchstrip. Right-click a button
+    or pad to latch it held; the Shift and Alt keys hold Shift and Select.</p>
   </div>
   <div id="log"></div>
 </div>
