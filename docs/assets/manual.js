@@ -661,7 +661,7 @@
     drawScreen();
   }
 
-  // OSCMode / OSCDevice: tempo, the track's fader (Swing), its synth volume (Master), and Shift + Master the master volume
+  // OSCMode / OSCDevice: tempo, the track's post-fader volume (Swing), its synth volume (Master), and Shift + Master the master volume
   function turnGlobal(id, e) {
     if (state.mode === "presets" && !state.overlay) return;          // OSCMode is off in Presets
     if (id === "enc_swing" && (heldStage() !== null || state.overlay === "scale_menu")) return;

@@ -1,0 +1,319 @@
+"""MIX: the mixer page, every track's synth level (page 1) and post-synth fader
+(page 2), encoders 1-8 turning tracks 1-8 (#109)."""
+
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import push2_python.constants as B
+import pytest
+
+import definitions
+from app import PyshaApp
+from modes.main_controls_mode import MainControlsMode
+from modes.mixer_mode import FADER_PAGE, SYNTH_PAGE, MixerMode, fader_db_text
+from user_interface.recording_context import RecordingContext
+
+ENCODERS = [getattr(B, f"ENCODER_TRACK{i}_ENCODER") for i in range(1, 9)]
+
+
+class FakeInstrument:
+    def __init__(self, volume=1.0):
+        self.instrument_global_volume = volume
+        self.set_global_volume = MagicMock(side_effect=self._set)
+
+    def _set(self, position):
+        self.instrument_global_volume = position
+
+
+@pytest.fixture
+def mixer(app):
+    names = [f"Pushpin {i}" for i in range(8)]
+    app.instrument_selection_mode.instruments_info = [
+        {"instrument_short_name": n, "color": definitions.COLORS_NAMES[i]} for i, n in enumerate(names)
+    ]
+    app.instrument_selection_mode.selected_instrument = 2
+    app.instruments = {n: FakeInstrument(1.0 - i / 10) for i, n in enumerate(names)}
+    app.volumes = [0.5 + i / 100 for i in range(16)]
+    MixerMode.page = SYNTH_PAGE
+    return MixerMode(app, settings=None)
+
+
+# ------------------------------------------------------------------ levels
+
+
+def test_opens_on_the_synth_page(mixer):
+    assert mixer.page == SYNTH_PAGE
+
+
+def test_synth_page_shows_each_tracks_synth_volume(mixer, app):
+    assert [mixer.level(i) for i in range(8)] == pytest.approx([1.0 - i / 10 for i in range(8)])
+
+
+def test_fader_page_shows_each_tracks_fader(mixer):
+    mixer.set_page(FADER_PAGE)
+    assert [mixer.level(i) for i in range(8)] == pytest.approx([0.5 + 2 * i / 100 for i in range(8)])
+
+
+def test_encoder_n_turns_track_n_synth_volume(mixer, app):
+    assert mixer.on_encoder_rotated(ENCODERS[3], -5) is True
+    inst = app.instruments["Pushpin 3"]
+    inst.set_global_volume.assert_called_once_with(pytest.approx(0.65))
+    # the others are left alone
+    assert all(not app.instruments[f"Pushpin {i}"].set_global_volume.called for i in range(8) if i != 3)
+
+
+def test_synth_volume_clamps_at_the_top(mixer, app):
+    mixer.on_encoder_rotated(ENCODERS[0], 10)
+    assert app.instruments["Pushpin 0"].instrument_global_volume == 1.0
+
+
+def test_encoder_n_turns_track_n_fader_on_the_fader_page(mixer, app):
+    mixer.set_page(FADER_PAGE)
+    assert mixer.on_encoder_rotated(ENCODERS[6], 2) is True
+    app.adjust_track_volume_at.assert_called_once_with(6, 2)
+    app.instruments["Pushpin 6"].set_global_volume.assert_not_called()
+
+
+def test_a_slot_without_a_track_does_nothing(mixer, app):
+    app.instrument_selection_mode.instruments_info = app.instrument_selection_mode.instruments_info[:4]
+    assert mixer.on_encoder_rotated(ENCODERS[5], 1) is True        # still the mixer's
+    assert mixer.level(5) is None
+    assert not any(i.set_global_volume.called for i in app.instruments.values())
+
+
+def test_tempo_swing_and_master_go_on_to_the_page_underneath(mixer):
+    for name in (B.ENCODER_TEMPO_ENCODER, B.ENCODER_SWING_ENCODER, B.ENCODER_MASTER_ENCODER):
+        assert mixer.on_encoder_rotated(name, 1) is None
+
+
+def test_track_encoder_touches_stay_in_the_mixer(mixer):
+    assert mixer.on_encoder_touched(ENCODERS[6]) is True            # (mod matrix's delete knob)
+    assert mixer.on_encoder_released(ENCODERS[6]) is True
+    assert mixer.on_encoder_touched(B.ENCODER_SWING_ENCODER) is None
+
+
+# ------------------------------------------------------------------ buttons
+
+
+def test_page_buttons_switch_pages_and_stop_at_the_ends(mixer, push):
+    assert mixer.on_button_pressed(B.BUTTON_PAGE_LEFT) is True
+    assert mixer.page == SYNTH_PAGE
+    assert mixer.on_button_pressed(B.BUTTON_PAGE_RIGHT) is True
+    assert mixer.page == FADER_PAGE
+    mixer.on_button_pressed(B.BUTTON_PAGE_RIGHT)
+    assert mixer.page == FADER_PAGE
+    push.buttons.set_button_color.assert_any_call(B.BUTTON_PAGE_LEFT, definitions.WHITE)
+    push.buttons.set_button_color.assert_any_call(B.BUTTON_PAGE_RIGHT, definitions.BLACK)
+
+
+def test_mix_closes_the_mixer(mixer, app):
+    app.is_mode_active.return_value = True
+    assert mixer.on_button_pressed(B.BUTTON_MIX) is True
+    app.toggle_mixer_mode.assert_called_once()
+
+
+def test_upper_row_buttons_1_and_2_pick_the_slot_as_on_a_device_page(mixer, app):
+    assert mixer.on_button_pressed(B.BUTTON_UPPER_ROW_2) is True
+    assert mixer.page == FADER_PAGE
+    assert mixer.on_button_pressed(B.BUTTON_UPPER_ROW_1) is True
+    assert mixer.page == SYNTH_PAGE
+    app.toggle_mixer_mode.assert_not_called()
+
+
+def test_the_other_upper_row_buttons_do_nothing_underneath(mixer, app):
+    assert mixer.on_button_pressed(B.BUTTON_UPPER_ROW_5) is True
+    assert mixer.page == SYNTH_PAGE
+
+
+def test_left_and_right_also_switch_slots(mixer):
+    assert mixer.on_button_pressed(B.BUTTON_RIGHT) is True
+    assert mixer.page == FADER_PAGE
+    assert mixer.on_button_pressed(B.BUTTON_LEFT) is True
+    assert mixer.page == SYNTH_PAGE
+
+
+def test_slot_buttons_are_white_not_the_tracks_colour(mixer, app, push):
+    app.instrument_selection_mode.get_current_instrument_color.return_value = definitions.YELLOW
+    mixer.update_buttons()
+    push.buttons.set_button_color.assert_any_call(B.BUTTON_UPPER_ROW_1, definitions.WHITE)
+    push.buttons.set_button_color.assert_any_call(B.BUTTON_UPPER_ROW_2, definitions.OFF_BTN_COLOR)
+    push.buttons.set_button_color.assert_any_call(B.BUTTON_UPPER_ROW_3, definitions.BLACK)
+    mixer.set_page(FADER_PAGE)
+    push.buttons.set_button_color.assert_any_call(B.BUTTON_UPPER_ROW_2, definitions.WHITE)
+
+
+def test_selected_slot_is_a_white_box_with_black_text(mixer, app):
+    app.instrument_selection_mode.get_current_instrument_color.return_value = definitions.YELLOW
+    ctx = RecordingContext()
+    mixer.update_display(ctx, 960, 160)
+    white = tuple(definitions.get_color_rgb_float(definitions.WHITE))
+    black = tuple(definitions.get_color_rgb_float(definitions.BLACK))
+    colours = [tuple(c[1:]) for c in ctx.commands if c[0] == "set_source_rgb"]
+    # (the black-out first) then Synth: white box, black text; Post-fader: black box, white text
+    assert colours[1:5] == [white, black, black, white]
+
+
+@pytest.mark.parametrize("button", [B.BUTTON_BROWSE, B.BUTTON_SESSION, B.BUTTON_MUTE, B.BUTTON_NOTE])
+def test_another_mode_button_closes_the_mixer_then_does_its_job(mixer, app, button):
+    app.is_mode_active.return_value = True
+    assert mixer.on_button_pressed(button) is None                 # passed on
+    app.toggle_mixer_mode.assert_called_once()
+
+
+def test_track_select_and_play_pass_through(mixer, app):
+    assert mixer.on_button_pressed(B.BUTTON_LOWER_ROW_4) is None
+    assert mixer.on_button_pressed(B.BUTTON_PLAY) is None
+    app.toggle_mixer_mode.assert_not_called()
+
+
+def test_mix_button_opens_the_mixer_from_main_controls(app):
+    mode = MainControlsMode(app, settings=None)
+    assert mode.on_button_pressed(B.BUTTON_MIX) is True
+    app.toggle_mixer_mode.assert_called_once()
+
+
+def test_mix_button_blinks_while_the_mixer_is_open(app, push):
+    app.is_mode_active.side_effect = lambda m: m is app.mixer_mode
+    MainControlsMode(app, settings=None).update_buttons()
+    push.buttons.set_button_color.assert_any_call(
+        B.BUTTON_MIX, definitions.WHITE, animation=definitions.DEFAULT_ANIMATION)
+
+
+# ------------------------------------------------------------------ display
+
+
+def drawn_text(mixer):
+    ctx = RecordingContext()
+    mixer.update_display(ctx, 960, 160)
+    return [c[1] for c in ctx.commands if c[0] == "show_text"]
+
+
+def sized_text(mixer):
+    """(text, font size) of everything drawn."""
+    ctx = RecordingContext()
+    mixer.update_display(ctx, 960, 160)
+    size, out = None, []
+    for c in ctx.commands:
+        if c[0] == "set_font_size":
+            size = c[1]
+        elif c[0] == "show_text":
+            out.append((c[1], size))
+    return out
+
+
+def test_display_is_a_device_page_of_track_faders(mixer, app):
+    app.instrument_selection_mode.get_current_instrument_color.return_value = definitions.YELLOW
+    texts = drawn_text(mixer)
+    assert texts[:2] == ["Synth", "Post-fader"]                     # the slot row
+    assert [t for t in texts if t.startswith("Trk ")] == [f"Trk {i}" for i in range(1, 9)]
+    assert texts.count("Post-fader") == 1
+
+
+def test_each_fader_has_its_value_above_it_the_turned_ones_bigger(mixer):
+    from modes.mixer_mode import VALUE_FONT_ACTIVE, VALUE_FONT_INACTIVE
+    drawn = sized_text(mixer)
+    # track 1: synth 100 (turned, big), then its post-fader in dB (small)
+    assert ("100", VALUE_FONT_ACTIVE) in drawn
+    assert (fader_db_text(0.5), VALUE_FONT_INACTIVE) in drawn
+    assert ("30", VALUE_FONT_ACTIVE) in drawn                       # track 8's synth
+    mixer.set_page(FADER_PAGE)
+    drawn = sized_text(mixer)
+    assert ("100", VALUE_FONT_INACTIVE) in drawn
+    assert (fader_db_text(0.5), VALUE_FONT_ACTIVE) in drawn
+    assert (fader_db_text(0.64), VALUE_FONT_ACTIVE) in drawn        # track 8's post-fader
+
+
+def test_values_stay_inside_their_tracks_column(mixer):
+    ctx = RecordingContext()
+    mixer.set_page(FADER_PAGE)
+    mixer.update_display(ctx, 960, 160)
+    commands = ctx.commands
+    for n, c in enumerate(commands):
+        if c[0] == "show_text" and c[1].endswith("dB"):
+            x = next(m[1] for m in reversed(commands[:n]) if m[0] == "move_to")
+            column = int(x // 120)
+            width = ctx.text_extents(c[1])[2]                       # (last font set: close enough)
+            assert column * 120 <= x and x + width <= (column + 1) * 120 + 1
+
+
+def test_display_leaves_the_track_strip_at_the_bottom(mixer):
+    ctx = RecordingContext()
+    mixer.update_display(ctx, 960, 160)
+    assert ("rectangle", 0, 0, 960, 140) in ctx.commands
+
+
+def test_fader_db_text():
+    assert fader_db_text(1.0) == "0.0 dB"
+    assert fader_db_text(0.9) == "-6.0 dB"
+    assert fader_db_text(0.0) == "-inf dB"
+
+
+# ------------------------------------------------------------------ the app
+
+
+def fake_app():
+    fake = SimpleNamespace(active_modes=["main", "osc"], buttons_need_update=False)
+    fake.mixer_mode = MagicMock()
+    fake.engine_selection_mode = MagicMock()
+    fake.menu_mode = MagicMock()
+    fake.is_mode_active = lambda m: m in fake.active_modes
+    fake.toggle_engine_selection_mode = MagicMock(
+        side_effect=lambda: fake.active_modes.remove(fake.engine_selection_mode))
+    fake.toggle_menu_mode = MagicMock()
+    return fake
+
+
+def test_toggle_puts_the_mixer_on_top_and_takes_it_off():
+    fake = fake_app()
+    PyshaApp.toggle_mixer_mode(fake)
+    assert fake.active_modes[-1] is fake.mixer_mode
+    fake.mixer_mode.activate.assert_called_once()
+    PyshaApp.toggle_mixer_mode(fake)
+    assert fake.mixer_mode not in fake.active_modes
+    fake.mixer_mode.deactivate.assert_called_once()
+    assert fake.buttons_need_update is True
+
+
+def test_opening_the_mixer_closes_the_engine_menu():
+    fake = fake_app()
+    fake.active_modes.append(fake.engine_selection_mode)
+    PyshaApp.toggle_mixer_mode(fake)
+    fake.toggle_engine_selection_mode.assert_called_once()
+    assert fake.active_modes == ["main", "osc", fake.mixer_mode]
+
+
+def test_adjust_track_volume_at_moves_both_channels():
+    fake = SimpleNamespace(volumes=[0.5] * 16, set_main_volumes=MagicMock())
+    PyshaApp.adjust_track_volume_at(fake, 3, 4)
+    assert fake.volumes[6] == fake.volumes[7] == pytest.approx(0.54)
+    assert fake.volumes[5] == fake.volumes[8] == 0.5
+    fake.set_main_volumes.assert_called_once()
+
+
+def bar_widths(mixer):
+    """The line widths of the coloured bars drawn, in order (the thick ones)."""
+    ctx = RecordingContext()
+    mixer.update_display(ctx, 960, 160)
+    return [c[1] for c in ctx.commands if c[0] == "set_line_width" and c[1] > 2]
+
+
+def test_the_other_faders_arrow_is_smaller_still(mixer):
+    from modes.mixer_mode import ACTIVE_SCALE, FADER_TRIANGLE_SIZE, INACTIVE_ARROW_SCALE
+    ctx = RecordingContext()
+    mixer.update_display(ctx, 960, 160)
+    # each arrow: move_to the tip, line_to the back corner 2 x size to its left
+    widths = []
+    cmds = ctx.commands
+    for n in range(len(cmds) - 3):
+        if cmds[n][0] == "move_to" and cmds[n + 1][0] == "line_to" and cmds[n + 3][0] == "close_path":
+            widths.append(round(cmds[n][1] - cmds[n + 1][1], 6))
+    assert widths == [round(2 * FADER_TRIANGLE_SIZE * ACTIVE_SCALE, 6),
+                      round(2 * FADER_TRIANGLE_SIZE * INACTIVE_ARROW_SCALE, 6)] * 8
+
+
+def test_every_track_shows_both_faders_the_turned_one_bigger(mixer):
+    from modes.mixer_mode import ACTIVE_SCALE, FADER_BAR_WIDTH, INACTIVE_SCALE
+    big, small = FADER_BAR_WIDTH * ACTIVE_SCALE, FADER_BAR_WIDTH * INACTIVE_SCALE
+    assert bar_widths(mixer) == [big, small] * 8                    # synth turned, then fader
+    mixer.set_page(FADER_PAGE)
+    assert bar_widths(mixer) == [small, big] * 8

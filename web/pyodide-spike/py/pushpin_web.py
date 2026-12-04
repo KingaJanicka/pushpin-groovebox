@@ -431,6 +431,15 @@ def knob_info(encoder_name: str) -> dict | None:
     encoders = [getattr(constants, f"ENCODER_TRACK{i}_ENCODER") for i in range(1, 9)]
     if encoder_name not in encoders:
         return None
+    mixer = getattr(p, "mixer_mode", None)
+    if mixer is not None and p.active_modes and p.active_modes[-1] is mixer:
+        # MIX: encoder N is track N's level on the page shown, 1% a click
+        index = encoders.index(encoder_name)
+        level = mixer.level(index)
+        if level is None:
+            return None
+        from modes.mixer_mode import PAGE_NAMES
+        return {"label": f"Trk {index + 1} {PAGE_NAMES[mixer.page].lower()}", "fraction": level, "clicks": 100}
     if any(type(m).__name__ not in _DEVICE_ENCODER_MODES for m in p.active_modes):
         return None
     metro = p.metro_sequencer_mode

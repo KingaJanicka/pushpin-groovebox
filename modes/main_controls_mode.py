@@ -17,6 +17,7 @@ QUANTIZE_BUTTON = push2_python.constants.BUTTON_QUANTIZE
 MUTE_BUTTON = push2_python.constants.BUTTON_MUTE
 SESSION_BUTTON = push2_python.constants.BUTTON_SESSION
 DELETE_BUTTON = push2_python.constants.BUTTON_DELETE
+MIX_BUTTON = push2_python.constants.BUTTON_MIX
 
 class MainControlsMode(definitions.PyshaMode):
     preset_selection_button_pressing_time = None
@@ -33,6 +34,7 @@ class MainControlsMode(definitions.PyshaMode):
         self.push.buttons.set_button_color(ADD_DEVICE_BUTTON, definitions.BLACK)
         self.push.buttons.set_button_color(DEVICE_BUTTON, definitions.BLACK)
         self.push.buttons.set_button_color(CLIP_BUTTON, definitions.BLACK)
+        self.push.buttons.set_button_color(MIX_BUTTON, definitions.BLACK)
 
     def update_buttons(self):
         # Note button, to toggle melodic/rhythmic mode
@@ -117,6 +119,20 @@ class MainControlsMode(definitions.PyshaMode):
         else:
             self.push.buttons.set_button_color(ADD_DEVICE_BUTTON, definitions.BLACK)
 
+        # Mixer (MIX): blinking while it's open
+        if self.app.is_mode_active(self.app.mixer_mode):
+            self.push.buttons.set_button_color(
+                MIX_BUTTON,
+                definitions.WHITE,
+                animation=definitions.DEFAULT_ANIMATION,
+            )
+        else:
+            self.push.buttons.set_button_color(
+                MIX_BUTTON,
+                definitions.OFF_BTN_COLOR,
+                push2_constants.ANIMATION_STATIC,
+            )
+
         # Engine selection (ADD TRACK): blinking while its menu is open
         if self.app.is_mode_active(self.app.engine_selection_mode):
             self.push.buttons.set_button_color(
@@ -179,6 +195,9 @@ class MainControlsMode(definitions.PyshaMode):
             return True
         elif button_name == ADD_TRACK_BUTTON:
             self.app.toggle_engine_selection_mode()
+            return True
+        elif button_name == MIX_BUTTON:
+            self.app.toggle_mixer_mode()
             return True
         elif button_name == ADD_DEVICE_BUTTON:
             if self.app.menu_mode.should_be_enabled():

@@ -43,6 +43,7 @@ from modes.preset_selection_mode import PresetSelectionMode
 from modes.ddrm_tone_selector_mode import DDRMToneSelectorMode
 from modes.menu_mode import MenuMode
 from modes.engine_selection_mode import EngineSelectionMode
+from modes.mixer_mode import MixerMode
 from modes.rename_mode import RenameMode
 from modes.mute_mode import MuteMode
 from user_interface.display_utils import show_notification
@@ -116,6 +117,10 @@ class PyshaApp(object):
     # held: then letting go of it doesn't also do Shift's own job.
     shift_held: bool = False
     shift_combo_used: bool = False
+    # The last volume change, for the track strip: (track index, text, until
+    # when it shows), and the volume encoders being touched (#109)
+    volume_readout: tuple[int, str, float] | None = None
+    volume_encoders_touched: set[str] = set()
     volume_client: Any = None
     volume_node: Any = None
     iso_midi_in: Any = None
@@ -224,6 +229,8 @@ class PyshaApp(object):
         self.ddrm_tone_selector_mode = DDRMToneSelectorMode(self, settings=settings)
         self.menu_mode = MenuMode(self, settings=settings, send_osc_func=self.send_osc)
         self.engine_selection_mode = EngineSelectionMode(self, settings=settings)
+        # MIX: every track's synth level and fader, eight to a page (not active until then)
+        self.mixer_mode = MixerMode(self, settings=settings)
         # The name editor the preset browser opens to rename a preset (not active until then)
         self.rename_mode = RenameMode(self, settings=settings)
         self.settings_mode = SettingsMode(self, settings=settings)
@@ -302,6 +309,21 @@ class PyshaApp(object):
                 self.toggle_menu_mode()
             self.active_modes = self.active_modes + [self.engine_selection_mode]
             self.engine_selection_mode.activate()
+        self.buttons_need_update = True
+
+    def toggle_mixer_mode(self):
+        """MIX: the mixer, over whatever page is showing."""
+        if self.is_mode_active(self.mixer_mode):
+            self.active_modes = [m for m in self.active_modes if m != self.mixer_mode]
+            self.mixer_mode.deactivate()
+        else:
+            # One overlay at a time over the device pages
+            if self.is_mode_active(self.engine_selection_mode):
+                self.toggle_engine_selection_mode()
+            if self.is_mode_active(self.menu_mode):
+                self.toggle_menu_mode()
+            self.active_modes = self.active_modes + [self.mixer_mode]
+            self.mixer_mode.activate()
         self.buttons_need_update = True
 
     def toggle_preset_selection_mode(self):
@@ -1209,11 +1231,47 @@ class PyshaApp(object):
             self.volume_node_osc_client.send_message(f"/vol_{right_channel_idx}", float(volume_value))
 
     def adjust_track_volume(self, instrument: Any, increment: int) -> None:
-        """Move a track's post-synth fader by ``increment`` encoder clicks."""
-        instrument_idx = instrument.osc_in_port % 10
-        position = step_fader(self.volumes[instrument_idx * 2], increment)
-        self.volumes[instrument_idx * 2] = position
-        self.volumes[instrument_idx * 2 + 1] = position
+        """Move a track's post-synth fader by ``increment`` encoder clicks (the
+        Swing encoder), and show its post-fader volume in its box."""
+        index = instrument.osc_in_port % 10
+        self.adjust_track_volume_at(index, increment)
+        self.show_volume_readout(index, f"Post-Fader: {round(self.volumes[index * 2] * 100)}")
+
+    def show_volume_readout(self, track_index: int, text: str) -> None:
+        """Show ``text`` in place of the track's box label at the bottom of the
+        display while its volume is being turned (see current_volume_readout)."""
+        self.volume_readout = (track_index, text, time.time() + definitions.VOLUME_READOUT_AFTER_TURN)
+
+    def current_volume_readout(self) -> tuple[int, str] | None:
+        """(track index, text) while a volume is being turned: its encoder is
+        touched, or it was let go of / last turned only just now."""
+        readout = self.volume_readout
+        if not isinstance(readout, tuple):
+            return None
+        index, text, until = readout
+        if self.volume_encoders_touched or time.time() < until:
+            return index, text
+        return None
+
+    def note_volume_encoder_touch(self, encoder_name: str, touched: bool) -> None:
+        """Keep the volume readout up while the Swing or Master encoder is
+        touched, and for a moment after it's let go of."""
+        if encoder_name not in (push2_python.constants.ENCODER_SWING_ENCODER,
+                                push2_python.constants.ENCODER_MASTER_ENCODER):
+            return
+        if touched:
+            self.volume_encoders_touched = self.volume_encoders_touched | {encoder_name}
+            return
+        self.volume_encoders_touched = self.volume_encoders_touched - {encoder_name}
+        if isinstance(self.volume_readout, tuple) and not self.volume_encoders_touched:
+            index, text, _ = self.volume_readout
+            self.volume_readout = (index, text, time.time() + definitions.VOLUME_READOUT_AFTER_RELEASE)
+
+    def adjust_track_volume_at(self, track_index: int, increment: int) -> None:
+        """Move the fader of track ``track_index`` (0..7) by ``increment`` encoder clicks."""
+        position = step_fader(self.volumes[track_index * 2], increment)
+        self.volumes[track_index * 2] = position
+        self.volumes[track_index * 2 + 1] = position
         self.set_main_volumes()
 
     def adjust_master_volume(self, increment: int) -> None:
@@ -1248,6 +1306,7 @@ def on_encoder_rotated(_, encoder_name, increment):
 @push2_python.on_encoder_touched()
 def on_encoder_touched(_, encoder_name):
     try:
+        app.note_volume_encoder_touch(encoder_name, True)
         for mode in app.active_modes[::-1]:
             action_performed = mode.on_encoder_touched(encoder_name)
             if action_performed:
@@ -1260,6 +1319,7 @@ def on_encoder_touched(_, encoder_name):
 @push2_python.on_encoder_released()
 def on_encoder_released(_, encoder_name):
     try:
+        app.note_volume_encoder_touch(encoder_name, False)
         for mode in app.active_modes[::-1]:
             action_performed = mode.on_encoder_released(encoder_name)
             if action_performed:

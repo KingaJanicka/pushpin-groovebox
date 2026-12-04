@@ -132,10 +132,18 @@
         for fine
         changes and quickly for big ones.
       </p>
-      <p>The tempo encoder (top left) sets the tempo. Despite its name, the swing encoder next to it is the selected
-        track's volume fader, and the master encoder (top right) is its synth's own volume: the two numbers in the
-        track's box at the bottom of the display. Hold <kbd>Shift</kbd> and turn the master encoder for the master
-        volume, which turns every track up or down at once.</p>
+      <p>The tempo encoder (top left) sets the tempo. Each track has two volumes. Its <em>synth volume</em> is the
+        synth's own level, set inside Surge XT or mono2k. Its <em>post-fader volume</em> is applied after the synth, on
+        the way out. Despite its name, the swing encoder next to the tempo encoder sets the selected track's post-fader
+        volume, and the master encoder (top right) sets its synth volume. They are the two numbers in the track's box at
+        the bottom of the display, post-fader volume first. Hold <kbd>Shift</kbd> and turn the master encoder for the
+        master volume, which turns every track up or down at once.</p>
+      <p><kbd>Mix</kbd> opens the mixer, where every track shows two faders side by side: its synth volume on the left
+        and its post-fader volume on the right. The two slots along the top, <em>Synth</em> and <em>Post-fader</em>,
+        are picked with the buttons above them like a synth's devices, and choose which fader encoders 1&ndash;8 turn on
+        tracks 1&ndash;8. That fader is drawn bigger. The synth volume is set before a track feeds another track's Audio
+        In, so it also changes what that track receives. The post-fader volume comes after, so it only changes the
+        track's own output. Press <kbd>Mix</kbd> again to close it.</p>
 
       <h3 id="play">Playing live</h3>
       <p><kbd>Note</kbd> switches the pads between the keyboard and the sequencer. The keyboard is laid out in fourths,
@@ -309,7 +317,7 @@ journalctl --user -u pushpin -f</code></pre>
         outputs each, set
         up in <code>~/.config/pipewire/pipewire.conf.d/pushpin_groovebox.conf</code>. Pushpin's Audio In device connects
         them for track
-        inputs, and a further <code>pushpin-volumes</code> device sets the track volumes. Run <code>pw-link -l</code> to
+        inputs, and a further <code>pushpin-volumes</code> device sets each track's post-fader volume. Run <code>pw-link -l</code> to
         see the
         connections, or <code>ssh -X pushpin@&lt;pi&gt;</code> and run <code>qpwgraph</code> to see them drawn.</p>
       <p>Sound goes to PipeWire's default output. A WirePlumber rule
@@ -349,8 +357,8 @@ python -m pytest --cov --cov-report=term-missing</code></pre>
       intended to imply any association with the aforementioned trademark holders.</p>
   </footer>
 
-  <script src="assets/push-drawing.js?v=1" defer></script>
-  <script src="assets/manual.js?v=25" defer></script>
+  <script src="assets/push-drawing.js?v=2" defer></script>
+  <script src="assets/manual.js?v=26" defer></script>
 </body>
 
 </html>

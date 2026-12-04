@@ -58,7 +58,7 @@
   const SCENE_LABEL = { "1_4": "1/4", "1_4t": "1/4t", "1_8": "1/8", "1_8t": "1/8t", "1_16": "1/16", "1_16t": "1/16t", "1_32": "1/32", "1_32t": "1/32t" };
 
   const NAMES = {
-    enc_tempo: "Tempo encoder", enc_swing: "Swing encoder (track volume)", enc_master: "Master encoder (synth volume)",
+    enc_tempo: "Tempo encoder", enc_swing: "Swing encoder (post-fader volume)", enc_master: "Master encoder (synth volume)",
     touchstrip: "Touch strip", up: "Up", down: "Down", left: "Left", right: "Right",
     octave_up: "Octave Up", octave_down: "Octave Down", page_left: "Page Left", page_right: "Page Right",
   };
