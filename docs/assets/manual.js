@@ -586,7 +586,9 @@
         if (state.mode === "presets" && !state.overlay) state.overlay = "rename";
         break;
       case "shift": case "select":
-        if ((state.mode === "seq" && state.layer === "gate") || (state.mode === "presets" && id === "select")) {
+        // Shift holds wherever OSCMode is on, for Shift + Master (the master volume)
+        if ((state.mode === "seq" && state.layer === "gate") || (state.mode === "presets" && id === "select")
+            || (id === "shift" && state.mode !== "presets")) {
           state.held[id] = !state.held[id];
         }
         break;
@@ -659,7 +661,7 @@
     drawScreen();
   }
 
-  // OSCMode / OSCDevice: tempo, the track's fader (Swing) and its synth volume (Master)
+  // OSCMode / OSCDevice: tempo, the track's fader (Swing), its synth volume (Master), and Shift + Master the master volume
   function turnGlobal(id, e) {
     if (state.mode === "presets" && !state.overlay) return;          // OSCMode is off in Presets
     if (id === "enc_swing" && (heldStage() !== null || state.overlay === "scale_menu")) return;
@@ -668,6 +670,10 @@
     if (id === "enc_tempo") {
       state.tempo = (state.tempo || 120) + dir;
       notify("Tempo: " + state.tempo);                             // add_display_notification
+    } else if (id === "enc_master" && state.held.shift) {
+      // Shift + Master: PyshaApp.adjust_master_volume, every track at once
+      state.master = Math.min(100, Math.max(0, (state.master ?? 100) + dir));
+      notify("Master volume: " + state.master);
     } else {
       const v = data.screens.track_volumes[state.track], i = id === "enc_swing" ? 0 : 1;
       v[i] = Math.min(100, Math.max(0, v[i] + dir));               // step_fader: 0.01 a click
@@ -948,7 +954,8 @@
     Object.assign(lit, { note: state.mode === "play" || state.mode === "seq" ? W_ : D_, mute: state.mode === "mutes" ? W_ : D_,
       session: state.mode === "clips" ? W_ : D_, browse: state.mode === "presets" ? W_ : D_, setup: state.overlay === "settings" ? W_ : D_,
       add_device: state.overlay === "device_menu" ? W_ : D_, add_track: state.overlay === "engine_menu" ? W_ : D_,
-      user: state.display ? W_ : D_, play: state.playing ? color("green") : D_ });
+      user: state.display ? W_ : D_, play: state.playing ? color("green") : D_,
+      shift: D_ });                                                 // always dimly lit (Shift + Master)
     if (showsDevices) {
       // Page arrows where the device has another page; Left/Right show the other row of devices
       const t = trackState(), key = deviceTabs()[t.device], pg = t.devPage[key] || 0, n = devices.devices[key].pages.length;

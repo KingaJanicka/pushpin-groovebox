@@ -188,8 +188,9 @@ class MelodicMode(definitions.PyshaMode):
         self.push.buttons.set_button_color(
             push2_python.constants.BUTTON_ACCENT, definitions.BLACK
         )
+        # Shift stays dimly lit on every page: it's always there for Shift + Master
         self.push.buttons.set_button_color(
-            push2_python.constants.BUTTON_SHIFT, definitions.BLACK
+            push2_python.constants.BUTTON_SHIFT, definitions.OFF_BTN_COLOR
         )
 
     def check_for_delayed_actions(self):
@@ -368,6 +369,33 @@ class MelodicMode(definitions.PyshaMode):
         self.app.send_midi(msg)
         return True
 
+    shift_pressed_here = False
+
+    def on_button_released(self, button_name):
+        if button_name == push2_python.constants.BUTTON_SHIFT:
+            # A Shift tap flips the touchstrip mode; Shift held for Shift +
+            # Master (the master volume) doesn't
+            # (only a mode whose own press took Shift: not Mutes, say)
+            pressed_here, self.shift_pressed_here = self.shift_pressed_here, False
+            if not pressed_here:
+                return None
+            if not self.app.shift_combo_used:
+                self.toggle_touchstrip_mode()
+            return True
+
+    def toggle_touchstrip_mode(self):
+        self.modulation_wheel_mode = not self.modulation_wheel_mode
+        if self.modulation_wheel_mode:
+            self.push.touchstrip.set_modulation_wheel_mode()
+        else:
+            self.push.touchstrip.set_pitch_bend_mode()
+        self.app.buttons_need_update = True
+        self.app.add_display_notification(
+            "Touchstrip mode: {0}".format(
+                "Modulation wheel" if self.modulation_wheel_mode else "Pitch bend"
+            )
+        )
+
     def on_button_pressed(self, button_name):
         if button_name == push2_python.constants.BUTTON_OCTAVE_UP:
             self.set_root_midi_note(self.root_midi_note + 12)
@@ -403,17 +431,9 @@ class MelodicMode(definitions.PyshaMode):
             return True
 
         elif button_name == push2_python.constants.BUTTON_SHIFT:
-            self.modulation_wheel_mode = not self.modulation_wheel_mode
-            if self.modulation_wheel_mode:
-                self.push.touchstrip.set_modulation_wheel_mode()
-            else:
-                self.push.touchstrip.set_pitch_bend_mode()
-            self.app.buttons_need_update = True
-            self.app.add_display_notification(
-                "Touchstrip mode: {0}".format(
-                    "Modulation wheel" if self.modulation_wheel_mode else "Pitch bend"
-                )
-            )
+            # Shift's own job (touchstrip mode) happens on release, so Shift
+            # can also be held for Shift + Master without flipping it
+            self.shift_pressed_here = True
             return True
         
         elif button_name == push2_python.constants.BUTTON_PLAY:

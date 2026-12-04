@@ -162,7 +162,78 @@ def test_swing_encoder_moves_both_channels_of_the_track():
 
 def test_main_volumes_send_tapered_gain():
     client = MagicMock()
-    fake = SimpleNamespace(instruments=[0], volumes=[0.5, 0.5], volume_node_osc_client=client)
+    fake = SimpleNamespace(instruments=[0], volumes=[0.5, 0.5], master_volume=1.0,
+                           volume_node_osc_client=client)
     PyshaApp.set_main_volumes(fake)
     gain = fader_to_gain(0.5)
     assert [c.args for c in client.send_message.call_args_list] == [("/vol_0", gain), ("/vol_1", gain)]
+
+
+# ------------------------------------------------- Shift + Master: master volume
+
+
+def test_master_volume_scales_every_tracks_gain():
+    client = MagicMock()
+    fake = SimpleNamespace(instruments=[0, 1], volumes=[0.5, 0.5, 0.8, 0.8], master_volume=0.9,
+                           volume_node_osc_client=client)
+    PyshaApp.set_main_volumes(fake)
+    master = fader_to_gain(0.9)
+    sent = dict(c.args for c in client.send_message.call_args_list)
+    assert sent["/vol_0"] == sent["/vol_1"] == pytest.approx(fader_to_gain(0.5) * master)
+    assert sent["/vol_2"] == sent["/vol_3"] == pytest.approx(fader_to_gain(0.8) * master)
+
+
+def test_master_volume_at_zero_silences_everything():
+    client = MagicMock()
+    fake = SimpleNamespace(instruments=[0], volumes=[0.9, 0.9], master_volume=0.0,
+                           volume_node_osc_client=client)
+    PyshaApp.set_main_volumes(fake)
+    assert all(c.args[1] == 0.0 for c in client.send_message.call_args_list)
+
+
+def test_master_volume_starts_at_the_top_so_nothing_changes():
+    assert PyshaApp.master_volume == 1.0
+    assert fader_to_gain(PyshaApp.master_volume) == 1.0
+
+
+def test_adjust_master_volume_steps_clamps_and_says_so():
+    fake = SimpleNamespace(master_volume=1.0, set_main_volumes=MagicMock(),
+                           add_display_notification=MagicMock())
+    PyshaApp.adjust_master_volume(fake, -5)
+    assert fake.master_volume == pytest.approx(0.95)
+    fake.set_main_volumes.assert_called_once()
+    fake.add_display_notification.assert_called_with("Master volume: 95")
+    PyshaApp.adjust_master_volume(fake, 10)
+    assert fake.master_volume == 1.0
+
+
+def test_shift_is_tracked_and_a_new_press_forgets_the_last_combo():
+    fake = SimpleNamespace(shift_held=False, shift_combo_used=True)
+    PyshaApp.note_shift(fake, B.BUTTON_SHIFT, True)
+    assert fake.shift_held is True and fake.shift_combo_used is False
+    PyshaApp.note_shift(fake, B.BUTTON_SELECT, False)        # other buttons: no change
+    assert fake.shift_held is True
+    PyshaApp.note_shift(fake, B.BUTTON_SHIFT, False)
+    assert fake.shift_held is False
+
+
+def test_shift_and_master_turns_the_master_volume_not_the_tracks(app, mocker):
+    mocker.patch.object(OSCMode, "initialize")
+    mode = OSCMode(app, settings=None)
+    instrument = MagicMock(instrument_global_volume=0.5)
+    app.instruments = {"INST1": instrument}
+    app.shift_held = True
+    mode.on_encoder_rotated(B.ENCODER_MASTER_ENCODER, -3)
+    app.adjust_master_volume.assert_called_once_with(-3)
+    assert app.shift_combo_used is True
+    instrument.set_global_volume.assert_not_called()
+
+
+def test_master_without_shift_still_turns_the_tracks_synth(app, mocker):
+    mocker.patch.object(OSCMode, "initialize")
+    mode = OSCMode(app, settings=None)
+    instrument = MagicMock(instrument_global_volume=0.5)
+    app.instruments = {"INST1": instrument}
+    mode.on_encoder_rotated(B.ENCODER_MASTER_ENCODER, 2)
+    instrument.set_global_volume.assert_called_once_with(0.52)
+    app.adjust_master_volume.assert_not_called()

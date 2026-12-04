@@ -569,6 +569,10 @@ class OSCMode(PyshaMode):
                 self.app.global_timeline.tempo = self.app.tempo
                 self.app.add_display_notification(f'Tempo: {self.app.tempo}')
             # elif: the tempo encoder is done here, not passed on to the device
+            elif encoder_name == push2_python.constants.ENCODER_MASTER_ENCODER and self.app.shift_held:
+                # Shift + Master: the master volume, over every track (#112)
+                self.app.shift_combo_used = True
+                self.app.adjust_master_volume(increment)
             elif encoder_name == push2_python.constants.ENCODER_MASTER_ENCODER:
                 instrument_shortname = self.get_current_instrument_short_name_helper()
                 instrument = self.app.instruments.get(instrument_shortname, None)

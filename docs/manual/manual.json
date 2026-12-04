@@ -65,7 +65,7 @@
     "enc_7": "Turns the seventh control on the display.",
     "enc_8": "Turns the eighth control on the display.",
     "enc_tempo": "Tempo: one BPM a click, for every track. The display shows the new tempo for a moment.",
-    "enc_master": "The selected track's synth volume: Surge XT's master volume, or the mono2k sound's level, one percent a click. It's the second number in the track's box at the bottom of the display (Trk 1 80 / 100).",
+    "enc_master": "The selected track's synth volume: Surge XT's master volume, or the mono2k sound's level, one percent a click. It's the second number in the track's box at the bottom of the display (Trk 1 80 / 100). Hold SHIFT and turn it for the master volume, every track at once (it starts at the top).",
     "enc_swing": "Despite its name, the selected track's volume fader: the level after the synth, one percent a click. It's the first number in the track's box at the bottom of the display (Trk 1 80 / 100)."
   },
   "modes": {
@@ -91,7 +91,7 @@
         "octave_up": "Moves the keyboard up an octave.",
         "octave_down": "Moves the keyboard down an octave.",
         "accent": "Fixed velocity: every pad plays at full velocity until you press it again.",
-        "shift": "Switches the touch strip between pitch bend and mod wheel.",
+        "shift": "Tap to switch the touch strip between pitch bend and mod wheel. Held, it turns the master encoder into the master volume.",
         "touchstrip": "Pitch bend, or the mod wheel after SHIFT."
       },
       "screen": "device"
@@ -499,7 +499,7 @@
         "enc_7": "Main time scale: the main clock's step length. Turning it changes every track.",
         "enc_8": "Main steps: how long the main pattern runs before every track starts over (or INF). Turning it changes every track.",
         "enc_tempo": "Tempo: one BPM a click, for every track. The display shows the new tempo for a moment.",
-        "enc_master": "The selected track's synth volume: Surge XT's master volume, or the mono2k sound's level, one percent a click. It's the second number in the track's box at the bottom of the display (Trk 1 80 / 100).",
+        "enc_master": "The selected track's synth volume: Surge XT's master volume, or the mono2k sound's level, one percent a click. It's the second number in the track's box at the bottom of the display (Trk 1 80 / 100). Hold SHIFT and turn it for the master volume, every track at once (it starts at the top).",
         "enc_swing": "Not used on the timing page."
       },
       "screen": "timing"

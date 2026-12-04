@@ -669,8 +669,9 @@ class PresetSelectionMode(definitions.PyshaMode):
         self.push.buttons.set_button_color(
             push2_python.constants.BUTTON_SELECT, definitions.WHITE
         )
+        # Dim, not off: Shift + Master is the master volume here too
         self.push.buttons.set_button_color(
-            push2_python.constants.BUTTON_SHIFT, definitions.BLACK
+            push2_python.constants.BUTTON_SHIFT, definitions.OFF_BTN_COLOR
         )
 
     def update_pads(self):

@@ -368,3 +368,37 @@ def test_slice_octave_down_clamps_at_zero(slices):
     slices.start_note = 0
     slices.on_button_pressed(push2_python.constants.BUTTON_OCTAVE_DOWN)
     assert slices.start_note == 0
+
+
+# --------------------------------------------------------------------------- #
+# Shift: a tap flips the touchstrip mode, Shift + Master doesn't (#112)
+# --------------------------------------------------------------------------- #
+
+
+def test_a_shift_tap_flips_the_touchstrip_mode_on_release(melodic, push):
+    before = melodic.modulation_wheel_mode
+    assert melodic.on_button_pressed(push2_python.constants.BUTTON_SHIFT) is True
+    assert melodic.modulation_wheel_mode is before            # not yet
+    assert melodic.on_button_released(push2_python.constants.BUTTON_SHIFT) is True
+    assert melodic.modulation_wheel_mode is (not before)
+
+
+def test_shift_used_with_master_leaves_the_touchstrip_mode(melodic, app):
+    before = melodic.modulation_wheel_mode
+    melodic.on_button_pressed(push2_python.constants.BUTTON_SHIFT)
+    app.shift_combo_used = True                               # Shift + Master turned
+    melodic.on_button_released(push2_python.constants.BUTTON_SHIFT)
+    assert melodic.modulation_wheel_mode is before
+
+
+def test_a_shift_release_without_its_press_does_nothing(melodic):
+    before = melodic.modulation_wheel_mode
+    assert melodic.on_button_released(push2_python.constants.BUTTON_SHIFT) is None
+    assert melodic.modulation_wheel_mode is before
+
+
+def test_shift_stays_dimly_lit_after_leaving_the_keyboard(melodic, push):
+    melodic.deactivate()
+    shift = [c.args[1] for c in push.buttons.set_button_color.call_args_list
+             if c.args[0] == push2_python.constants.BUTTON_SHIFT]
+    assert shift[-1] == definitions.OFF_BTN_COLOR
