@@ -28,6 +28,7 @@ from pythonosc.osc_server import AsyncIOOSCUDPServer
 from pythonosc.dispatcher import Dispatcher
 
 from engine import disconnectPipewireLink, puredata_args, spawn_logged
+from master_bus import MasterBus
 from modes.melodic_mode import MelodicMode
 from modes.instrument_selection_mode import InstrumentSelectionMode
 from modes.instrument import mono2k_clock_port
@@ -186,6 +187,9 @@ class PyshaApp(object):
         )
         self.tasks = set()
         self.queue = []
+        # Every track summed through a compressor and saturation
+        # (the mixer's Master Comp and Master Drive pages turn its knobs)
+        self.master_bus = MasterBus()
         self.init_push()
         self.init_modes(settings)
 
@@ -1450,6 +1454,7 @@ async def main():
     loop = asyncio.get_event_loop()
 
     await app.start_pd_node()
+    await app.master_bus.start()
     for index, instrument in enumerate(app.instruments):
         await app.instruments[instrument].start(loop)
         # await app.instruments[instrument].engine.start_pd_node()
@@ -1466,6 +1471,7 @@ async def main():
     await asyncio.sleep(2)
     await app.get_pipewire_config()
     
+    app.master_bus.find_ports(app.pipewire)
     app.get_volume_client()
     app.get_volume_node()
     await app.disconnect_links_from_volume_node()
@@ -1512,6 +1518,7 @@ if __name__ == "__main__":
         # Keep each track's sequence (in the clip it's on) and the SCALE page
         if "app" in globals():
             shutdown.save_on_exit(app)
+            app.master_bus.stop()
         try:
             app._display_process.stop()
             app.push.f_stop.set()
