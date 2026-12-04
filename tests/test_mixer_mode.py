@@ -1,5 +1,6 @@
 """MIX: the mixer page, every track's synth level (page 1) and post-synth fader
-(page 2), encoders 1-8 turning tracks 1-8 (#109)."""
+(page 2), encoders 1-8 turning tracks 1-8 (#109); then the master bus's
+compressor (Master Comp) and saturation (Master Drive)."""
 
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -10,7 +11,8 @@ import pytest
 import definitions
 from app import PyshaApp
 from modes.main_controls_mode import MainControlsMode
-from modes.mixer_mode import FADER_PAGE, SYNTH_PAGE, MixerMode, fader_db_text
+from master_bus import COMP_PARAMS, DRIVE_PARAMS, MasterBus
+from modes.mixer_mode import COMP_PAGE, DRIVE_PAGE, FADER_PAGE, SYNTH_PAGE, MixerMode, fader_db_text
 from user_interface.recording_context import RecordingContext
 
 ENCODERS = [getattr(B, f"ENCODER_TRACK{i}_ENCODER") for i in range(1, 9)]
@@ -26,7 +28,7 @@ class FakeInstrument:
 
 
 @pytest.fixture
-def mixer(app):
+def mixer(app, tmp_path):
     names = [f"Pushpin {i}" for i in range(8)]
     app.instrument_selection_mode.instruments_info = [
         {"instrument_short_name": n, "color": definitions.COLORS_NAMES[i]} for i, n in enumerate(names)
@@ -34,6 +36,8 @@ def mixer(app):
     app.instrument_selection_mode.selected_instrument = 2
     app.instruments = {n: FakeInstrument(1.0 - i / 10) for i, n in enumerate(names)}
     app.volumes = [0.5 + i / 100 for i in range(16)]
+    app.master_bus = MasterBus(saved={}, state_path=str(tmp_path / "master-bus.json"))
+    app.queue = []
     MixerMode.page = SYNTH_PAGE
     return MixerMode(app, settings=None)
 
@@ -100,8 +104,9 @@ def test_page_buttons_switch_pages_and_stop_at_the_ends(mixer, push):
     assert mixer.page == SYNTH_PAGE
     assert mixer.on_button_pressed(B.BUTTON_PAGE_RIGHT) is True
     assert mixer.page == FADER_PAGE
-    mixer.on_button_pressed(B.BUTTON_PAGE_RIGHT)
-    assert mixer.page == FADER_PAGE
+    for _ in range(3):
+        mixer.on_button_pressed(B.BUTTON_PAGE_RIGHT)
+    assert mixer.page == DRIVE_PAGE
     push.buttons.set_button_color.assert_any_call(B.BUTTON_PAGE_LEFT, definitions.WHITE)
     push.buttons.set_button_color.assert_any_call(B.BUTTON_PAGE_RIGHT, definitions.BLACK)
 
@@ -137,7 +142,9 @@ def test_slot_buttons_are_white_not_the_tracks_colour(mixer, app, push):
     mixer.update_buttons()
     push.buttons.set_button_color.assert_any_call(B.BUTTON_UPPER_ROW_1, definitions.WHITE)
     push.buttons.set_button_color.assert_any_call(B.BUTTON_UPPER_ROW_2, definitions.OFF_BTN_COLOR)
-    push.buttons.set_button_color.assert_any_call(B.BUTTON_UPPER_ROW_3, definitions.BLACK)
+    push.buttons.set_button_color.assert_any_call(B.BUTTON_UPPER_ROW_3, definitions.OFF_BTN_COLOR)
+    push.buttons.set_button_color.assert_any_call(B.BUTTON_UPPER_ROW_4, definitions.OFF_BTN_COLOR)
+    push.buttons.set_button_color.assert_any_call(B.BUTTON_UPPER_ROW_5, definitions.BLACK)
     mixer.set_page(FADER_PAGE)
     push.buttons.set_button_color.assert_any_call(B.BUTTON_UPPER_ROW_2, definitions.WHITE)
 
@@ -354,3 +361,77 @@ def test_names_and_turned_values_match_a_device_pages_text(mixer):
     drawn = sized_positioned_text(lambda ctx: mixer.update_display(ctx, 960, 160))
     assert ("Trk 1", name_size, name_y) in drawn
     assert ("100", value_size, value_y) in drawn                    # track 1's synth volume, turned
+
+
+# ------------------------------------------------------------------ the master bus
+
+
+def test_upper_row_buttons_3_and_4_pick_master_comp_and_master_drive(mixer):
+    assert mixer.on_button_pressed(B.BUTTON_UPPER_ROW_3) is True
+    assert mixer.page == COMP_PAGE
+    assert mixer.on_button_pressed(B.BUTTON_UPPER_ROW_4) is True
+    assert mixer.page == DRIVE_PAGE
+
+
+def test_slot_row_names_the_master_pages(mixer):
+    assert drawn_text(mixer)[:4] == ["Synth", "Post-fader", "Master Comp", "Master Drive"]
+
+
+def test_master_comp_page_shows_the_compressors_knobs(mixer):
+    mixer.set_page(COMP_PAGE)
+    texts = drawn_text(mixer)
+    for label in ("Pressure", "Speed", "Mewiness", "PawClaw", "Output", "Mix"):
+        assert label in texts
+    assert "25%" in texts and "0.0 dB" in texts and "100%" in texts
+    assert not any(t.startswith("Trk ") for t in texts)             # no track faders
+
+
+def test_master_drive_page_shows_the_saturations_knobs(mixer):
+    mixer.set_page(DRIVE_PAGE)
+    texts = drawn_text(mixer)
+    assert {"Drive", "Curve", "Mix"} <= set(texts)
+    assert "50%" in texts
+
+
+def test_master_page_says_when_the_bus_isnt_running(mixer, app):
+    mixer.set_page(COMP_PAGE)
+    assert any("not running" in t for t in drawn_text(mixer))
+    app.master_bus.node_id = 5
+    app.master_bus.inputs = {"FL": 1, "FR": 2}
+    app.master_bus.outputs = {"FL": 3, "FR": 4}
+    assert not any("not running" in t for t in drawn_text(mixer))
+
+
+def test_encoder_n_turns_the_master_pages_nth_knob(mixer, app):
+    mixer.set_page(COMP_PAGE)
+    assert mixer.on_encoder_rotated(ENCODERS[0], 4) is True         # pressure, 1% a click
+    assert app.master_bus.values["pressure"] == pytest.approx(0.29)
+    mixer.set_page(DRIVE_PAGE)
+    mixer.on_encoder_rotated(ENCODERS[2], 10)                       # mix, 1% a click
+    assert app.master_bus.values["drive_mix"] == pytest.approx(0.6)
+    # the tracks' levels are left alone
+    assert all(not inst.set_global_volume.called for inst in app.instruments.values())
+    app.adjust_track_volume_at.assert_not_called()
+
+
+def test_encoders_past_a_master_pages_knobs_do_nothing(mixer, app):
+    mixer.set_page(DRIVE_PAGE)
+    before = dict(app.master_bus.values)
+    assert mixer.on_encoder_rotated(ENCODERS[len(DRIVE_PARAMS)], 5) is True
+    assert app.master_bus.values == before
+
+
+def test_turning_a_master_knob_sends_it_when_the_bus_runs(mixer, app):
+    bus = app.master_bus
+    bus.node_id, bus.inputs, bus.outputs = 5, {"FL": 1, "FR": 2}, {"FL": 3, "FR": 4}
+    mixer.set_page(COMP_PAGE)
+    mixer.on_encoder_rotated(ENCODERS[1], 1)
+    mixer.on_encoder_rotated(ENCODERS[1], 1)
+    assert len(app.queue) == 1                                      # one send for both clicks
+    app.queue.pop().close()
+
+
+def test_master_page_knobs_are_white(mixer, app):
+    mixer.set_page(COMP_PAGE)
+    knob = mixer.master_knob(COMP_PARAMS[0])
+    assert knob.get_color_func() == definitions.WHITE
