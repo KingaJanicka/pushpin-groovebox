@@ -29,6 +29,7 @@ REACHABLE_MODES = [
     "settings_mode.py",
     "menu_mode.py",
     "engine_selection_mode.py",
+    "mixer_mode.py",
     "rename_mode.py",
 ]
 

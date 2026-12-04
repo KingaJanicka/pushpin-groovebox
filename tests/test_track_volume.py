@@ -154,6 +154,7 @@ def test_master_encoder_steps_and_clamps(app, mocker):
 def test_swing_encoder_moves_both_channels_of_the_track():
     volumes = [0.5] * 16
     fake = SimpleNamespace(volumes=volumes, set_main_volumes=MagicMock())
+    fake.adjust_track_volume_at = lambda index, increment: PyshaApp.adjust_track_volume_at(fake, index, increment)
     PyshaApp.adjust_track_volume(fake, SimpleNamespace(osc_in_port=1031), -2)
     assert volumes[2] == volumes[3] == pytest.approx(0.48)
     assert volumes[0] == 0.5
