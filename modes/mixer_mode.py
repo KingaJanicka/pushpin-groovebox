@@ -83,10 +83,13 @@ TRACK_STRIP_HEIGHT = 20
 
 # A track's two faders, side by side: OSCControl's knob turned upright. The
 # one the encoder turns (the slot shown) is drawn a little bigger than the other
-FADER_LABEL_Y = 22
-FADER_TEXT_H = 18
+# A track's name sits where a device page puts a control's name, the same size
+# (OSCControl.draw: a 20 px row at y = 25, so a 16 px font), so nothing jumps
+# switching between the mixer and a synth's pages
+FADER_LABEL_Y = 25
+FADER_TEXT_H = 20
 FADER_BOTTOM = 134
-FADER_LENGTH = 64
+FADER_LENGTH = 56
 FADER_THIN_WIDTH = 1.5
 FADER_BAR_WIDTH = 4.5
 FADER_TRIANGLE_SIZE = 6
@@ -98,10 +101,13 @@ INACTIVE_ARROW_SCALE = 0.5
 # Where each fader's bar stands in its track's column (the arrow is to its left)
 FADER_X = {SYNTH_PAGE: 46, FADER_PAGE: 92}
 # Each fader's value, above it: the turned one's in a bigger font
-VALUE_BASELINE = 60
-VALUE_FONT_ACTIVE = 14
-VALUE_FONT_INACTIVE = 10
+# The turned value on the line and in the size of a device page's value
+# (OSCControl.draw: a 20 px row at y = 45, 16 px font, baseline at 61)
+VALUE_BASELINE = 61
+VALUE_FONT_ACTIVE = 16
+VALUE_FONT_INACTIVE = 11
 VALUE_MARGIN = 2
+VALUE_GAP = 7
 
 
 def fader_arrow_width(scale: float) -> float:
@@ -109,14 +115,36 @@ def fader_arrow_width(scale: float) -> float:
     return (FADER_TRIANGLE_PADDING + 2 * FADER_TRIANGLE_SIZE) * scale
 
 
-def draw_value_above(ctx: Any, column_x: float, column_w: float, center_x: float, text: str,
-                     font_size: float, color: str) -> None:
-    """``text`` centred on ``center_x`` above a fader, kept inside its column."""
+def text_width(ctx: Any, text: str, font_size: float) -> float:
     ctx.save()
     ctx.select_font_face("Arial", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
     ctx.set_font_size(font_size)
     width = ctx.text_extents(text)[2]
-    x = min(max(center_x - width / 2, column_x + VALUE_MARGIN), column_x + column_w - VALUE_MARGIN - width)
+    ctx.restore()
+    return width
+
+
+def place_values(column_x: float, column_w: float,
+                 left: tuple[float, float], right: tuple[float, float]) -> tuple[float, float]:
+    """Where a track's two values start: each centred over its fader if it can
+    be, kept inside the column, and at least VALUE_GAP apart. ``left`` and
+    ``right`` are (centre, width)."""
+    lo, hi = column_x + VALUE_MARGIN, column_x + column_w - VALUE_MARGIN
+    (lc, lw), (rc, rw) = left, right
+    lx = min(max(lc - lw / 2, lo), hi - lw)
+    rx = min(max(rc - rw / 2, lo), hi - rw)
+    overlap = lx + lw + VALUE_GAP - rx
+    if overlap > 0:                                   # the left one moves left first,
+        shift = min(overlap, lx - lo)
+        lx -= shift
+        rx = min(rx + overlap - shift, hi - rw)       # then the right one right
+    return lx, rx
+
+
+def draw_value(ctx: Any, x: float, text: str, font_size: float, color: str) -> None:
+    ctx.save()
+    ctx.select_font_face("Arial", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+    ctx.set_font_size(font_size)
     ctx.set_source_rgb(*definitions.get_color_rgb_float(color))
     ctx.move_to(x, VALUE_BASELINE)
     ctx.show_text(text)
@@ -295,6 +323,9 @@ class MixerMode(definitions.PyshaMode):
                 continue
             show_text(ctx, i, FADER_LABEL_Y, active.label, height=FADER_TEXT_H,
                       font_color=definitions.WHITE, center_horizontally=True)
+            # Both faders, the one the encoder turns bigger, and each one's value
+            # above it (kept apart, so a long dB value never runs into the other)
+            values = {}
             for page in (SYNTH_PAGE, FADER_PAGE):
                 fader = active if page == self.page else self.knob(i, page)
                 if fader is None:
@@ -304,11 +335,15 @@ class MixerMode(definitions.PyshaMode):
                 arrow_scale = ACTIVE_SCALE if turned else INACTIVE_ARROW_SCALE
                 xc = part_w * i + FADER_X[page]
                 fader.draw_fader(ctx, xc, scale, arrow_scale)
-                # Its value just above it: the turned one's bigger
-                draw_value_above(ctx, part_w * i, part_w, xc - fader_arrow_width(arrow_scale) / 2,
-                                 fader.display_text(fader.value),
-                                 VALUE_FONT_ACTIVE if turned else VALUE_FONT_INACTIVE,
-                                 fader.get_color_func())
+                text = fader.display_text(fader.value)
+                size = VALUE_FONT_ACTIVE if turned else VALUE_FONT_INACTIVE
+                values[page] = (text, size, fader.get_color_func(),
+                                xc - fader_arrow_width(arrow_scale) / 2, text_width(ctx, text, size))
+            if len(values) == 2:
+                left, right = values[SYNTH_PAGE], values[FADER_PAGE]
+                xs = place_values(part_w * i, part_w, left[3:], right[3:])
+                for (text, size, color, _, _), x in zip((left, right), xs):
+                    draw_value(ctx, x, text, size, color)
 
     def on_button_pressed(self, button_name: str) -> bool | None:
         if button_name == MIX:
