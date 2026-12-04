@@ -16,6 +16,11 @@ LAYOUT_RHYTHMIC = "lrhythmic"
 LAYOUT_SLICES = "lslices"
 LAYOUT_SEQUENCER = "lseq"
 NOTIFICATION_TIME = 3
+# A track's volume readout in its box at the bottom of the display ("Synth Vol: 80"):
+# shown while the Swing or Master encoder is touched, and this long after it's
+# let go of, or after its last click when no touch came (seconds)
+VOLUME_READOUT_AFTER_RELEASE = 0.5
+VOLUME_READOUT_AFTER_TURN = 1.5
 
 BLACK_RGB = [0, 0, 0]
 GRAY_DARK_RGB = [30, 30, 30]
