@@ -126,7 +126,7 @@
 
   // ---- State --------------------------------------------------------------
   const state = {
-    mode: "play",          // pad mode: play | seq | clips | mutes | presets
+    mode: "seq",           // pad mode: play | seq | clips | mutes | presets (Pushpin opens on seq)
     layer: "gate",         // the sequencer layer
     overlay: null,         // settings | device_menu | engine_menu | scale_menu | rename
     settingsPage: 0,
@@ -963,6 +963,8 @@
       if (state.mode === "seq") lit[layerData().button] = W_;
       if (state.mode === "seq") lit.scale = state.overlay === "scale_menu" ? W_ : D_;
       if (state.mode === "seq" && state.layer === "gate") { lit.shift = W_; lit.select = W_; }
+      // MetroSequencerMode.update_delete_button: DELETE clears a held step's locks
+      if (state.mode === "seq" && heldStage() !== null) lit.delete = W_;
     }
     if (state.mode === "presets") Object.assign(lit, { select: W_, left: W_, right: W_ });
     if (state.overlay === "rename" || state.overlay === "device_menu") Object.assign(lit, { left: W_, right: W_, up: W_, down: W_ });

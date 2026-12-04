@@ -47,9 +47,12 @@ python -m pytest                     # run the suite
 python -m pytest --cov --cov-report=term-missing
 ```
 
-Importing any mode pulls in `cairo` via `user_interface/display_utils.py`, so
-the cairo system lib must be present (`brew install cairo pkg-config libusb`).
-The tests never actually render or touch hardware, but the import must succeed.
+Importing any mode pulls in `cairo` via `user_interface/display_utils.py`, and
+importing `app.py` (`test_plocks.py`, `test_track_volume.py`) pulls in `jack`,
+so those system libs must be present (`brew install cairo pkg-config libusb jack`).
+`tests/conftest.py` points the library search at `/opt/homebrew/lib` so libjack
+is found on Apple Silicon. The tests never actually render or touch hardware,
+but the imports must succeed.
 
 ## Test suite layout
 
