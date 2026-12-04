@@ -33,7 +33,7 @@
     "browse": "Opens Presets: eight sound slots for every track. Press again to close.",
     "add_track": "Opens the engine menu, where you choose whether the selected track plays Surge XT or mono2k.",
     "add_device": "Opens the device menu for the slot you're editing: the oscillator type in an oscillator slot, the effect in an FX slot, the machine on a mono2k track.",
-    "mix": "Opens the mixer: every track's synth level and post-fader side by side. Press again to close it.",
+    "mix": "Opens the mixer: every track's synth volume and post-fader volume side by side. Press again to close it.",
     "setup": "Opens Settings. Each press moves on a page (Performance, MIDI, About); the fourth press closes it.",
     "user": "Turns the Push 2's display off, and on again.",
     "play": "Starts and stops the sequencer.",
@@ -67,7 +67,7 @@
     "enc_8": "Turns the eighth control on the display.",
     "enc_tempo": "Tempo: one BPM a click, for every track. The display shows the new tempo for a moment.",
     "enc_master": "The selected track's synth volume: Surge XT's master volume, or the mono2k sound's level, one percent a click. It's the second number in the track's box at the bottom of the display (Trk 1 80 / 100). Hold SHIFT and turn it for the master volume, every track at once (it starts at the top).",
-    "enc_swing": "Despite its name, the selected track's volume fader: the level after the synth, one percent a click. It's the first number in the track's box at the bottom of the display (Trk 1 80 / 100)."
+    "enc_swing": "Despite its name, the selected track's post-fader volume: the level after the synth, one percent a click. It's the first number in the track's box at the bottom of the display (Trk 1 80 / 100)."
   },
   "modes": {
     "play": {
@@ -538,7 +538,7 @@
     "mixer": {
       "name": "Mixer",
       "enter": "MIX",
-      "summary": "Every track's two levels side by side: its synth level, then its post-fader. The two slots along the top, Synth and Post-fader, picked with the buttons above them, choose which one encoders 1-8 turn; that one is drawn bigger. MIX closes it. Tempo, Swing and Master work as they do on the device pages, and the lower row still selects a track.",
+      "summary": "Every track's two volumes side by side: its synth volume, then its post-fader volume. The two slots along the top, Synth and Post-fader, picked with the buttons above them, choose which one encoders 1-8 turn; that one is drawn bigger. MIX closes it. Tempo, Swing and Master work as they do on the device pages, and the lower row still selects a track.",
       "pages": [
         {
           "name": "Synth",
@@ -573,7 +573,7 @@
             "enc_6": "Track 6's synth volume (Surge XT's master volume, or the mono2k sound's level), the left of its two faders, one percent a click. It's the level before a track feeds another track's Audio In, so it sets that send too.",
             "enc_7": "Track 7's synth volume (Surge XT's master volume, or the mono2k sound's level), the left of its two faders, one percent a click. It's the level before a track feeds another track's Audio In, so it sets that send too.",
             "enc_8": "Track 8's synth volume (Surge XT's master volume, or the mono2k sound's level), the left of its two faders, one percent a click. It's the level before a track feeds another track's Audio In, so it sets that send too.",
-            "upper_row_2": "Post-fader: encoders 1-8 turn each track's post-fader, in dB.",
+            "upper_row_2": "Post-fader: encoders 1-8 turn each track's post-fader volume, in dB.",
             "upper_row_3": "Does nothing while the mixer is open (nor do the buttons after it).",
             "page_left": "The Synth slot.",
             "left": "The Synth slot.",
@@ -606,15 +606,15 @@
             "add_track": "Closes the mixer and opens the engine menu.",
             "add_device": "Closes the mixer and opens the device menu.",
             "upper_row_1": "Synth: encoders 1-8 turn each track's synth volume.",
-            "enc_1": "Track 1's post-fader, the right of its two faders (the same as the Swing encoder on that track), one percent a click, shown in dB. It doesn't change what the track sends to another track's Audio In.",
-            "enc_2": "Track 2's post-fader, the right of its two faders (the same as the Swing encoder on that track), one percent a click, shown in dB. It doesn't change what the track sends to another track's Audio In.",
-            "enc_3": "Track 3's post-fader, the right of its two faders (the same as the Swing encoder on that track), one percent a click, shown in dB. It doesn't change what the track sends to another track's Audio In.",
-            "enc_4": "Track 4's post-fader, the right of its two faders (the same as the Swing encoder on that track), one percent a click, shown in dB. It doesn't change what the track sends to another track's Audio In.",
-            "enc_5": "Track 5's post-fader, the right of its two faders (the same as the Swing encoder on that track), one percent a click, shown in dB. It doesn't change what the track sends to another track's Audio In.",
-            "enc_6": "Track 6's post-fader, the right of its two faders (the same as the Swing encoder on that track), one percent a click, shown in dB. It doesn't change what the track sends to another track's Audio In.",
-            "enc_7": "Track 7's post-fader, the right of its two faders (the same as the Swing encoder on that track), one percent a click, shown in dB. It doesn't change what the track sends to another track's Audio In.",
-            "enc_8": "Track 8's post-fader, the right of its two faders (the same as the Swing encoder on that track), one percent a click, shown in dB. It doesn't change what the track sends to another track's Audio In.",
-            "upper_row_2": "Post-fader: encoders 1-8 turn each track's post-fader, in dB.",
+            "enc_1": "Track 1's post-fader volume, the right of its two faders (the same as the Swing encoder on that track), one percent a click, shown in dB. It doesn't change what the track sends to another track's Audio In.",
+            "enc_2": "Track 2's post-fader volume, the right of its two faders (the same as the Swing encoder on that track), one percent a click, shown in dB. It doesn't change what the track sends to another track's Audio In.",
+            "enc_3": "Track 3's post-fader volume, the right of its two faders (the same as the Swing encoder on that track), one percent a click, shown in dB. It doesn't change what the track sends to another track's Audio In.",
+            "enc_4": "Track 4's post-fader volume, the right of its two faders (the same as the Swing encoder on that track), one percent a click, shown in dB. It doesn't change what the track sends to another track's Audio In.",
+            "enc_5": "Track 5's post-fader volume, the right of its two faders (the same as the Swing encoder on that track), one percent a click, shown in dB. It doesn't change what the track sends to another track's Audio In.",
+            "enc_6": "Track 6's post-fader volume, the right of its two faders (the same as the Swing encoder on that track), one percent a click, shown in dB. It doesn't change what the track sends to another track's Audio In.",
+            "enc_7": "Track 7's post-fader volume, the right of its two faders (the same as the Swing encoder on that track), one percent a click, shown in dB. It doesn't change what the track sends to another track's Audio In.",
+            "enc_8": "Track 8's post-fader volume, the right of its two faders (the same as the Swing encoder on that track), one percent a click, shown in dB. It doesn't change what the track sends to another track's Audio In.",
+            "upper_row_2": "Post-fader: encoders 1-8 turn each track's post-fader volume, in dB.",
             "upper_row_3": "Does nothing while the mixer is open (nor do the buttons after it).",
             "page_left": "The Synth slot.",
             "left": "The Synth slot.",
