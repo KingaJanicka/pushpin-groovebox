@@ -562,6 +562,7 @@
       case "session": closeMenusForPads(); setMode(state.mode === "clips" ? "seq" : "clips"); break;
       case "mute": closeMenusForPads(); setMode(state.mode === "mutes" ? "seq" : "mutes"); break;
       case "browse": closeMenusForPads(); setMode(state.mode === "presets" ? "seq" : "presets"); break;
+      case "device": if (state.mode === "presets") { closeMenusForPads(); setMode("seq"); } break;
       case "setup":
         if (state.overlay !== "settings") { state.overlay = "settings"; state.settingsPage = 0; }
         else if (state.settingsPage < 2) state.settingsPage++;
@@ -952,7 +953,7 @@
       });
     }
     Object.assign(lit, { note: state.mode === "play" || state.mode === "seq" ? W_ : D_, mute: state.mode === "mutes" ? W_ : D_,
-      session: state.mode === "clips" ? W_ : D_, browse: state.mode === "presets" ? W_ : D_, setup: state.overlay === "settings" ? W_ : D_,
+      session: state.mode === "clips" ? W_ : D_, browse: state.mode === "presets" ? W_ : D_, device: state.mode === "presets" ? W_ : D_, setup: state.overlay === "settings" ? W_ : D_,
       add_device: state.overlay === "device_menu" ? W_ : D_, add_track: state.overlay === "engine_menu" ? W_ : D_,
       user: state.display ? W_ : D_, play: state.playing ? color("green") : D_,
       shift: D_ });                                                 // always dimly lit (Shift + Master)

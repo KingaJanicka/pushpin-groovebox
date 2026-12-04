@@ -133,6 +133,14 @@ class MainControlsMode(definitions.PyshaMode):
                 push2_constants.ANIMATION_STATIC,
             )
 
+        # Device: lit while it has somewhere to go back from (mixer or presets)
+        if self.app.is_mode_active(self.app.mixer_mode) or self.app.is_mode_active(
+            self.app.preset_selection_mode
+        ):
+            self.push.buttons.set_button_color(DEVICE_BUTTON, definitions.WHITE)
+        else:
+            self.push.buttons.set_button_color(DEVICE_BUTTON, definitions.OFF_BTN_COLOR)
+
         # Engine selection (ADD TRACK): blinking while its menu is open
         if self.app.is_mode_active(self.app.engine_selection_mode):
             self.push.buttons.set_button_color(
@@ -198,6 +206,15 @@ class MainControlsMode(definitions.PyshaMode):
             return True
         elif button_name == MIX_BUTTON:
             self.app.toggle_mixer_mode()
+            return True
+        elif button_name == DEVICE_BUTTON:
+            # Back to the synth's device pages: close the mixer and the preset
+            # browser (the mixer can be open over the browser, so check both)
+            if self.app.is_mode_active(self.app.mixer_mode):
+                self.app.toggle_mixer_mode()
+            if self.app.is_mode_active(self.app.preset_selection_mode):
+                self.app.toggle_preset_selection_mode()
+            self.app.buttons_need_update = True
             return True
         elif button_name == ADD_DEVICE_BUTTON:
             if self.app.menu_mode.should_be_enabled():
