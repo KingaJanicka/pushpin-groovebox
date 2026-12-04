@@ -23,6 +23,18 @@ import sys
 import os
 from unittest.mock import MagicMock
 
+# app.py imports jack, which finds libjack with ctypes.util.find_library. On an
+# Apple Silicon Mac Homebrew keeps it in /opt/homebrew/lib, which that doesn't
+# search, and macOS drops DYLD_* variables set in a shell before they reach us
+# (through pyenv's shim). find_library reads the variable when it's called, so
+# setting it here, before any test imports app, is enough.
+if sys.platform == "darwin" and os.path.isdir("/opt/homebrew/lib"):
+    _fallback = os.environ.get("DYLD_FALLBACK_LIBRARY_PATH", "")
+    if "/opt/homebrew/lib" not in _fallback.split(":"):
+        os.environ["DYLD_FALLBACK_LIBRARY_PATH"] = ":".join(
+            p for p in ("/opt/homebrew/lib", _fallback) if p
+        )
+
 import pytest
 
 # Make sure the project root is importable regardless of where pytest is invoked

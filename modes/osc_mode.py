@@ -414,14 +414,18 @@ class OSCMode(PyshaMode):
             index = self.app.steps_held[0]
         except:
             pass
+        # Each upper-row button picks a device on the page shown; while a step
+        # is held it lights white if that device has a lock on the step. Locks
+        # are stored by the device's slot, not by its place on the page.
+        devices = self.get_current_instrument_page_devices() or []
         for count, name in enumerate(self.upper_row_button_names):
-            if count < current_device.size:
-                if index is not None:
-                    for value in seq.locks[index * 8][count + self.instrument_page]:
-                        if value != None:
-                            self.push.buttons.set_button_color(name, definitions.WHITE)
-                else:
-                    self.push.buttons.set_button_color(name, self.get_current_instrument_color_helper())
+            if count < len(devices):
+                color = self.get_current_instrument_color_helper()
+                slot = getattr(devices[count], "slot", None)
+                if index is not None and slot is not None:
+                    if any(value is not None for value in seq.locks[index * 8][slot]):
+                        color = definitions.WHITE
+                self.push.buttons.set_button_color(name, color)
             else:
                 self.push.buttons.set_button_color(name, definitions.BLACK)
 
@@ -564,7 +568,8 @@ class OSCMode(PyshaMode):
                 self.app.tempo = old_tempo + increment
                 self.app.global_timeline.tempo = self.app.tempo
                 self.app.add_display_notification(f'Tempo: {self.app.tempo}')
-            if encoder_name == push2_python.constants.ENCODER_MASTER_ENCODER:
+            # elif: the tempo encoder is done here, not passed on to the device
+            elif encoder_name == push2_python.constants.ENCODER_MASTER_ENCODER:
                 instrument_shortname = self.get_current_instrument_short_name_helper()
                 instrument = self.app.instruments.get(instrument_shortname, None)
                 

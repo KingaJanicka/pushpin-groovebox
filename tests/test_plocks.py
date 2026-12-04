@@ -13,6 +13,7 @@ import push2_python.constants
 import pytest
 
 from app import PyshaApp
+import definitions
 from definitions import TRACK_NAMES_METRO
 from modes.metro_sequencer_mode import MetroSequencerMode
 from osc_controls import ControlSpacer
@@ -345,3 +346,43 @@ def test_a_lock_scales_from_the_knobs_value_now(seq, app):
     app.send_osc.reset_mock()
     seq.evaluate_and_play_notes()                            # same locked step again
     assert app.send_osc.call_args[0][1] == pytest.approx(0.6 + (0.9 - 0.6) * 3 / 7)
+
+
+# --- DELETE lights while a step is held (#100) --------------------------------
+
+def delete_colors(push):
+    return [c.args[1] for c in push.buttons.set_button_color.call_args_list
+            if c.args[0] == push2_python.constants.BUTTON_DELETE]
+
+
+def test_delete_lights_white_while_a_step_is_held(metro, app, push):
+    press(metro, 2)
+    assert delete_colors(push)[-1] == definitions.WHITE
+
+
+def test_delete_stays_lit_until_the_last_held_step_is_released(metro, app, push):
+    press(metro, 2)
+    press(metro, 4)
+    release(metro, 2)
+    assert delete_colors(push)[-1] == definitions.WHITE
+    release(metro, 4)
+    assert delete_colors(push)[-1] == definitions.BLACK
+
+
+def test_leaving_the_sequencer_with_a_step_held_turns_delete_off(metro, app, push):
+    press(metro, 2)
+    metro.deactivate()
+    assert delete_colors(push)[-1] == definitions.BLACK
+
+
+# --- the page Pushpin falls back to (#101) -------------------------------------
+
+def test_closing_a_pads_page_with_nothing_before_it_opens_the_sequencer():
+    app = PyshaApp.__new__(PyshaApp)
+    clips = MagicMock(xor_group="pads")
+    app.metro_sequencer_mode = MagicMock(xor_group="pads")
+    app.active_modes = [clips]
+    app.previously_active_mode_for_xor_group = {}
+    app.unset_mode_for_xor_group(clips)
+    assert app.active_modes == [app.metro_sequencer_mode]
+    app.metro_sequencer_mode.activate.assert_called_once()

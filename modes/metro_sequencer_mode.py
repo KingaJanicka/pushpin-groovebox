@@ -436,6 +436,7 @@ class MetroSequencerMode(MelodicMode):
         self.steps_held = []
         self.active_track_button_on()
         self.push.buttons.set_button_color(push2_constants.BUTTON_SCALE, definitions.GRAY_DARK)
+        self.update_delete_button()
 
     def deactivate(self):
         self.app.steps_held = []
@@ -445,6 +446,13 @@ class MetroSequencerMode(MelodicMode):
         self.disable_controls = False
         self.all_track_buttons_off()
         self.push.buttons.set_button_color(push2_constants.BUTTON_SCALE, definitions.BLACK)
+        self.update_delete_button()
+
+    def update_delete_button(self):
+        """DELETE lights white while a step is held: it then clears that
+        step's p-locks (on_button_pressed). Off otherwise."""
+        color = definitions.WHITE if self.steps_held else definitions.BLACK
+        self.push.buttons.set_button_color(push2_constants.BUTTON_DELETE, color)
         
     def active_track_button_on(self):
         track_button = None
@@ -635,6 +643,7 @@ class MetroSequencerMode(MelodicMode):
         self.steps_held.append(idx_n)
         self.app.steps_held.append(self.index_to_pad_ij(idx_n)[1])
         self.disable_controls = True
+        self.update_delete_button()
         # TODO: VERY RUDE but IG it works???
         self.app.queue.append(self.async_pad_pressed(pad_n=pad_n))
 
@@ -918,6 +927,7 @@ class MetroSequencerMode(MelodicMode):
             self.app.steps_held.remove(idx_j)
         if idx_n in self.steps_held:
             self.steps_held.remove(idx_n)
+        self.update_delete_button()
 
         self.disable_controls = len(self.app.steps_held) != 0
         if self.selected_track == TRACK_NAMES_METRO[0] or self.selected_track == TRACK_NAMES_METRO[1] or self.selected_track == TRACK_NAMES_METRO[2] or self.selected_track == TRACK_NAMES_METRO[5]:

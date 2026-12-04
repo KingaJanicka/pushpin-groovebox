@@ -192,7 +192,6 @@ class PyshaApp(object):
         self.rhythmic_mode = RhythmicMode(self, settings=settings)
         self.slice_notes_mode = SliceNotesMode(self, settings=settings)
         self.clip_selection_mode = ClipSelectionMode(self, settings=settings)
-        self.set_melodic_mode()
 
         self.preset_selection_mode = PresetSelectionMode(self, settings=settings)
         
@@ -213,6 +212,8 @@ class PyshaApp(object):
         self.instrument_selection_mode.select_instrument(
             self.instrument_selection_mode.selected_instrument
         )  
+        # Pushpin opens on the sequencer (#101)
+        self.set_metro_sequencer_mode()
         self.ddrm_tone_selector_mode = DDRMToneSelectorMode(self, settings=settings)
         self.menu_mode = MenuMode(self, settings=settings, send_osc_func=self.send_osc)
         self.engine_selection_mode = EngineSelectionMode(self, settings=settings)
@@ -441,7 +442,7 @@ class PyshaApp(object):
                 # Enable default
                 # TODO: here we hardcoded the default mode for a specific xor_group, I should clean this a little bit in the future...
                 if mode_to_unset.xor_group == "pads":
-                    self.set_mode_for_xor_group(self.melodic_mode)
+                    self.set_mode_for_xor_group(self.metro_sequencer_mode)
 
     def toggle_melodic_rhythmic_slice_modes(self):
         if self.is_mode_active(self.metro_sequencer_mode):
