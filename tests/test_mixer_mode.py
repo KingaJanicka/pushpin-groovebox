@@ -317,3 +317,40 @@ def test_every_track_shows_both_faders_the_turned_one_bigger(mixer):
     assert bar_widths(mixer) == [big, small] * 8                    # synth turned, then fader
     mixer.set_page(FADER_PAGE)
     assert bar_widths(mixer) == [small, big] * 8
+
+
+def test_a_tracks_two_values_never_touch():
+    from modes.mixer_mode import VALUE_GAP, VALUE_MARGIN, place_values
+    # a small synth value, and a long dB value that would run into it if centred
+    lx, rx = place_values(0, 120, (43, 18), (83, 62))
+    assert lx + 18 + VALUE_GAP <= rx + 1e-9
+    assert lx >= VALUE_MARGIN and rx + 62 <= 120 - VALUE_MARGIN
+    # with room to spare both stay centred over their faders
+    assert place_values(0, 120, (43, 18), (83, 20)) == (34, 73)
+
+
+def sized_positioned_text(draw):
+    """(text, font size, baseline y) of everything ``draw(ctx)`` writes."""
+    ctx = RecordingContext()
+    draw(ctx)
+    out, size, y = [], None, None
+    for c in ctx.commands:
+        if c[0] == "set_font_size":
+            size = c[1]
+        elif c[0] == "move_to":
+            y = c[2]
+        elif c[0] == "show_text":
+            out.append((c[1], size, y))
+    return out
+
+
+def test_names_and_turned_values_match_a_device_pages_text(mixer):
+    """No jump switching between a synth page and the mixer: a track's name and
+    its turned value sit where OSCControl.draw puts a control's, the same size."""
+    from osc_controls import OSCControl
+    control = OSCControl({"$type": "control-range", "label": "Trk 1", "address": "/x", "min": 0.0, "max": 1.0})
+    control.value = 1.0
+    (_, name_size, name_y), (_, value_size, value_y) = sized_positioned_text(lambda ctx: control.draw(ctx, 0))[:2]
+    drawn = sized_positioned_text(lambda ctx: mixer.update_display(ctx, 960, 160))
+    assert ("Trk 1", name_size, name_y) in drawn
+    assert ("100", value_size, value_y) in drawn                    # track 1's synth volume, turned
