@@ -109,6 +109,13 @@ class PyshaApp(object):
     pipewire: list[Any] | None = None
     # Fader positions (0..1) per channel; set_main_volumes() maps them to gain.
     volumes: list[float] = [DEFAULT_TRACK_FADER] * 16
+    # Master fader position (0..1, same taper): scales every track's gain.
+    # Top (0 dB) by default, so it changes nothing until it's turned down.
+    master_volume: float = 1.0
+    # Shift held, and whether it was used with an encoder (Shift + Master) while
+    # held: then letting go of it doesn't also do Shift's own job.
+    shift_held: bool = False
+    shift_combo_used: bool = False
     volume_client: Any = None
     volume_node: Any = None
     iso_midi_in: Any = None
@@ -1197,7 +1204,7 @@ class PyshaApp(object):
             left_channel_idx = idx * 2
             right_channel_idx = left_channel_idx + 1
             # Value only from left because we want to have it center
-            volume_value = fader_to_gain(self.volumes[left_channel_idx])
+            volume_value = fader_to_gain(self.volumes[left_channel_idx]) * fader_to_gain(self.master_volume)
             self.volume_node_osc_client.send_message(f"/vol_{left_channel_idx}", float(volume_value))
             self.volume_node_osc_client.send_message(f"/vol_{right_channel_idx}", float(volume_value))
 
@@ -1208,6 +1215,20 @@ class PyshaApp(object):
         self.volumes[instrument_idx * 2] = position
         self.volumes[instrument_idx * 2 + 1] = position
         self.set_main_volumes()
+
+    def adjust_master_volume(self, increment: int) -> None:
+        """Move the master fader, which scales every track, by ``increment`` clicks."""
+        self.master_volume = step_fader(self.master_volume, increment)
+        self.set_main_volumes()
+        self.add_display_notification(f"Master volume: {round(self.master_volume * 100)}")
+
+    def note_shift(self, name: str, pressed: bool) -> None:
+        """Keep track of Shift for Shift + encoder combinations."""
+        if name != push2_python.constants.BUTTON_SHIFT:
+            return
+        self.shift_held = pressed
+        if pressed:
+            self.shift_combo_used = False
         
   
 
@@ -1287,6 +1308,7 @@ def on_pad_aftertouch(_, pad_n, pad_ij, velocity):
 @push2_python.on_button_pressed()
 def on_button_pressed(_, name):
     try:
+        app.note_shift(name, True)
         for mode in app.active_modes[::-1]:
             action_performed = mode.on_button_pressed(name)
             if action_performed:
@@ -1303,6 +1325,8 @@ def on_button_released(_, name):
             action_performed = mode.on_button_released(name)
             if action_performed:
                 break  # If mode took action, stop event propagation
+        # After the modes: a Shift release can still see whether Shift was used
+        app.note_shift(name, False)
     except NameError as e:
         print("Error:  {}".format(str(e)))
         traceback.print_exc()

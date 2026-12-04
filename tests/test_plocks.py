@@ -386,3 +386,29 @@ def test_closing_a_pads_page_with_nothing_before_it_opens_the_sequencer():
     app.unset_mode_for_xor_group(clips)
     assert app.active_modes == [app.metro_sequencer_mode]
     app.metro_sequencer_mode.activate.assert_called_once()
+
+
+# --- Shift is always at least dimly lit -----------------------------------------
+
+def shift_colors(push):
+    return [c.args[1] for c in push.buttons.set_button_color.call_args_list
+            if c.args[0] == push2_python.constants.BUTTON_SHIFT]
+
+
+def test_shift_is_white_on_the_gate_layer_and_dim_on_the_others(metro, push):
+    metro.on_button_pressed(push2_python.constants.BUTTON_1_16)       # gate
+    assert shift_colors(push)[-1] == definitions.WHITE
+    metro.on_button_pressed(push2_python.constants.BUTTON_1_32)       # pitch
+    assert shift_colors(push)[-1] == definitions.OFF_BTN_COLOR
+
+
+def test_a_button_refresh_puts_shift_back(metro, push):
+    metro.selected_track = TRACK_NAMES_METRO[0]
+    metro.update_buttons()
+    assert shift_colors(push)[-1] == definitions.OFF_BTN_COLOR
+
+
+def test_leaving_the_sequencer_leaves_shift_dim_not_off(metro, push):
+    metro.selected_track = TRACK_NAMES_METRO[3]
+    metro.deactivate()
+    assert shift_colors(push)[-1] == definitions.OFF_BTN_COLOR

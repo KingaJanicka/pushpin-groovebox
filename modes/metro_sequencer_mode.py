@@ -436,6 +436,7 @@ class MetroSequencerMode(MelodicMode):
         self.steps_held = []
         self.active_track_button_on()
         self.push.buttons.set_button_color(push2_constants.BUTTON_SCALE, definitions.GRAY_DARK)
+        self.update_shift_button()
         self.update_delete_button()
 
     def deactivate(self):
@@ -446,6 +447,7 @@ class MetroSequencerMode(MelodicMode):
         self.disable_controls = False
         self.all_track_buttons_off()
         self.push.buttons.set_button_color(push2_constants.BUTTON_SCALE, definitions.BLACK)
+        self.push.buttons.set_button_color(push2_constants.BUTTON_SHIFT, definitions.OFF_BTN_COLOR)
         self.update_delete_button()
 
     def update_delete_button(self):
@@ -989,8 +991,14 @@ class MetroSequencerMode(MelodicMode):
         self.app.osc_mode.update_buttons()
         self.app.pads_need_update = True
     def update_modulation_wheel_mode_button(self):
-        # Passing because we need to make this inherited func inert
-        pass
+        # Shift isn't the touchstrip toggle here: it ties steps on the gate layer
+        self.update_shift_button()
+
+    def update_shift_button(self):
+        """Shift: white on the gate layer, where holding it ties steps; dimly lit
+        everywhere else (Shift + Master is the master volume)."""
+        color = definitions.WHITE if self.selected_track == TRACK_NAMES_METRO[3] else definitions.OFF_BTN_COLOR
+        self.push.buttons.set_button_color(push2_constants.BUTTON_SHIFT, color)
 
     def update_accent_button(self):
         # Passing because we need to make this inherited func inert
@@ -1011,11 +1019,10 @@ class MetroSequencerMode(MelodicMode):
             self.app.buttons_need_update = True
             self.app.pads_need_update = True
             if button_name == push2_constants.BUTTON_1_16:
-                self.push.buttons.set_button_color(push2_constants.BUTTON_SHIFT, definitions.WHITE)
                 self.push.buttons.set_button_color(push2_constants.BUTTON_SELECT, definitions.WHITE)
             else:
-                self.push.buttons.set_button_color(push2_constants.BUTTON_SHIFT, definitions.BLACK)
                 self.push.buttons.set_button_color(push2_constants.BUTTON_SELECT, definitions.BLACK)
+            self.update_shift_button()
 
         elif button_name == push2_constants.BUTTON_1_8:
             self.button_1_8_pressed = True

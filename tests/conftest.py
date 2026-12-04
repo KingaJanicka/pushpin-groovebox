@@ -91,6 +91,10 @@ def app(push):
     # Metronome sequencer sub-mode (transport state used by PLAY button handlers).
     app.metro_sequencer_mode.sequencer_is_playing = False
 
+    # Shift not held (a MagicMock attribute would read as held)
+    app.shift_held = False
+    app.shift_combo_used = False
+
     return app
 
 
