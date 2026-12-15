@@ -28,7 +28,7 @@ def empty_state():
         "pitch": [False] * 64,
         "octave": [4] * 64,
         "velocity": [False] * 64,
-        "gate": [False] * 64,
+        "gate": [True] + [False] * 63,
         "mutes_skips": [False] * 64,
         "lock_scale": [7] * 64,
         "aux_3": [False] * 64,
@@ -91,6 +91,34 @@ def test_clip_without_file_loads_the_init_state(app):
     assert seq.velocity == [False] * 64
 
 
+def test_shipped_init_state_has_every_stage_on():
+    """Regression: stage 1 was blank, so the gate page opened without a step 1."""
+    path = os.path.join(os.path.dirname(sequencer_metro.__file__), "..", "init_state.json")
+    with open(path) as f:
+        gate = json.load(f)["gate"]
+    assert gate == ([True] + [False] * 7) * 8
+
+
+def test_loading_a_clip_with_a_blank_first_step_turns_it_on(app, in_tmp_dir):
+    """Clips made from the old init state: a blank pad can't be switched on."""
+    seq = make_seq(app)
+    clip = empty_state()
+    clip["gate"] = [False] * 8 + [True] + [False] * 55
+    with open(in_tmp_dir / seq.get_state_filename(2), "w") as f:
+        json.dump(clip, f)
+    seq.load_state(clip=2)
+    assert seq.gate == [True] + [False] * 7 + [True] + [False] * 55
+
+
+def test_loading_a_clip_keeps_a_first_step_set_off_or_tied(app):
+    seq = make_seq(app)
+    for value in ("Off", "Tie"):
+        seq.gate[0] = value
+        seq.save_state(clip=2)
+        seq.load_state(clip=2)
+        assert seq.gate[0] == value
+
+
 def test_tracks_loaded_from_the_init_state_do_not_share_lists(app):
     """Regression: two tracks' empty clips shared the cached init lists, so an
     octave set in place on one track's step changed the other's."""
@@ -135,7 +163,7 @@ def test_delete_removes_the_file_and_empties_the_sequence(app, in_tmp_dir):
 
     seq.delete_state(clip=2)
     assert not (in_tmp_dir / seq.get_state_filename(2)).exists()
-    assert seq.gate == [False] * 64
+    assert seq.gate == empty_state()["gate"]
     seq.save_state(clip=2)            # switching away doesn't bring it back
     assert not (in_tmp_dir / seq.get_state_filename(2)).exists()
 
