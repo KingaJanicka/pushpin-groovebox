@@ -169,6 +169,61 @@ else
     echo "Note: this pushpin-groovebox has no engines/m2k; tracks will play Surge XT only"
 fi
 
+echo "Installing the master bus plugins (Airwindows, LV2)"
+# master_bus.py runs two of these (Pressure5 and Inflamer) in PipeWire's
+# filter-chain. Without them the mixer says "Master bus not running" and the
+# tracks go straight to the hardware.
+AIRWINDOWS_VERSION="v34.0"
+AIRWINDOWS_COMMIT="1dfdf2839166809701654bd44b2a3a018ec21bf1"
+LV2_PATH_SYSTEM="/usr/local/lib/lv2"
+apt install -y meson ninja-build lv2-dev
+AIRWINDOWS_BUILD="$(mktemp -d)"
+git clone --depth 1 --branch "$AIRWINDOWS_VERSION" https://github.com/hannesbraun/airwindows-lv2 "$AIRWINDOWS_BUILD/src" \
+    && [ "$(git -C "$AIRWINDOWS_BUILD/src" rev-parse HEAD)" = "$AIRWINDOWS_COMMIT" ] \
+    || { echo "ERROR: could not get airwindows-lv2 $AIRWINDOWS_VERSION ($AIRWINDOWS_COMMIT)"; exit 1; }
+# lv2dir: Meson's default on Debian is a folder that LV2 hosts don't search.
+meson setup "$AIRWINDOWS_BUILD/build" "$AIRWINDOWS_BUILD/src" -Dlv2dir="$LV2_PATH_SYSTEM" \
+    && meson compile -C "$AIRWINDOWS_BUILD/build" \
+    && meson install -C "$AIRWINDOWS_BUILD/build" \
+    || { echo "ERROR: airwindows-lv2 did not build"; exit 1; }
+rm -rf "$AIRWINDOWS_BUILD"
+
+# Start the app's own master bus config on a throwaway PipeWire, to prove that
+# PipeWire finds the plugins and accepts the config.
+check_master_bus() {
+    local dir pw_pid bus_pid found=1
+    dir="$(mktemp -d)"
+    python -c 'import master_bus as m; print(m.filter_chain_conf({p.key: p.default for p in m.PARAMS}))' \
+        > "$dir/master-bus.conf" || { rm -rf "$dir"; return 1; }
+    XDG_RUNTIME_DIR="$dir" pipewire > "$dir/pipewire.log" 2>&1 &
+    pw_pid=$!
+    sleep 2
+    XDG_RUNTIME_DIR="$dir" PIPEWIRE_DEBUG=3 pipewire -c "$dir/master-bus.conf" > "$dir/bus.log" 2>&1 &
+    bus_pid=$!
+    for _ in $(seq 10); do
+        sleep 1
+        if XDG_RUNTIME_DIR="$dir" pw-cli ls Node 2>/dev/null | grep -q '"pushpin_master"'; then
+            found=0
+            break
+        fi
+    done
+    if [ "$found" -ne 0 ]; then
+        echo "--- pipewire:"; tail -n 20 "$dir/pipewire.log"
+        echo "--- master bus:"; tail -n 40 "$dir/bus.log"
+    fi
+    kill "$bus_pid" "$pw_pid" 2>/dev/null
+    wait "$bus_pid" "$pw_pid" 2>/dev/null
+    rm -rf "$dir"
+    return "$found"
+}
+if [ -f "$PUSHPIN_SOURCE_PATH/pushpin-groovebox/master_bus.py" ]; then
+    cd "$PUSHPIN_SOURCE_PATH/pushpin-groovebox"
+    check_master_bus || { echo "ERROR: the master bus does not start"; exit 1; }
+    echo "Master bus check passed"
+else
+    echo "Note: this pushpin-groovebox has no master bus; skipping its check"
+fi
+
 echo "Installing pushpin-diag"
 # Read-only health report; on every image, diagnostics mode or not.
 DIAG_SCRIPT="$PUSHPIN_SOURCE_PATH/pushpin-groovebox/scripts/diagnostics/pushpin-diag.sh"
