@@ -281,3 +281,20 @@ def test_send_is_the_seam_a_host_can_replace(tmp_path):
     bus.schedule_flush(queue)
     asyncio.run(queue.pop())
     assert sent == [{"sat:drive": 0.51}]
+
+
+def test_starting_while_its_process_runs(bus):
+    assert bus.starting is False
+    bus.process = MagicMock(returncode=None)
+    assert bus.starting is True
+    bus.process.returncode = 1
+    assert bus.starting is False
+
+
+def test_looking_for_the_ports_quietly_does_not_warn(bus, monkeypatch):
+    log = MagicMock()
+    monkeypatch.setattr(master_bus, "logger", log)
+    bus.find_ports([], quiet=True)
+    log.warning.assert_not_called()
+    bus.find_ports([])
+    log.warning.assert_called_once()
