@@ -62,6 +62,12 @@ for path in \
         missing=1
     fi
 done
+# startup_screen.py goes by this file to show its first-boot page, so the app's
+# (unprivileged) user has to be able to see it.
+if ! sudo -u nobody test -e "$root/etc/sdm/control/sdm-startup"; then
+    echo "  missing or not readable by everyone: /etc/sdm/control/sdm-startup" >&2
+    missing=1
+fi
 [ "$missing" -eq 0 ] || die "the image is incomplete; see the build log above"
 
 echo "Removing package caches"

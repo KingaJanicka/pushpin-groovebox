@@ -106,4 +106,8 @@ EOF
     ) | bash -c "cat >|$assets/my.plugins"
 echo $assets/my.plugins
 
-$sudo sdm --customize --autologin --plugin @$assets/my.plugins --extend --xmb 4096 --bootscripts --restart --regen-ssh-host-keys $IMAGE
+# --nowait-timesync: the first boot otherwise waits up to 2 minutes for the clock
+#   to sync over the internet, all of it on a Pi that's offline. Nothing we run
+#   then needs the right time.
+# --reboot 5: restart 5 s after the first boot's setup (--restart waits 20).
+$sudo sdm --customize --autologin --plugin @$assets/my.plugins --extend --xmb 4096 --bootscripts --reboot 5 --nowait-timesync --regen-ssh-host-keys $IMAGE
