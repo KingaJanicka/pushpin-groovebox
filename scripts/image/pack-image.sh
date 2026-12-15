@@ -50,6 +50,7 @@ for path in \
     "usr/bin/puredata" \
     "usr/bin/pw-jack" \
     "usr/local/bin/overwitch-service" \
+    "usr/local/lib/lv2/Airwindows.lv2/manifest.ttl" \
     "$music_devices/pushpin-groovebox/run.sh" \
     "$music_devices/pushpin-groovebox/engines/m2k/build/m2k-jack" \
     "$music_devices/environments/venv_pushpin_groovebox/bin/activate" \
