@@ -76,16 +76,3 @@ jobs:
             [[ "$TAG" == *-* ]] && flags+=(--prerelease)
             gh release create "$TAG" "${files[@]}" --verify-tag --title "$TAG" --generate-notes "${flags[@]}"
           fi
-      # The old download server. Remove this step, and the HOST, USERNAME and
-      # PASSWORD secrets, once the GitHub releases have proved themselves.
-      - name: Copy files via SSH
-        if: env.RELEASING == 'true'
-        uses: appleboy/scp-action@v1
-        with:
-          host: ${{ secrets.HOST }}
-          username: ${{ secrets.USERNAME }}
-          password: ${{ secrets.PASSWORD }}
-          port: 22
-          source: "./scripts/image/${{ env.IMAGE }}"
-          target: images
-          strip_components: 1
