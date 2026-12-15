@@ -97,6 +97,7 @@ definitions.SURGE_STATE_FOLDER = f"{ROOT}/surge_state"
 # app.py reads these names when PyshaApp() is built
 import app as app_module  # noqa: E402
 import engine as engine_module  # noqa: E402
+import master_bus as master_bus_module  # noqa: E402
 
 
 SURGE_UNAVAILABLE = "only in the Raspberry Pi version"
@@ -291,6 +292,30 @@ def forget_saved(saved: str = SAVED_FILES) -> None:
     shutil.rmtree(saved, ignore_errors=True)
 
 
+class PageMasterBus(master_bus_module.MasterBus):
+    """The master bus on the page: master-worklet.js runs the chain the Pi runs
+    in PipeWire, so it's always there, and its knobs go to the page instead of
+    to pw-cli. Its settings are kept with the app's own files (and so in the
+    browser, like the rest)."""
+
+    @property
+    def available(self) -> bool:
+        return True
+
+    async def send(self, controls: dict[str, float]) -> None:
+        send_to_page(controls)
+
+    def send_all(self) -> None:
+        """Every knob's value, for the page's chain to start from."""
+        send_to_page({p.control: self.values[p.key] for p in master_bus_module.PARAMS})
+
+
+def send_to_page(controls: dict[str, float]) -> None:
+    send = getattr(pushpin_bridge, "master_params", None)
+    if send is not None:
+        send(controls)
+
+
 def start(root: str = ROOT) -> None:
     """Build the app as app.py's __main__ does, minus engines, PipeWire and USB."""
     global pysha
@@ -303,6 +328,9 @@ def start(root: str = ROOT) -> None:
     _offer_mono2k(root)
     pysha = app_module.PyshaApp()
     app_module.app = pysha  # app.py's Push handlers look it up by this name
+    # The mixer's Master Comp and Master Drive pages turn the page's chain
+    pysha.master_bus = PageMasterBus(state_path=os.path.join(root, "master-bus.json"))
+    pysha.master_bus.send_all()
 
     # Each track's OSC: answered on its out port as Surge would, into the
     # dispatcher Instrument.start() would have served
@@ -431,6 +459,15 @@ def knob_info(encoder_name: str) -> dict | None:
     encoders = [getattr(constants, f"ENCODER_TRACK{i}_ENCODER") for i in range(1, 9)]
     if encoder_name not in encoders:
         return None
+    mixer = getattr(p, "mixer_mode", None)
+    if mixer is not None and p.active_modes and p.active_modes[-1] is mixer:
+        # MIX: encoder N is track N's level on the page shown, 1% a click
+        index = encoders.index(encoder_name)
+        level = mixer.level(index)
+        if level is None:
+            return None
+        from modes.mixer_mode import PAGE_NAMES
+        return {"label": f"Trk {index + 1} {PAGE_NAMES[mixer.page].lower()}", "fraction": level, "clicks": 100}
     if any(type(m).__name__ not in _DEVICE_ENCODER_MODES for m in p.active_modes):
         return None
     metro = p.metro_sequencer_mode

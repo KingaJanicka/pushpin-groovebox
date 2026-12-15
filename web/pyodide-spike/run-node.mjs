@@ -28,6 +28,10 @@ const bridge = {
     return [text.length * size * 0.55, size * 0.75, size * 0.25];
   },
   osc_send: () => sent.osc++,
+  master_params: (params) => {
+    sent.master = params.toJs({ dict_converter: Object.fromEntries });
+    params.destroy();
+  },
   reload: () => console.log("(the app asked to restart)"),
   set_routing: (ports) => {
     routing = ports.toJs({ dict_converter: Object.fromEntries });

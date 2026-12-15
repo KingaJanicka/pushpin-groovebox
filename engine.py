@@ -610,9 +610,17 @@ class SurgeXTEngine(Engine):
         interface_L_port = self.sink_port_of(init_links, surge_L['id'])
         interface_R_port = self.sink_port_of(init_links, surge_R['id'])
 
-        await connectPipewireSourceToPipewireDest(volume_L_output['id'], interface_L_port)
-        await connectPipewireSourceToPipewireDest(volume_R_output['id'], interface_R_port)
-        
+        # Through the master bus (compressor, saturation) when it's
+        # running, else straight there. ("is True": a test's MagicMock app
+        # has a truthy mock for every attribute.)
+        master_bus = getattr(self.app, "master_bus", None)
+        if getattr(master_bus, "available", False) is True:
+            await master_bus.route((volume_L_output['id'], volume_R_output['id']),
+                                   (interface_L_port, interface_R_port))
+        else:
+            await connectPipewireSourceToPipewireDest(volume_L_output['id'], interface_L_port)
+            await connectPipewireSourceToPipewireDest(volume_R_output['id'], interface_R_port)
+
         # SurgeXT will panic and crash if left without any input or output when in JACK
         # Which is why we're disconencting last
         for link in init_links:

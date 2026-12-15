@@ -529,3 +529,60 @@ def test_pd_node_launch_uses_the_shared_flags(app, log_dir, monkeypatch):
         asyncio.run(eng.start_pd_node())
     args, _ = exec_mock.call_args
     assert list(args) == engine.puredata_args(eng.buffer_size, "./puredata_nodes/passthrough_2.pd")
+
+
+def _running_bus():
+    from master_bus import MasterBus
+    bus = MasterBus(saved={}, state_path="/nonexistent/master-bus.json", link=AsyncMock())
+    bus.node_id, bus.inputs, bus.outputs = 50, {"FL": 501, "FR": 502}, {"FL": 601, "FR": 602}
+    return bus
+
+
+def test_routing_goes_through_the_master_bus_when_it_runs(app):
+    """The volume node's track out goes into the master bus (compressor,
+    saturation), and the bus to the hardware output the track was on."""
+    eng = engine.create_engine(app, m2k_definition(index=0), midi_device_idx=0)
+    app.pipewire = [
+        SINK,
+        _m2k_port(10, 0, "track1_L", 101), _m2k_port(10, 1, "track1_R", 102),
+        _port(20, "pure_data:input_0", 200), _port(20, "pure_data:input_1", 201),
+        _port(20, "pure_data:output_0", 210), _port(20, "pure_data:output_1", 211),
+        _link(301, 101, 901), _link(302, 102, 902),
+    ]
+    app.get_volume_node.return_value = {"id": 20}
+    app.master_bus = _running_bus()
+    connect, disconnect = AsyncMock(), AsyncMock()
+    with patch.object(engine.Engine, "configure_pipewire", AsyncMock()), patch(
+        "engine.connectPipewireSourceToPipewireDest", connect
+    ), patch("engine.disconnectPipewireLink", disconnect):
+        eng.instrument_nodes = [{"id": 10}]
+        asyncio.run(eng.configure_pipewire())
+
+    # the synth into the volume node as before; nothing from it straight to the hardware
+    assert [c.args for c in connect.call_args_list] == [(101, 200), (102, 201)]
+    assert [c.args for c in app.master_bus._link.await_args_list] == [
+        (210, 501), (211, 502), (601, 901), (602, 902)]
+    assert [c.args for c in disconnect.call_args_list] == [(301,), (302,)]
+
+
+def test_routing_goes_straight_out_when_the_master_bus_isnt_running(app):
+    from master_bus import MasterBus
+    eng = engine.create_engine(app, m2k_definition(index=0), midi_device_idx=0)
+    app.pipewire = [
+        SINK,
+        _m2k_port(10, 0, "track1_L", 101), _m2k_port(10, 1, "track1_R", 102),
+        _port(20, "pure_data:input_0", 200), _port(20, "pure_data:input_1", 201),
+        _port(20, "pure_data:output_0", 210), _port(20, "pure_data:output_1", 211),
+        _link(301, 101, 901), _link(302, 102, 902),
+    ]
+    app.get_volume_node.return_value = {"id": 20}
+    app.master_bus = MasterBus(saved={}, state_path="/nonexistent/x.json", link=AsyncMock())
+    connect = AsyncMock()
+    with patch.object(engine.Engine, "configure_pipewire", AsyncMock()), patch(
+        "engine.connectPipewireSourceToPipewireDest", connect
+    ), patch("engine.disconnectPipewireLink", AsyncMock()):
+        eng.instrument_nodes = [{"id": 10}]
+        asyncio.run(eng.configure_pipewire())
+
+    assert [c.args for c in connect.call_args_list] == [(101, 200), (102, 201), (210, 901), (211, 902)]
+    app.master_bus._link.assert_not_awaited()

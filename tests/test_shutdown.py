@@ -46,10 +46,17 @@ def test_save_on_exit_saves_the_mono2k_sounds_now():
     app.preset_selection_mode.autosave_m2k.assert_called_once_with(force=True)
 
 
+def test_save_on_exit_saves_the_master_bus_knobs():
+    app = MagicMock()
+    shutdown.save_on_exit(app)
+    app.master_bus.save.assert_called_once_with()
+
+
 def test_save_on_exit_never_raises():
     app = MagicMock()
     app.metro_sequencer_mode.save_state.side_effect = OSError("disk full")
     app.preset_selection_mode.autosave_m2k.side_effect = OSError("disk full")
+    app.master_bus.save.side_effect = OSError("disk full")
     shutdown.save_on_exit(app)
 
 

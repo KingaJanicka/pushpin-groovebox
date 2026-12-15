@@ -71,7 +71,7 @@ let synth = null;
 let m2kTracks = {}; // "Pushpin 0 m2k" -> 0: set by Python (set_routing) before it sends any sound
 let volumePort = -1;
 try {
-  synth = await M2KSynth.create("m2k.wasm", "m2k-worklet.js");
+  synth = await M2KSynth.create("m2k.wasm", "m2k-worklet.js", "master-worklet.js");
   synth.ready.then((r) => log(`mono2k playing at ${r.sampleRate} Hz`));
 } catch (e) {
   log(`no sound: m2k.wasm didn't load (${e.message}). Build it: engines/m2k/build_wasm.sh, then build.py`);
@@ -137,6 +137,13 @@ const bridge = {
     ports.destroy();
     volumePort = volume;
     log(`mono2k tracks: ${Object.entries(m2kTracks).map(([p, t]) => `${p} → ${t + 1}`).join(", ")}`);
+  },
+  // The master bus's knobs (master_bus.py's "<node>:<symbol>" names), as they change
+  master_params: (params) => {
+    const p = params.toJs ? params.toJs({ dict_converter: Object.fromEntries }) : params;
+    if (params.destroy) params.destroy();
+    if (synth) synth.master(p);
+    if ($("logOsc").checked) log(`master: ${Object.entries(p).map(([k, v]) => `${k}=${v}`).join(" ")}`);
   },
   synth_midi: (port, bytes) => {
     const b = bytes.toJs ? bytes.toJs() : bytes;

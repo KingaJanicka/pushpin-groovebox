@@ -81,7 +81,7 @@ def main() -> None:
         ('"dist/pushpin.zip"', '"pushpin.zip"'),
     ])
     copy_text(os.path.join(HERE, "boot.mjs"), os.path.join(DEST, "boot.js"))
-    for name in ("replay.js", "m2k.js", "m2k-worklet.js"):
+    for name in ("replay.js", "m2k.js", "m2k-worklet.js", "master-worklet.js"):
         copy_text(os.path.join(HERE, name), os.path.join(DEST, name))
     for name in ("push2-midi.js", "push2-map.js", "push2-display.js", "panel.js"):
         copy_text(os.path.join(SPIKE, name), os.path.join(DEST, "push2", name))

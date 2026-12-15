@@ -188,6 +188,11 @@ class SequencerMetro(object):
             self.octave = dump[TRACK_NAMES_METRO[1]]
             self.velocity = dump[TRACK_NAMES_METRO[2]]
             self.gate = dump[TRACK_NAMES_METRO[3]]
+            # Every stage has at least its bottom pad, and step 1 always plays
+            # (reset_index). Clips made from the old init state have a blank
+            # first stage: it sounded, but its pads were dark and did nothing.
+            if self.gate[0] is False:
+                self.gate[0] = True
             self.mutes_skips = dump[TRACK_NAMES_METRO[4]]
             self.lock_scale = dump[TRACK_NAMES_METRO[5]]
             self.aux_2 = dump[TRACK_NAMES_METRO[6]]

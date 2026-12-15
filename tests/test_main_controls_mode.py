@@ -44,3 +44,54 @@ def test_update_buttons_smoke(app, push):
     mode = make_mode(app)
     mode.update_buttons()
     assert push.buttons.set_button_color.called
+
+
+def _active(*modes):
+    return lambda mode: any(mode is m for m in modes)
+
+
+def test_device_button_closes_mixer(app):
+    app.is_mode_active.side_effect = _active(app.mixer_mode)
+    mode = make_mode(app)
+    assert mode.on_button_pressed(push2_python.constants.BUTTON_DEVICE) is True
+    app.toggle_mixer_mode.assert_called_once()
+    app.toggle_preset_selection_mode.assert_not_called()
+
+
+def test_device_button_closes_preset_browser(app):
+    app.is_mode_active.side_effect = _active(app.preset_selection_mode)
+    mode = make_mode(app)
+    assert mode.on_button_pressed(push2_python.constants.BUTTON_DEVICE) is True
+    app.toggle_preset_selection_mode.assert_called_once()
+    app.toggle_mixer_mode.assert_not_called()
+
+
+def test_device_button_closes_mixer_over_preset_browser(app):
+    app.is_mode_active.side_effect = _active(app.mixer_mode, app.preset_selection_mode)
+    mode = make_mode(app)
+    assert mode.on_button_pressed(push2_python.constants.BUTTON_DEVICE) is True
+    app.toggle_mixer_mode.assert_called_once()
+    app.toggle_preset_selection_mode.assert_called_once()
+
+
+def test_device_button_on_device_pages_changes_nothing(app):
+    app.is_mode_active.side_effect = _active()
+    mode = make_mode(app)
+    assert mode.on_button_pressed(push2_python.constants.BUTTON_DEVICE) is True
+    app.toggle_mixer_mode.assert_not_called()
+    app.toggle_preset_selection_mode.assert_not_called()
+
+
+def test_device_button_lit_only_over_mixer_or_presets(app, push):
+    import definitions
+    from modes.main_controls_mode import DEVICE_BUTTON
+
+    mode = make_mode(app)
+    app.is_mode_active.side_effect = _active(app.mixer_mode)
+    mode.update_buttons()
+    push.buttons.set_button_color.assert_any_call(DEVICE_BUTTON, definitions.WHITE)
+
+    push.buttons.set_button_color.reset_mock()
+    app.is_mode_active.side_effect = _active()
+    mode.update_buttons()
+    push.buttons.set_button_color.assert_any_call(DEVICE_BUTTON, definitions.OFF_BTN_COLOR)

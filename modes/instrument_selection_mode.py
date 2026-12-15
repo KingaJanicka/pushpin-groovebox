@@ -197,6 +197,10 @@ class InstrumentSelectionMode(definitions.PyshaMode):
 
         # Draw instrument selector labels
         height = 20
+        # While a volume encoder is turned, that track's box says which volume and its value
+        readout = self.app.current_volume_readout() if hasattr(self.app, "current_volume_readout") else None
+        if not isinstance(readout, tuple):
+            readout = None
         for i in range(0, 8):
             instrument_color = self.instruments_info[i]["color"]
             volume = self.app.volumes[i*2]
@@ -213,6 +217,8 @@ class InstrumentSelectionMode(definitions.PyshaMode):
             instrument_index = f'Trk {index + 1}' if isinstance(index, int) else "Trk -"   # (1-8, as the menus count)
             instrument_short_name = f'{self.instruments_info[i]["instrument_short_name"]}    {volume_parsed}'
             label = f'{instrument_index}  {volume_parsed} / {globlal_volume_rounded}'
+            if readout is not None and readout[0] == i:
+                label = readout[1]
             show_text(
                 ctx,
                 i,

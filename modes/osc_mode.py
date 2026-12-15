@@ -578,6 +578,8 @@ class OSCMode(PyshaMode):
                 instrument = self.app.instruments.get(instrument_shortname, None)
                 
                 instrument.set_global_volume(step_fader(instrument.instrument_global_volume, increment))
+                self.app.show_volume_readout(instrument.osc_in_port % 10,
+                                             f"Synth Vol: {round(instrument.instrument_global_volume * 100)}")
             # This call makes sure we always use the right enc_rot call
             # Because the seq has its own due to how param locks work
             elif len(self.app.steps_held) == 0 and metro.show_scale_menu == False:
