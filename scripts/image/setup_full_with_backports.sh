@@ -103,6 +103,8 @@ apt install puredata -y
 cat > /etc/sdm/0piboot/010-update-overwitch-udev.sh <<EOF
 #!/bin/bash
 # This script runs as root during the first boot of the system
+# Tells startup_screen.py that this boot ends in a restart (/run is emptied by it)
+touch /run/pushpin-first-boot
 cd $OVERWITCH_SOURCE_PATH/$OVERWITCH_FOLDER_NAME/udev
 make install
 EOF

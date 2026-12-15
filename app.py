@@ -29,6 +29,7 @@ from pythonosc.dispatcher import Dispatcher
 
 from engine import disconnectPipewireLink, puredata_args, spawn_logged
 from master_bus import MasterBus
+from startup_screen import StartupScreen, first_boot_pending, run_first_boot
 from modes.melodic_mode import MelodicMode
 from modes.instrument_selection_mode import InstrumentSelectionMode
 from modes.instrument import mono2k_clock_port
@@ -52,6 +53,9 @@ from user_interface.recording_context import RecordingContext
 from user_interface.display_process import DisplayProcess
 from modes.external_instrument import ExternalInstrument
 from definitions import DEFAULT_GLOBAL_TEMPO
+
+# How long the master bus may take to appear in PipeWire (seconds)
+MASTER_BUS_TIMEOUT = 10
 
 logger = logging.getLogger("app.py")
 # logging.basicConfig(level=logging.DEBUG)
@@ -135,8 +139,10 @@ class PyshaApp(object):
     volume_node_osc_server: Any = None
     volume_node_osc: Any = None
     log_in: logging.Logger | None = None
+    # The progress bar on the Push until run_loop draws (None: not shown)
+    startup_screen: StartupScreen | None = None
     
-    def __init__(self):
+    def __init__(self, show_startup_screen=False):
         if os.path.exists("settings.json"):
             settings = json.load(open("settings.json"))
         else:
@@ -191,7 +197,22 @@ class PyshaApp(object):
         # (the mixer's Master Comp and Master Drive pages turn its knobs)
         self.master_bus = MasterBus()
         self.init_push()
+        if show_startup_screen and self.use_push2_display:
+            self.startup_screen = StartupScreen(self._display_process, self.push)
+            self.startup_stage("Loading tracks", 0.1)
+            self.startup_screen.start()
         self.init_modes(settings)
+
+    def startup_stage(self, text, fraction):
+        """Say on the Push how far starting has got (0..1)."""
+        if self.startup_screen is not None:
+            self.startup_screen.stage(text, fraction)
+
+    def finish_startup(self):
+        """Take the display back from the startup screen."""
+        if self.startup_screen is not None:
+            self.startup_screen.stop()
+            self.startup_screen = None
 
 
     def init_modes(self, settings):
@@ -1082,6 +1103,7 @@ class PyshaApp(object):
         # self.osc_mode.load_state()
         
         print("Pysha is running...")
+        self.finish_startup()
         while True:
             before_draw_time = time.time()
 
@@ -1169,6 +1191,30 @@ class PyshaApp(object):
 
 
     
+    async def start_master_bus(self):
+        """Start the master bus and wait for it to show up in PipeWire.
+
+        Only call this once every Surge has opened its audio devices: Surge takes
+        the first JACK client by name, and with the bus running that can be the
+        bus. Surge then isn't linked to the hardware, and routing its track fails
+        (the same trap as mono2k's, see M2KEngine.start_late)."""
+        await self.master_bus.start()
+        for _ in range(MASTER_BUS_TIMEOUT):
+            if not self.master_bus.starting:
+                break
+            await self.get_pipewire_config()
+            if self.master_bus.find_ports(self.pipewire, quiet=True):
+                break
+            await asyncio.sleep(1)
+
+    async def configure_track_audio(self, name):
+        """Route a track's engines. A track that can't be routed is logged and
+        left as it is: it must not stop the rest of the app from starting."""
+        try:
+            await self.instruments[name].configure_pipewire()
+        except Exception:
+            logger.exception("Could not route %s's audio", name)
+
     async def start_pd_node(self, file_index = 8):
         self.pd_process = await spawn_logged(
             f"puredata-{file_index}",
@@ -1453,8 +1499,8 @@ async def main():
     # Initialise OSC sockets
     loop = asyncio.get_event_loop()
 
+    app.startup_stage("Starting the synths", 0.3)
     await app.start_pd_node()
-    await app.master_bus.start()
     for index, instrument in enumerate(app.instruments):
         await app.instruments[instrument].start(loop)
         # await app.instruments[instrument].engine.start_pd_node()
@@ -1466,8 +1512,11 @@ async def main():
     await asyncio.sleep(3)
     for instrument in app.instruments:
         await app.instruments[instrument].start_late_engines()
+    # And the master bus, for the same reason
+    await app.start_master_bus()
 
     print("Initialising Pipewire support...")
+    app.startup_stage("Connecting audio", 0.6)
     await asyncio.sleep(2)
     await app.get_pipewire_config()
     
@@ -1480,10 +1529,14 @@ async def main():
     #Querry controls to update initial state
 
     for index, instrument in enumerate(app.instruments):
+        app.startup_stage(
+            f"Connecting track {index + 1} of {len(app.instruments)}",
+            0.65 + 0.3 * index / len(app.instruments),
+        )
         # IDK why the fuck but after switch to JACK
         # The config_pw call makes surge-xt instances crash
         # Every engine the track can play (Surge, and mono2k when built)
-        await app.instruments[instrument].configure_pipewire()
+        await app.configure_track_audio(instrument)
         
         app.queue.append(app.instruments[instrument].init_devices_sync())
         # The clock goes to each Surge port, as before
@@ -1495,6 +1548,7 @@ async def main():
         app.global_timeline.add_output_device(m2k_clock)
     for instrument in app.external_instruments:
         await instrument.engine.configure_pipewire()
+    app.startup_stage("Loading sounds", 0.95)
     while True:
         await app.run_loop()
 
@@ -1506,13 +1560,21 @@ if __name__ == "__main__":
     # The sequencer clock thread gets the GIL within ~1 ms of waking, not 5 ms
     tune_interpreter_for_timing()
     try:
-        app = PyshaApp()
+        if first_boot_pending():
+            run_first_boot(DisplayProcess, push2_python.Push2)
+        app = PyshaApp(show_startup_screen=True)
         if midi_connected_received_before_app:
             # App received the "on_midi_connected" call before it was initialized. Do it now!
             print("Missed MIDI initialization call, doing it now...")
             app.on_midi_push_connection_established()
 
         asyncio.run(main())
+    except Exception:
+        # Say why, then really exit, so that systemd starts the app again.
+        # push2_python's timer thread otherwise keeps the process alive: lit
+        # pads, a blank display, and nothing that answers.
+        traceback.print_exc()
+        shutdown.exit_after_crash()
     except KeyboardInterrupt:
         print("Exiting Pysha...")
         # Keep each track's sequence (in the clip it's on) and the SCALE page
@@ -1520,6 +1582,7 @@ if __name__ == "__main__":
             shutdown.save_on_exit(app)
             app.master_bus.stop()
         try:
+            app.finish_startup()
             app._display_process.stop()
             app.push.f_stop.set()
             app.osc_mode.close_transports()
