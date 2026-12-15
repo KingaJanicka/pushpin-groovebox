@@ -252,8 +252,14 @@ class MasterBus:
             except ProcessLookupError:
                 pass
 
-    def find_ports(self, pipewire: list[dict[str, Any]] | None) -> bool:
-        """Find the chain's nodes and ports in a ``pw-dump``. Returns ``available``."""
+    @property
+    def starting(self) -> bool:
+        """Its process is there, so its nodes may still appear."""
+        return self.process is not None and self.process.returncode is None
+
+    def find_ports(self, pipewire: list[dict[str, Any]] | None, quiet: bool = False) -> bool:
+        """Find the chain's nodes and ports in a ``pw-dump``. Returns ``available``
+        (and logs a warning if it isn't, unless ``quiet``)."""
         self.node_id, self.inputs, self.outputs = None, {}, {}
         nodes: dict[str, Any] = {}
         for obj in pipewire or []:
@@ -275,7 +281,7 @@ class MasterBus:
             elif node == nodes.get(PLAYBACK_NODE) and info.get("direction") == "output":
                 self.outputs[channel] = obj["id"]
         self.node_id = nodes.get(CAPTURE_NODE)
-        if not self.available:
+        if not self.available and not quiet:
             logger.warning("Master bus not running (is airwindows-lv2 installed, and PipeWire's "
                            "filter-chain built with LV2?): tracks go straight to the hardware")
         return self.available
