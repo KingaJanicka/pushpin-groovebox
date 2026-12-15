@@ -157,18 +157,22 @@ class Clock:
 @pytest.fixture
 def marker(tmp_path, monkeypatch):
     monkeypatch.delenv(SKIP_FIRST_BOOT_ENV, raising=False)
-    path = tmp_path / "sdm-startup"
+    path = tmp_path / "sdm-firstboot.service"
     path.touch()
     return path
 
 
-def test_first_boot_pending_goes_by_the_marker(marker, monkeypatch):
-    assert first_boot_pending(str(marker))
+def test_first_boot_pending_until_the_restart(marker, tmp_path, monkeypatch):
+    running = tmp_path / "pushpin-first-boot"
+    assert first_boot_pending(str(marker), str(running))
+    running.touch()
+    marker.unlink()                  # setup done, the restart still to come
+    assert first_boot_pending(str(marker), str(running))
     monkeypatch.setenv(SKIP_FIRST_BOOT_ENV, "1")
-    assert not first_boot_pending(str(marker))
+    assert not first_boot_pending(str(marker), str(running))
     monkeypatch.delenv(SKIP_FIRST_BOOT_ENV)
-    marker.unlink()
-    assert not first_boot_pending(str(marker))
+    running.unlink()                 # /run is empty after the restart
+    assert not first_boot_pending(str(marker), str(running))
 
 
 def test_says_restarting_once_the_setup_is_done(marker):
@@ -197,7 +201,7 @@ def test_starts_the_app_afresh_if_the_restart_never_comes(monkeypatch):
     display.stop.assert_called_once_with()
     push.f_stop.set.assert_called_once_with()
     execv.assert_called_once()
-    assert not first_boot_pending(__file__)      # the new process won't wait again
+    assert not first_boot_pending(__file__, __file__)      # the new process won't wait again
 
 
 def test_the_restart_stops_the_first_boot_screen(monkeypatch):

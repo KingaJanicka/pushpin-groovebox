@@ -88,7 +88,8 @@ image and report its size without publishing.
 
 On a fresh image's first boot, sdm's first-boot service sets the system up and
 restarts the Pi. Until then the app only shows a "Setting up for the first
-time" page (`startup_screen.py`), which goes by `/etc/sdm/control/sdm-startup`.
+time" page (`startup_screen.py`), which goes by that service being enabled and
+`/run/pushpin-first-boot`.
 
 ### Stacked PRs
 

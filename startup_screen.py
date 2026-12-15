@@ -27,15 +27,19 @@ from user_interface.recording_context import RecordingContext
 
 logger = logging.getLogger("startup_screen")
 
-# sdm makes this when it builds the image, and its first-boot service removes it
-# right before restarting the Pi
-FIRST_BOOT_MARKER = "/etc/sdm/control/sdm-startup"
+# sdm's first-boot service is enabled by this link; it removes it when its setup is
+# done, seconds before it restarts the Pi. (sdm has a marker file of its own, but
+# in a folder that only root can read.)
+FIRST_BOOT_SERVICE = "/etc/systemd/system/multi-user.target.wants/sdm-firstboot.service"
+# Made during that setup (scripts/image/setup_full_with_backports.sh) and gone with
+# the restart: it still says "first boot" if the setup is done before we look
+FIRST_BOOT_RUNNING = "/run/pushpin-first-boot"
 # Set when the app is started again after giving up on the first-boot restart
 SKIP_FIRST_BOOT_ENV = "PUSHPIN_SKIP_FIRST_BOOT"
 # If the first-boot service hangs, start the app anyway after this long...
 FIRST_BOOT_TIMEOUT = 600.0
 # ...or this long after it finished, if the restart never comes
-RESTART_TIMEOUT = 60.0
+RESTART_TIMEOUT = 120.0
 
 FRAME_INTERVAL = 0.1
 SLOW_START_SECONDS = 60.0
@@ -149,21 +153,22 @@ class FirstBootScreen(Screen):
         draw_first_boot(ctx, w, h, self.restarting, elapsed)
 
 
-def first_boot_pending(marker: str = FIRST_BOOT_MARKER) -> bool:
-    """Is this the first boot of a fresh image, still being set up?"""
-    return not os.environ.get(SKIP_FIRST_BOOT_ENV) and os.path.exists(marker)
+def first_boot_pending(service: str = FIRST_BOOT_SERVICE, running: str = FIRST_BOOT_RUNNING) -> bool:
+    """Is this the first boot of a fresh image, about to end in a restart?"""
+    return not os.environ.get(SKIP_FIRST_BOOT_ENV) and (
+        os.path.lexists(service) or os.path.exists(running))
 
 
 def wait_for_first_boot(
     screen: Any,
-    marker: str = FIRST_BOOT_MARKER,
+    service: str = FIRST_BOOT_SERVICE,
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
 ) -> None:
     """Wait for the first-boot service to finish and restart the Pi. Normally the
     restart ends this (SIGTERM); it only returns if that never comes."""
     deadline = clock() + FIRST_BOOT_TIMEOUT
-    while os.path.exists(marker):
+    while os.path.lexists(service):
         if clock() >= deadline:
             logger.warning("First-boot setup still not done after %.0f s; starting anyway", FIRST_BOOT_TIMEOUT)
             return

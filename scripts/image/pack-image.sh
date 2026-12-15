@@ -62,10 +62,11 @@ for path in \
         missing=1
     fi
 done
-# startup_screen.py goes by this file to show its first-boot page, so the app's
+# startup_screen.py goes by this link to show its first-boot page, so the app's
 # (unprivileged) user has to be able to see it.
-if ! sudo -u nobody test -e "$root/etc/sdm/control/sdm-startup"; then
-    echo "  missing or not readable by everyone: /etc/sdm/control/sdm-startup" >&2
+first_boot="etc/systemd/system/multi-user.target.wants/sdm-firstboot.service"
+if ! sudo -u nobody test -L "$root/$first_boot"; then
+    echo "  missing or not readable by everyone: /$first_boot" >&2
     missing=1
 fi
 [ "$missing" -eq 0 ] || die "the image is incomplete; see the build log above"
