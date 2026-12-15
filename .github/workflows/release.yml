@@ -1,44 +1,91 @@
-name: Run tests
+name: Build image
 
+# Pushing a v* tag builds the Pi image and publishes it as a GitHub release:
+#   git tag v1.0.0-rc6 && git push origin v1.0.0-rc6
+# Manual runs, and pull requests that touch the image build, only build the
+# image and report its compressed size. They publish nothing.
 on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "scripts/image/create-image-with-backports.sh"
+      - "scripts/image/setup_full_with_backports.sh"
+      - "scripts/image/pack-image.sh"
+
+permissions:
+  contents: write # to create the release
+
+concurrency:
+  group: image-${{ github.ref }}
+  # A new push to a pull request replaces its build; never cancel a release.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  release:
+  image:
     runs-on: ubuntu-22.04-arm
+    env:
+      # What to install in the image: the tag being released, the branch picked
+      # for a manual run, or the pull request's branch (which may be in a fork).
+      PUSHPIN_REF: ${{ github.head_ref || github.ref_name }}
+      PUSHPIN_REPO: ${{ github.event.pull_request.head.repo.clone_url || format('{0}/{1}', github.server_url, github.repository) }}
+      RELEASING: ${{ github.event_name == 'push' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          # The build runs third-party code; don't leave the token on disk.
+          persist-credentials: false
       - name: Deps
-        run: sudo apt install -y binfmt-support systemd-container
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y binfmt-support systemd-container xz-utils
       - name: install SDM
         # Pinned: both the installer script and the release it installs.
         # Bump SDM_VERSION deliberately after checking the sdm changelog.
         env:
           SDM_VERSION: V16.1
         run: curl -fsSL "https://raw.githubusercontent.com/gitbls/sdm/${SDM_VERSION}/install-sdm" | bash -s -- "${SDM_VERSION}"
-      - name: get hash
-        id: get_sha
-        run: echo "sha=$(git rev-parse --short HEAD)"  >> "$GITHUB_OUTPUT"
       - name: generate build name
-        id: get_buildname
-        run: echo "IMAGE=pushpin-groovebox_${{ github.ref_name }}.img" >> "$GITHUB_OUTPUT"
+        # Branch names can contain slashes; file names can't.
+        run: echo "IMAGE=pushpin-groovebox_${PUSHPIN_REF//\//-}.img" >> "$GITHUB_ENV"
       - name: build image
         working-directory: ./scripts/image
         run: bash create-image-with-backports.sh
+      - name: check, shrink and compress image
+        working-directory: ./scripts/image
+        run: bash pack-image.sh "$IMAGE"
+      - name: publish GitHub release
+        if: env.RELEASING == 'true'
+        working-directory: ./scripts/image
         env:
-          IMAGE: ${{ steps.get_buildname.outputs.IMAGE }}
-          # Install the tag being released, not GitHub's default branch.
-          PUSHPIN_REF: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          files=("$IMAGE.xz" "$IMAGE.xz.sha256")
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            # Made by hand on GitHub, or this is a re-run: just (re)attach the files.
+            gh release upload "$TAG" "${files[@]}" --clobber
+          else
+            flags=()
+            # v1.0.0-rc6 and the like are pre-releases, v1.0.0 is not.
+            [[ "$TAG" == *-* ]] && flags+=(--prerelease)
+            gh release create "$TAG" "${files[@]}" --verify-tag --title "$TAG" --generate-notes "${flags[@]}"
+          fi
+      # The old download server. Remove this step, and the HOST, USERNAME and
+      # PASSWORD secrets, once the GitHub releases have proved themselves.
       - name: Copy files via SSH
+        if: env.RELEASING == 'true'
         uses: appleboy/scp-action@v1
         with:
           host: ${{ secrets.HOST }}
           username: ${{ secrets.USERNAME }}
           password: ${{ secrets.PASSWORD }}
           port: 22
-          source: "./scripts/image/${{ steps.get_buildname.outputs.IMAGE }}"
+          source: "./scripts/image/${{ env.IMAGE }}"
           target: images
           strip_components: 1
