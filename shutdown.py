@@ -7,7 +7,9 @@ weren't saved. ``install_sigterm_handler`` makes SIGTERM take that same path.
 """
 from __future__ import annotations
 
+import os
 import signal
+import sys
 
 
 def _raise_keyboard_interrupt(signum, frame):
@@ -38,3 +40,12 @@ def save_on_exit(app) -> None:
         app.master_bus.save()
     except Exception as e:
         print("Could not save the master bus on exit:", e)
+
+
+def exit_after_crash() -> None:
+    """Exit with an error even though other threads are still running. systemd
+    then stops the synths started with the app, and starts it again
+    (Restart=on-failure)."""
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(1)
