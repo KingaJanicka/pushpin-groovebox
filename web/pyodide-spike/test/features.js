@@ -131,6 +131,18 @@ def mutes(track):
     const t = H.S().tempo; await H.turn("enc_tempo", 3); expect(H.S().tempo === t + 3, `${t} -> ${H.S().tempo}`);
     await H.turn("enc_tempo", -3);
   });
+  await check("Mix: MNM Reverb's two pages, and its knobs", async () => {
+    await H.press("mix", 120); expect(has("MixerMode"), "no mixer");
+    await H.press("upper_row_5", 120);
+    const reverb = () => H.json("dict(page=p.mixer_mode.device.page, values=p.m2k_reverb.values)");
+    const { values: { decay } } = reverb();
+    await H.turn("enc_1", 5); expect(reverb().values.decay === decay + 5, `decay ${reverb().values.decay}`);
+    await H.turn("enc_1", -5); expect(reverb().values.decay === decay, "decay didn't come back");
+    await H.press("page_right", 120); expect(reverb().page === 1, "no second page");
+    await H.press("upper_row_5", 120); expect(reverb().page === 0, "the slot's button didn't turn the page");
+    await H.press("mix", 120); expect(!has("MixerMode"), "the mixer stayed open");
+  });
+
   await check("Master encoder: the sound's level reaches the synth", async () => {
     H.take(); await H.turn("enc_master", -3);
     expect(H.take().some((e) => e.k === "midi" && e.b[1] === 98 && e.b[2] === 7), "no level change sent");
