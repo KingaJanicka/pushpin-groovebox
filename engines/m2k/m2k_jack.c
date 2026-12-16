@@ -74,6 +74,10 @@
  *                a feedback joins render a sample at a time, in step (patches/0007: the core renders any slice of a
  *                block). --sample-step renders every track that way, which with no feedback sounds as whole blocks
  *                do, to the bit (a check), but for FX-DYN's compressor, which then hears the block before.
+ *   NRPN 2:<p>   pushpin's MNM Reverb pages: the one reverb every track sends to, so the same on any track's port.
+ *                0 DECAY (MONO2K's DCAY; 0 off), 1 DAMPING (DAMP), 2 SIZE, 3 PRE-DELAY, 4 LOW CUT, 5 MODULATION,
+ *                6 SHIMMER, 7 RETURN, 8 WIDTH, 9 DUCK, 10 CRUNCH (ADPC), 11 FREEZE (64-127 on), 12 the master
+ *                volume's gain. As they start, the return is what it was before there were any, to the bit.
  *   Clock (on any track's port; the first port it comes on, if several send it) sets the tempo
  *                MONO2K times its LFOs, delays and HOLD by: its sequencer stays stopped, pushpin
  *                sequences. Start / Continue put the LFOs on FREE back to their PHAS, so they line
@@ -582,6 +586,8 @@ static void pp_set_machine(int t, int m)
     pp_x_reset(t);
 }
 
+static void pp_reverb_init(void);
+
 static void pp_engine_init(int machine)
 {
     m2k_init(0x50555348u);
@@ -595,6 +601,7 @@ static void pp_engine_init(int machine)
     m2k_pattern_t *p = PAT(cur_pat);
     pat_init(p, "PUSHPIN");
     lockmap_build();
+    pp_reverb_init();
     for (int t = 0; t < NT; t++) m_cpy(trk[t].eff, p->kit[t], P_COUNT);
     seq_tempo();
     for (int t = 0; t < NT; t++) pp_set_machine(t, machine < 0 ? 0 : machine);
@@ -836,21 +843,31 @@ static void pp_masked_note_on(int t, int status, int note, int vel)
 
 /* NRPN, per track: the parameter chosen (CC 99, CC 98: 0 and a CC number), its value's coarse part (CC 6) */
 static int pp_nrpn_param[NT], pp_nrpn_msb[NT], pp_nrpn_hi[NT];
+#define NRPN_REVERB 1000                              /* + p: NRPN 2:<p>, not a track's */
+#define PP_REVERB_PARAMS 13
+static void pp_set_reverb(int p, int32_t q8);
+
+static void pp_nrpn_set(int t, int param, int32_t q8)
+{
+    if (param >= NRPN_REVERB) pp_set_reverb(param - NRPN_REVERB, q8);
+    else if (param >= 0) pp_set_param(t, param, q8);
+}
 
 static void pp_nrpn_cc(int t, int cc, int v)
 {
     switch (cc) {
     case 99: pp_nrpn_hi[t] = v; pp_nrpn_param[t] = -1; break;
     case 98:
-        pp_nrpn_param[t] = pp_nrpn_hi[t] == 0 ? pp_param_of_cc(v) : pp_nrpn_hi[t] == 1 && v < PP_PARAMS ? v : -1;
+        pp_nrpn_param[t] = pp_nrpn_hi[t] == 0 ? pp_param_of_cc(v) : pp_nrpn_hi[t] == 1 && v < PP_PARAMS ? v
+                          : pp_nrpn_hi[t] == 2 && v < PP_REVERB_PARAMS ? NRPN_REVERB + v : -1;
         break;
     case 101: case 100: pp_nrpn_param[t] = -1; break;        /* an RPN: not ours */
     case 6:
         pp_nrpn_msb[t] = v;
-        if (pp_nrpn_param[t] >= 0) pp_set_param(t, pp_nrpn_param[t], v * 256);
+        pp_nrpn_set(t, pp_nrpn_param[t], v * 256);
         break;
     case 38:
-        if (pp_nrpn_param[t] >= 0) pp_set_param(t, pp_nrpn_param[t], pp_nrpn_msb[t] * 256 + v * 2);
+        pp_nrpn_set(t, pp_nrpn_param[t], pp_nrpn_msb[t] * 256 + v * 2);
         break;
     }
 }
@@ -1001,6 +1018,106 @@ static void pp_run(int t, int s0, int s1, int32_t (*tL)[M2K_SUB], int32_t (*tR)[
     m2k_s1 = M2K_SUB;
 }
 
+/* ---------------------------------------------------------------- the MNM Reverb pages (NRPN 2:<p>) */
+
+enum { R_DCAY, R_DAMP, R_SIZE, R_PRE, R_LCUT, R_MOD, R_SHIM, R_RET, R_WIDE, R_DUCK, R_CRSH, R_FRZ, R_MSTR, R_COUNT };
+/* MONO2K's own reverb as pushpin has always had it (its 1 s, a little dark): SIZE 49 and MODULATION 41 are exactly what
+ * DCAY 38 sets them to on its own */
+static const uint8_t PP_R_INIT[R_COUNT] = {38, 92, 49, 0, 0, 41, 0, 100, 64, 0, 0, 0, 127};
+_Static_assert(R_COUNT == PP_REVERB_PARAMS, "NRPN 2 reaches every one");
+static int32_t pp_r[R_COUNT];                        /* 0..127*256 */
+#define PRE_N 16384u                                  /* PRE-DELAY's line: 371 ms, 250 used */
+static float pp_pre[PRE_N], pp_pre_d;                 /* and how far back it reads, gliding */
+static uint32_t pp_pre_w;
+static float pp_hp1, pp_hp2, pp_in_g = 1.0f;          /* LOW CUT's state; the input's gain, shut while frozen */
+static float pp_env, pp_ret_g = 1.0f, pp_wide_g = 1.0f;
+static float pp_fx[2 * M2K_SUB];                      /* the return, as it goes out */
+
+static void pp_set_reverb(int p, int32_t q8)
+{
+    q8 = CLAMP(q8, 0, 127 * 256);
+    pp_r[p] = q8;
+    uint8_t *g = PAT(cur_pat)->glob;
+    switch (p) {
+    case R_DCAY: g[G_VERB] = (uint8_t)(q8 >> 8); break;
+    case R_DAMP: g[G_DAMP] = (uint8_t)(q8 >> 8); break;
+    case R_CRSH: g[G_ADPC] = (uint8_t)(q8 >> 8); break;
+    case R_SIZE: m2k_rv_size = 77 + (int32_t)((int64_t)q8 * 179 / (127 * 256)); break;    /* T_RV_SZ's 0.3 .. 1 */
+    case R_MOD: m2k_rv_swing = q8 * 26 / 256; break;                              /* (127: 0.16 rad, the most it may) */
+    case R_SHIM: m2k_rv_octave = (int32_t)((int64_t)q8 * 32768 / (127 * 256)); break;
+    case R_FRZ: m2k_rv_hold = q8 >= 64 * 256; break;
+    }
+}
+
+static void pp_reverb_init(void)
+{
+    for (int p = 0; p < R_COUNT; p++) pp_set_reverb(p, PP_R_INIT[p] * 256);
+}
+
+/* a block of the tracks' sends on its way into the reverb: PRE-DELAY, LOW CUT (12 dB an octave, 20 Hz .. 1 kHz), and
+ * shut while FREEZE holds the tail. All as they start, it isn't touched */
+static void pp_reverb_in(int32_t *rs)
+{
+    const float want = (float)pp_r[R_PRE] * (0.25f * M2K_SR / (127.0f * 256.0f)), shut = m2k_rv_hold ? 0.0f : 1.0f;
+    const int cut = pp_r[R_LCUT] > 0, late = want > 0.0f || pp_pre_d > 0.0f;
+    float g = 0.0f, a1 = 1.0f;
+    if (cut) {
+        g = tanf(3.14159265f * 20.0f * powf(50.0f, (float)pp_r[R_LCUT] / (127.0f * 256.0f)) / M2K_SR);
+        a1 = 1.0f / (1.0f + g * (1.41421356f + g));
+    } else pp_hp1 = pp_hp2 = 0.0f;
+    for (int i = 0; i < M2K_SUB; i++) {
+        float x = (float)rs[i];
+        pp_pre[pp_pre_w & (PRE_N - 1)] = x;
+        if (late) {
+            const float d = want - pp_pre_d;
+            pp_pre_d = fabsf(d) < 0.01f ? want : pp_pre_d + d * 0.0005f;     /* (45 ms: a turn bends the pitch, no click) */
+            const uint32_t n = (uint32_t)pp_pre_d;
+            const float f = pp_pre_d - (float)n, y0 = pp_pre[(pp_pre_w - n) & (PRE_N - 1)];
+            x = y0 + (pp_pre[(pp_pre_w - n - 1) & (PRE_N - 1)] - y0) * f;
+        }
+        pp_pre_w++;
+        if (cut) {
+            const float hp = (x - (1.41421356f + g) * pp_hp1 - pp_hp2) * a1, v1 = g * hp, bp = v1 + pp_hp1;
+            pp_hp1 = v1 + bp;
+            const float v2 = g * bp;
+            pp_hp2 += 2.0f * v2;
+            x = hp;
+        }
+        if (pp_in_g != shut) {
+            pp_in_g += (shut - pp_in_g) * 0.005f;
+            if (fabsf(shut - pp_in_g) < 0.0005f) pp_in_g = shut;
+        }
+        if (late || cut || pp_in_g != 1.0f) rs[i] = (int32_t)lrintf(x * pp_in_g);
+    }
+}
+
+/* and a block of the return on its way out: RETURN, the master volume, WIDTH, and DUCK: down while the tracks (those
+ * going out with it) play, back up over a quarter of a second */
+static void pp_reverb_out(void)
+{
+    const int prev = pp_tcur ^ 1;
+    float peak = 0.0f;
+    for (int i = 0; i < M2K_SUB; i++) {
+        float l = 0.0f, r = 0.0f;
+        for (int t = 0; t < NT; t++) { l += pp_tout[prev][t][0][i]; r += pp_tout[prev][t][1][i]; }
+        peak = fmaxf(peak, fmaxf(fabsf(l), fabsf(r)));
+    }
+    pp_env += (peak - pp_env) * (peak > pp_env ? 0.07f : 0.00145f);
+    const float ret = (float)pp_r[R_RET] / 25600.0f, duck = (float)pp_r[R_DUCK] / (127.0f * 256.0f);
+    const float to = ret * ret * ((float)pp_r[R_MSTR] / (127.0f * 256.0f)) * (1.0f - duck * fminf(1.0f, 1.2f * pp_env / (pp_env + 0.05f)));
+    const float wide = (float)pp_r[R_WIDE] / (64.0f * 256.0f);
+    const float dg = (to - pp_ret_g) / M2K_SUB, dw = (wide - pp_wide_g) / M2K_SUB;
+    for (int i = 0; i < M2K_SUB; i++) {
+        const float l = pp_fx16[2 * i] * (1.0f / 32768.0f), r = pp_fx16[2 * i + 1] * (1.0f / 32768.0f);
+        const float g = pp_ret_g + dg * (float)(i + 1), w = pp_wide_g + dw * (float)(i + 1);
+        const float m = (l + r) * 0.5f, s = (l - r) * 0.5f * w;
+        pp_fx[2 * i] = (m + s) * g;
+        pp_fx[2 * i + 1] = (m - s) * g;
+    }
+    pp_ret_g = to;
+    pp_wide_g = wide;
+}
+
 static void pp_render_split(void)
 {
     static int32_t ds[NT][M2K_SUB], tL[NT][M2K_SUB], tR[NT][M2K_SUB];
@@ -1016,6 +1133,7 @@ static void pp_render_split(void)
     m_set(rc->rs, 0, sizeof rc->rs);
     hold_bpm = ext_bpm ? ext_bpm : 30u + PAT(cur_pat)->glob[G_TMPO];
     dub_snap = bus.dub_t;
+    if (brec[bcur ^ 1].valid) pp_reverb_in(brec[bcur ^ 1].rs);
     bus_run(&brec[bcur ^ 1], pp_fx16);
     /* what the bus would scale the mix by on its way out (master and drive; its soft limit is the identity
      * below -6 dB), so a track's out is its share of MONO2K's mix */
@@ -1055,6 +1173,7 @@ static void pp_render_split(void)
             pp_tout[pp_tcur][t][1][i] = tR[t][i] * g;
         }
     }
+    pp_reverb_out();
     mx_gates_out();
     rc->valid = 1;
     bcur ^= 1;
@@ -1083,9 +1202,8 @@ static void pp_next_in(float out[NCH])
         out[2 * t] = pp_stock ? 0.0f : pp_tout[prev][t][0][pp_pos];
         out[2 * t + 1] = pp_stock ? 0.0f : pp_tout[prev][t][1][pp_pos];
     }
-    const int16_t *fx = pp_stock ? pp_stock16 : pp_fx16;
-    out[2 * NT] = fx[2 * pp_pos] * (1.0f / 32768.0f);
-    out[2 * NT + 1] = fx[2 * pp_pos + 1] * (1.0f / 32768.0f);
+    out[2 * NT] = pp_stock ? pp_stock16[2 * pp_pos] * (1.0f / 32768.0f) : pp_fx[2 * pp_pos];
+    out[2 * NT + 1] = pp_stock ? pp_stock16[2 * pp_pos + 1] * (1.0f / 32768.0f) : pp_fx[2 * pp_pos + 1];
     pp_pos++;
 }
 

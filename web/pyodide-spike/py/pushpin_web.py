@@ -331,6 +331,8 @@ def start(root: str = ROOT) -> None:
     # The mixer's Master Comp and Master Drive pages turn the page's chain
     pysha.master_bus = PageMasterBus(state_path=os.path.join(root, "master-bus.json"))
     pysha.master_bus.send_all()
+    # ...and its MNM Reverb slot the page's mono2k
+    pysha.m2k_reverb.send_all()
 
     # Each track's OSC: answered on its out port as Surge would, into the
     # dispatcher Instrument.start() would have served

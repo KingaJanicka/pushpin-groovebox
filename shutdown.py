@@ -27,7 +27,8 @@ def install_sigterm_handler() -> None:
 def save_on_exit(app) -> None:
     """Keep each track's sequence (in the clip it's on), the SCALE page, and each
     mono2k track's sound (autosaved only every few seconds while running, so a
-    sound changed just before stopping was lost), and the master bus's knobs."""
+    sound changed just before stopping was lost), and the master bus's and the
+    MNM Reverb's knobs."""
     try:
         app.metro_sequencer_mode.save_state()
     except Exception as e:
@@ -40,6 +41,10 @@ def save_on_exit(app) -> None:
         app.master_bus.save()
     except Exception as e:
         print("Could not save the master bus on exit:", e)
+    try:
+        app.m2k_reverb.save()
+    except Exception as e:
+        print("Could not save the MNM Reverb on exit:", e)
 
 
 def exit_after_crash() -> None:

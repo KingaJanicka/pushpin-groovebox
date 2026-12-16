@@ -167,6 +167,10 @@ class MidiCCClient:
             return
         self._send_nrpn(NRPN_CC, cc, value)
 
+    def send_nrpn(self, msb: int, lsb: int, value: Any) -> None:
+        """A parameter that isn't one of the track's (the shared reverb's: m2k_reverb.py)."""
+        self._send_nrpn(msb, lsb, value)
+
     def _send_nrpn(self, msb: int, lsb: int, value: Any) -> None:
         whole, fraction = nrpn_value(value)
         with self._send_lock:
