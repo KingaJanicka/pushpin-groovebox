@@ -1149,6 +1149,38 @@ def reset_m2k_shared() -> None:
     _m2k_shared = M2KShared()
 
 
+async def route_m2k_return(app: Any) -> None:
+    """Send mono2k's reverb return through the master bus, with the tracks it's
+    the reverb of. m2k-jack links it straight to the hardware, where it stays
+    if the bus isn't running. Call it once the tracks are routed: they have
+    linked the bus to the hardware output they were on by then."""
+    bus = getattr(app, "master_bus", None)
+    if getattr(bus, "available", False) is not True:
+        return
+    try:
+        ports = {}
+        for port in app.pipewire or []:
+            if port["type"] == "PipeWire:Interface:Port":
+                alias = port.get("info", {}).get("props", {}).get("port.alias")
+                for channel, name in (("FL", "fx_L"), ("FR", "fx_R")):
+                    if alias == f"{M2KShared.jack_client_name}:{name}":
+                        ports[channel] = port["id"]
+        if len(ports) < 2:
+            return                       # no m2k-jack
+        links = [link for link in app.pipewire if link["type"] == "PipeWire:Interface:Link"
+                 and link["info"]["output-port-id"] in ports.values()]
+        if bus.linked_sinks:
+            for channel, port_id in ports.items():
+                await connectPipewireSourceToPipewireDest(port_id, bus.inputs[channel])
+        else:                            # no track took the bus anywhere: where the return was going
+            sinks = {link["info"]["output-port-id"]: link["info"]["input-port-id"] for link in links}
+            await bus.route((ports["FL"], ports["FR"]), (sinks[ports["FL"]], sinks[ports["FR"]]))
+        for link in links:
+            await disconnectPipewireLink(link["id"])
+    except Exception:
+        logger.exception("Could not send mono2k's reverb through the master bus")
+
+
 class M2KEngine(SurgeXTEngine):
     """One MONO2K track (engines/m2k/m2k-jack): a track's mono2k voice.
 
@@ -1157,7 +1189,7 @@ class M2KEngine(SurgeXTEngine):
     (trackN_L/R, counted from 1), listening to the instrument's own mono2k
     MIDI port ("<instrument> m2k"). Each track goes through the volume node
     the way a Surge instance does; the process's shared reverb return
-    (fx_L/R) stays on the outputs it connected itself to. Its device pages
+    (fx_L/R) goes into the master bus (route_m2k_return). Its device pages
     (engines/m2k/definitions) send MIDI CC through the voice's MidiCCClient
     instead of OSC.
     """

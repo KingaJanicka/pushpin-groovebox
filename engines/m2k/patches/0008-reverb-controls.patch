@@ -1,0 +1,62 @@
+--- a/firmware/src/m2k_fx.c
++++ b/firmware/src/m2k_fx.c
+@@ -885,8 +885,10 @@ static inline __attribute__((always_inline)) void rv_run(const int32_t *rsend, i
+                 sph = sph + 1 >= SH_G ? 0 : sph + 1;
+                 /* a high-pass at 240 Hz first: an octave of the bass's, the taps agreeing, would feed the lines back
+                  * more than they lose a pass (DC's stays DC) and grow without end */
+-                shp += ((s - shp) * 2190) >> 15;
+-                x += ((s - shp) * shim) >> 15;            /* (|s| < 1.5 x 2^15) */
++                /* (its low part in 1/256 steps: in whole ones it stopped up to 15 short, and that stood in the lines
++                 * as DC, the more the longer they ring) */
++                shp += (int32_t)(((int64_t)(s * 256 - shp) * 2190 + 16384) >> 15);
++                x += (int32_t)(((int64_t)(s * 256 - shp) * shim + (1 << 22)) >> 23);   /* (|s| < 1.5 x 2^15) */
+             }
+             b[(RV_AT[0] + w) & M] = (int16_t)sat16(x + (f0 >> 15));
+             b[(RV_AT[1] + w) & M] = (int16_t)sat16((f1 >> 15) - x);
+@@ -920,6 +922,12 @@ static inline __attribute__((always_inline)) void rv_run(const int32_t *rsend, i
+     }
+ }
+ 
++/* the host's own say in the reverb (pushpin's MNM Reverb pages), each MONO2K's as it starts: the room's size (T_RV_SZ's
++ * 77 .. 256) and the swing's depth (T_RV_MD's) apart from DCAY, under 0 DCAY's; the octave back into the lines, Q15 of
++ * the most there may be; the tail held: no loss a pass, no damping (its input is the host's to shut) */
++int32_t m2k_rv_size = -1, m2k_rv_swing = -1, m2k_rv_octave;
++int m2k_rv_hold;
++
+ /* the reverb at half rate: four lines through a Hadamard matrix (each feeds all: dense soon, smooth long), damped,
+  * two of them turned into each other by a swaying angle. Every recursive product carries its remainder (a tail
+  * decays at its rate to the last step, not faster, and holds no DC); once the input and the lines stay within a step
+@@ -932,11 +940,22 @@ static void reverb_block(int verb, int damp, const int32_t *rsend, int32_t *L, i
+     for (int i = 0; i < M2K_SUB; i++) in |= rsend[i];
+     if (bus.rsleep && !in && verb == bus.rv_v) return;
+     bus.rsleep = 0;
+-    uint32_t tgt = (uint32_t)T_RV_SZ[v] << 4;            /* the room, Q12: it glides a 4096th a block (0.3 .. 1 in 1 s) */
++    uint32_t tgt = (m2k_rv_size < 0 ? (uint32_t)T_RV_SZ[v] : (uint32_t)m2k_rv_size) << 4;   /* the room, Q12: it glides a 4096th a block (0.3 .. 1 in 1 s) */
+     int from_off = !bus.rv_v;
+     if (from_off) bus.rsz = tgt;
+     else if (verb && bus.rsz != tgt) bus.rsz += bus.rsz < tgt ? 1 : (uint32_t)-1;
+-    if (v != bus.rv_v || damp != bus.rv_d || bus.rsz != bus.rv_s) rv_coef(v, damp);
++    if (m2k_rv_hold) {
++        bus.rgh = 16384;
++        bus.ra = 32767;
++        bus.rv_v = (uint8_t)v;
++        bus.rv_s = 0;                                    /* (let go: worked out again) */
++    } else if (v != bus.rv_v || damp != bus.rv_d || bus.rsz != bus.rv_s) rv_coef(v, damp);
++    /* the octave's share, less of it the longer the lines ring: SHIMMER's 0.1 at its DCAY (92: 1 - g is 0.019) is as much
++     * as they lose a pass, so past that it would grow without end */
++    if (!shim && m2k_rv_octave && !m2k_rv_hold) {
++        int32_t most = (16384 - bus.rgh) * 10;
++        shim = (int32_t)(((int64_t)(most < 16384 ? most : 16384) * m2k_rv_octave) >> 15);
++    }
+     /* its level out glides an eighth of the way a block to DCAY's (SHIMMER's DCAY and back: no jump in a tail) */
+     {
+         int32_t got = T_RV_GO[v], d = got - bus.rgo;
+@@ -950,7 +969,7 @@ static void reverb_block(int verb, int damp, const int32_t *rsend, int32_t *L, i
+     /* the swing: lines 2 and 4 turned into each other by a small angle swaying at 0.7 Hz (energy kept, no line's
+      * gain moves: a long tail's modes smeared instead of ringing) */
+     bus.rmph += 1090862u;
+-    uint32_t ang = (uint32_t)(sinp(bus.rmph) * (int32_t)T_RV_MD[v]);
++    uint32_t ang = (uint32_t)(sinp(bus.rmph) * (m2k_rv_swing < 0 ? (int32_t)T_RV_MD[v] : m2k_rv_swing));
+     if (shim) rv_run(rsend, L, R, v, damp, fade, sinp(ang), sinp(ang + 0x40000000u), 1, shim);   /* (gliding: whole reads too) */
+     else if (bus.rsz == tgt) rv_run(rsend, L, R, v, damp, fade, sinp(ang), sinp(ang + 0x40000000u), 0, 0);
+     else rv_run(rsend, L, R, v, damp, fade, sinp(ang), sinp(ang + 0x40000000u), 1, 0);

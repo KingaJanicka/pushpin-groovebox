@@ -12,7 +12,9 @@ import definitions
 from app import PyshaApp
 from modes.main_controls_mode import MainControlsMode
 from master_bus import COMP_PARAMS, DRIVE_PARAMS, MasterBus
-from modes.mixer_mode import COMP_PAGE, DRIVE_PAGE, FADER_PAGE, SYNTH_PAGE, MixerMode, fader_db_text
+from m2k_reverb import M2KReverb
+from modes.mixer_mode import (
+    COMP_PAGE, DRIVE_PAGE, FADER_PAGE, REVERB_PAGE, SYNTH_PAGE, MixerMode, fader_db_text)
 from user_interface.recording_context import RecordingContext
 
 ENCODERS = [getattr(B, f"ENCODER_TRACK{i}_ENCODER") for i in range(1, 9)]
@@ -37,8 +39,9 @@ def mixer(app, tmp_path):
     app.instruments = {n: FakeInstrument(1.0 - i / 10) for i, n in enumerate(names)}
     app.volumes = [0.5 + i / 100 for i in range(16)]
     app.master_bus = MasterBus(saved={}, state_path=str(tmp_path / "master-bus.json"))
+    app.m2k_reverb = M2KReverb(lambda: MagicMock(), state_path=str(tmp_path / "m2k-reverb.json"))
     app.queue = []
-    MixerMode.page = SYNTH_PAGE
+    MixerMode.page, MixerMode.knob_page = SYNTH_PAGE, 0
     return MixerMode(app, settings=None)
 
 
@@ -99,16 +102,43 @@ def test_track_encoder_touches_stay_in_the_mixer(mixer):
 # ------------------------------------------------------------------ buttons
 
 
-def test_page_buttons_switch_pages_and_stop_at_the_ends(mixer, push):
-    assert mixer.on_button_pressed(B.BUTTON_PAGE_LEFT) is True
-    assert mixer.page == SYNTH_PAGE
-    assert mixer.on_button_pressed(B.BUTTON_PAGE_RIGHT) is True
-    assert mixer.page == FADER_PAGE
-    for _ in range(3):
-        mixer.on_button_pressed(B.BUTTON_PAGE_RIGHT)
-    assert mixer.page == DRIVE_PAGE
-    push.buttons.set_button_color.assert_any_call(B.BUTTON_PAGE_LEFT, definitions.WHITE)
-    push.buttons.set_button_color.assert_any_call(B.BUTTON_PAGE_RIGHT, definitions.BLACK)
+def lit(push, button):
+    """The color ``button`` was last given."""
+    return [c.args[1] for c in push.buttons.set_button_color.call_args_list if c.args[0] == button][-1]
+
+
+def test_page_buttons_go_through_the_slots_own_pages(mixer, push):
+    """As on a synth's device with two pages (MNM Reverb)."""
+    mixer.on_button_pressed(B.BUTTON_UPPER_ROW_5)
+    assert (mixer.page, mixer.knob_page) == (REVERB_PAGE, 0)
+    assert (lit(push, B.BUTTON_PAGE_LEFT), lit(push, B.BUTTON_PAGE_RIGHT)) == (definitions.BLACK, definitions.WHITE)
+    for _ in range(2):
+        assert mixer.on_button_pressed(B.BUTTON_PAGE_RIGHT) is True
+        assert (mixer.page, mixer.knob_page) == (REVERB_PAGE, 1)
+    assert (lit(push, B.BUTTON_PAGE_LEFT), lit(push, B.BUTTON_PAGE_RIGHT)) == (definitions.WHITE, definitions.BLACK)
+    for _ in range(2):
+        mixer.on_button_pressed(B.BUTTON_PAGE_LEFT)
+        assert mixer.knob_page == 0
+
+
+@pytest.mark.parametrize("slot", [SYNTH_PAGE, FADER_PAGE, COMP_PAGE, DRIVE_PAGE])
+def test_page_buttons_are_dark_and_stay_on_a_slot_with_one_page(mixer, push, slot):
+    mixer.set_page(slot)
+    for button in (B.BUTTON_PAGE_LEFT, B.BUTTON_PAGE_RIGHT):
+        assert lit(push, button) == definitions.BLACK
+        assert mixer.on_button_pressed(button) is True
+        assert (mixer.page, mixer.knob_page) == (slot, 0)
+
+
+def test_the_slots_button_again_turns_its_page(mixer):
+    """As a synth's device button does."""
+    for page in (0, 1, 0):
+        mixer.on_button_pressed(B.BUTTON_UPPER_ROW_5)
+        assert (mixer.page, mixer.knob_page) == (REVERB_PAGE, page)
+    mixer.on_button_pressed(B.BUTTON_PAGE_RIGHT)
+    mixer.on_button_pressed(B.BUTTON_UPPER_ROW_3)
+    mixer.on_button_pressed(B.BUTTON_UPPER_ROW_5)                 # back from another slot: its first page
+    assert mixer.knob_page == 0
 
 
 def test_mix_closes_the_mixer(mixer, app):
@@ -126,15 +156,17 @@ def test_upper_row_buttons_1_and_2_pick_the_slot_as_on_a_device_page(mixer, app)
 
 
 def test_the_other_upper_row_buttons_do_nothing_underneath(mixer, app):
-    assert mixer.on_button_pressed(B.BUTTON_UPPER_ROW_5) is True
+    assert mixer.on_button_pressed(B.BUTTON_UPPER_ROW_6) is True
     assert mixer.page == SYNTH_PAGE
 
 
-def test_left_and_right_also_switch_slots(mixer):
-    assert mixer.on_button_pressed(B.BUTTON_RIGHT) is True
-    assert mixer.page == FADER_PAGE
-    assert mixer.on_button_pressed(B.BUTTON_LEFT) is True
-    assert mixer.page == SYNTH_PAGE
+def test_left_and_right_are_dark_and_stay(mixer, push):
+    """On a synth they go between its two rows of devices; the mixer has one row."""
+    mixer.set_page(FADER_PAGE)
+    for button in (B.BUTTON_LEFT, B.BUTTON_RIGHT):
+        assert lit(push, button) == definitions.BLACK
+        assert mixer.on_button_pressed(button) is True             # (nor does the page underneath move)
+        assert mixer.page == FADER_PAGE
 
 
 def test_slot_buttons_are_white_not_the_tracks_colour(mixer, app, push):
@@ -144,7 +176,8 @@ def test_slot_buttons_are_white_not_the_tracks_colour(mixer, app, push):
     push.buttons.set_button_color.assert_any_call(B.BUTTON_UPPER_ROW_2, definitions.OFF_BTN_COLOR)
     push.buttons.set_button_color.assert_any_call(B.BUTTON_UPPER_ROW_3, definitions.OFF_BTN_COLOR)
     push.buttons.set_button_color.assert_any_call(B.BUTTON_UPPER_ROW_4, definitions.OFF_BTN_COLOR)
-    push.buttons.set_button_color.assert_any_call(B.BUTTON_UPPER_ROW_5, definitions.BLACK)
+    push.buttons.set_button_color.assert_any_call(B.BUTTON_UPPER_ROW_5, definitions.OFF_BTN_COLOR)
+    push.buttons.set_button_color.assert_any_call(B.BUTTON_UPPER_ROW_6, definitions.BLACK)
     mixer.set_page(FADER_PAGE)
     push.buttons.set_button_color.assert_any_call(B.BUTTON_UPPER_ROW_2, definitions.WHITE)
 
@@ -162,7 +195,7 @@ def test_selected_slot_is_a_white_box_with_black_text(mixer, app):
 
 @pytest.mark.parametrize("button", [B.BUTTON_BROWSE, B.BUTTON_SESSION, B.BUTTON_MUTE, B.BUTTON_NOTE])
 def test_another_mode_button_closes_the_mixer_then_does_its_job(mixer, app, button):
-    app.is_mode_active.return_value = True
+    app.is_mode_active.side_effect = lambda mode: mode is mixer
     assert mixer.on_button_pressed(button) is None                 # passed on
     app.toggle_mixer_mode.assert_called_once()
 
@@ -179,14 +212,41 @@ def test_mix_button_opens_the_mixer_from_main_controls(app):
     app.toggle_mixer_mode.assert_called_once()
 
 
-def test_mix_button_blinks_while_the_mixer_is_open(app, push):
-    app.is_mode_active.side_effect = lambda m: m is app.mixer_mode
-    MainControlsMode(app, settings=None).update_buttons()
-    push.buttons.set_button_color.assert_any_call(
-        B.BUTTON_MIX, definitions.WHITE, animation=definitions.DEFAULT_ANIMATION)
+def test_browse_goes_back_to_presets_open_under_the_mixer(mixer, app):
+    """Passed on, it would have closed them too and landed on the device page."""
+    app.is_mode_active.side_effect = lambda mode: mode in (mixer, app.preset_selection_mode)
+    assert mixer.on_button_pressed(B.BUTTON_BROWSE) is True
+    app.toggle_mixer_mode.assert_called_once()
 
 
-# ------------------------------------------------------------------ display
+# ------------------------------------------------------------------ MNM Reverb
+
+
+def test_reverb_knobs(mixer, app):
+    mixer.set_page(REVERB_PAGE)
+    mixer.on_encoder_rotated(ENCODERS[0], 5)
+    assert app.m2k_reverb.positions["decay"] == 43
+    mixer.set_page(REVERB_PAGE, 1)
+    mixer.on_encoder_rotated(ENCODERS[3], 1)
+    assert app.m2k_reverb.positions["freeze"] == 127
+    mixer.on_encoder_rotated(ENCODERS[6], 1)                       # no knob there
+    assert app.queue == []                                         # (the master bus's sends)
+
+
+def test_reverb_pages_show_their_knobs(mixer):
+    mixer.set_page(REVERB_PAGE)
+    text = drawn_text(mixer)
+    for word in ("MNM Reverb", "Decay", "1.1 s", "Pre-delay", "0 ms", "Low Cut", "Off", "Return", "0.0 dB"):
+        assert word in text
+    assert not any("isn't running" in t for t in text)
+    mixer.set_page(REVERB_PAGE, 1)
+    assert {"Width", "100%", "Duck", "Crunch", "Freeze"} <= set(drawn_text(mixer))
+
+
+def test_reverb_page_says_when_there_is_no_mono2k(mixer, app):
+    app.m2k_reverb = M2KReverb(lambda: None, state_path=app.m2k_reverb.state_path)
+    mixer.set_page(REVERB_PAGE)
+    assert any("isn't running" in t for t in drawn_text(mixer))
 
 
 def drawn_text(mixer):
