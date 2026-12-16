@@ -46,7 +46,7 @@
         a sequencer built for the pads, and no laptop.
       </p>
       <p class="cta">
-        <a class="button primary" href="https://pushpin-images.kinga.dev">Download the image</a>
+        <a class="button primary" href="https://github.com/KingaJanicka/pushpin-groovebox/releases/latest">Download the image</a>
         <a class="button" href="https://discord.gg/CDCUF9uePy">Join the Discord</a>
         <a class="button" href="demo/">Play it in your browser</a>
         <a class="button" href="#manual-section">Try the manual</a>
@@ -261,26 +261,28 @@
         <li>An SD card and a way to write images to it</li>
       </ul>
       <ol class="steps">
-        <li><strong>Download the image</strong> from <a
-            href="https://pushpin-images.kinga.dev">pushpin-images.kinga.dev</a>.</li>
+        <li><strong>Download the image</strong> from the <a
+            href="https://github.com/KingaJanicka/pushpin-groovebox/releases/latest">latest release</a>: the file ending in
+          <code>.img.xz</code>, under Assets. There's no need to unpack it.</li>
         <li><strong>Write it to the SD card</strong>, for example with <a
             href="https://www.raspberrypi.com/software/">Raspberry Pi Imager</a>.
-          Set up Wi-Fi there too if the Pi won't have a keyboard and screen.</li>
-        <li><strong>Plug everything in and power up.</strong> Pushpin starts on its own once the Pi has booted, and
-          plays through
-          the audio HAT (or your interface) even if a screen is plugged in. Switch on the Push 2.</li>
+          You can set up Wi-Fi there too, or later on the Push.</li>
+        <li><strong>Plug everything in, switch on the Push 2 and power up.</strong> The first time, the Pi sets itself
+          up and restarts; the Push says so, so leave it plugged in. After that Pushpin starts on its own, and plays
+          through the audio HAT (or your interface) even if a screen is plugged in.</li>
         <li><strong>Optional: an external sequencer.</strong> Press <kbd>Setup</kbd> twice for the MIDI page and pick it
           under
           <em>Notes in</em>.
         </li>
       </ol>
       <h3 id="updating">Updating</h3>
-      <p>New images are posted to <a href="https://pushpin-images.kinga.dev">pushpin-images.kinga.dev</a>.</p>
-      <p>From v1.0.0-rc10 on, a Pi that's connected to the internet can also update itself. (Wi-Fi: <kbd>Setup</kbd> → About →
-        <em>Wi-Fi</em>, from v1.0.0-rc11.) <kbd>Setup</kbd> → About →
-        <em>SW update</em> looks for a new release, and a second press installs it. Your clips and sounds stay. If the new
-        version doesn't start, Pushpin goes back to the old one. Some releases need a new image; it tells you when.
-      </p>
+      <p>A Pi that's connected to the internet updates itself: <kbd>Setup</kbd> → About → <em>SW update</em> looks for a
+        new release, and a second press installs it. Your clips and sounds stay. If the new version doesn't start, Pushpin
+        goes back to the old one. Some releases need a new image; it tells you when.</p>
+      <p>To connect to Wi-Fi: <kbd>Setup</kbd> → About → <em>Wi-Fi</em>.</p>
+      <p>Images from before v1.0.0-rc10 can't update themselves: download the <a
+          href="https://github.com/KingaJanicka/pushpin-groovebox/releases/latest">latest release</a> and write it to the SD card
+        once more. That erases the card, so copy off anything you want to keep first.</p>
       <h3 id="trouble">Troubleshooting</h3>
       <p>Log in over SSH as <code>pushpin</code> (password <code>pushpin</code>; change it). Pushpin runs as a user
         service:</p>
