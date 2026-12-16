@@ -48,13 +48,11 @@ class WifiMode(definitions.PyshaMode):
         self.cursor = 0
         if not self.app.is_mode_active(self):
             self.app.active_modes = self.app.active_modes + [self]
-            self.activate()
         self.work("Looking for networks", self.look)
 
     def close(self) -> None:
         if self.app.is_mode_active(self):
             self.app.active_modes = [m for m in self.app.active_modes if m != self]
-            self.deactivate()
 
     # ---------------------------------------------------------------- the work
 
@@ -76,7 +74,6 @@ class WifiMode(definitions.PyshaMode):
             except Exception as e:
                 print("Wi-Fi menu:", repr(e))
                 self.message = "That didn't work"
-            self.app.buttons_need_update = True
 
         self._thread = threading.Thread(target=run, name="Wifi", daemon=True)
         try:
@@ -92,7 +89,7 @@ class WifiMode(definitions.PyshaMode):
         self.ssh = wifi.ssh_on()
         if not self.country:
             self.show_countries()
-            return "Which country is this Pi in? Wi-Fi is off until it knows"
+            return "Wi-Fi is off until it knows which country this Pi is in"
         if wifi.wifi_device()[1] == "unavailable":
             wifi.turn_on()
         networks = wifi.scan()
@@ -156,23 +153,14 @@ class WifiMode(definitions.PyshaMode):
                 code, name = self.countries[self.cursor]
                 self.work(f"Setting up Wi-Fi for {name}", lambda: self.set_country(code))
             return
-        if not self.networks:
-            return
         network = self.networks[self.cursor]
-        if network.active:
-            self.message = f"Already connected to {network.ssid}"
-        elif not network.supported:
-            self.message = "Pushpin can't join this kind of network"
-        elif network.uuid or not network.secured:
+        if network.uuid or not network.secured:
             self.work(f"Connecting to {network.ssid}", lambda: self.join(network))
         else:
             self.ask_password(network)
 
     def forget(self) -> None:
-        network = self.networks[self.cursor] if self.networks and not self.picking_country else None
-        if network is None or not network.uuid:
-            self.message = "Only networks you've joined can be forgotten"
-            return
+        network = self.networks[self.cursor]
 
         def job() -> str:
             wifi.forget(network.uuid)
@@ -194,44 +182,50 @@ class WifiMode(definitions.PyshaMode):
 
     def pick_country(self) -> str | None:
         self.show_countries()
-        return "Which country is this Pi in?"
+        return "Choose the country this Pi is in"
 
     def move(self, step: int) -> None:
         length = len(self.countries if self.picking_country else self.networks)
         if length:
             self.cursor = min(max(self.cursor + step, 0), length - 1)
 
-    LIT = {
-        B.BUTTON_UPPER_ROW_1: definitions.WHITE, B.BUTTON_UPPER_ROW_2: definitions.WHITE,
-        B.BUTTON_UPPER_ROW_3: definitions.WHITE, B.BUTTON_UPPER_ROW_4: definitions.WHITE,
-        B.BUTTON_UP: definitions.WHITE, B.BUTTON_DOWN: definitions.WHITE,
-        B.BUTTON_SELECT: definitions.WHITE, B.BUTTON_SETUP: definitions.RED,
-    }
+    # Playback carries on while you're here
+    KEEP_LIGHTS = (B.BUTTON_PLAY, B.BUTTON_STOP)
 
-    def activate(self) -> None:
-        self.update_buttons()
-
-    def deactivate(self) -> None:
-        for name in self.LIT:
-            self.push.buttons.set_button_color(name, definitions.BLACK)
-        self.app.buttons_need_update = True
-
-    def update_buttons(self) -> None:
-        for name, color in self.LIT.items():
-            self.push.buttons.set_button_color(name, color)
-        for name in (B.BUTTON_UPPER_ROW_5, B.BUTTON_UPPER_ROW_6, B.BUTTON_UPPER_ROW_7, B.BUTTON_UPPER_ROW_8):
-            self.push.buttons.set_button_color(name, definitions.OFF_BTN_COLOR)
+    def lit(self) -> dict[str, str]:
+        """The buttons that do something right now, with their colors. Only these
+        light up, and only these work."""
+        lit = {B.BUTTON_SETUP: definitions.RED}
+        if self.busy:
+            return lit
+        usable = [B.BUTTON_UPPER_ROW_4]
+        length = len(self.countries if self.picking_country else self.networks)
+        if self.cursor > 0:
+            usable.append(B.BUTTON_UP)
+        if self.cursor < length - 1:
+            usable.append(B.BUTTON_DOWN)
+        if self.picking_country:
+            if length:
+                usable.append(B.BUTTON_SELECT)
+        else:
+            usable += [B.BUTTON_UPPER_ROW_1, B.BUTTON_UPPER_ROW_3]
+            network = self.networks[self.cursor] if self.cursor < length else None
+            if network and network.uuid:
+                usable.append(B.BUTTON_UPPER_ROW_2)
+            if network and network.supported and not network.active:
+                usable.append(B.BUTTON_SELECT)
+        return {**lit, **dict.fromkeys(usable, definitions.WHITE)}
 
     def on_button_pressed(self, button_name: str) -> bool | None:
-        if button_name in (B.BUTTON_PLAY, B.BUTTON_STOP):
-            return None                  # keep playing while you're here
+        if button_name in self.KEEP_LIGHTS:
+            return None
+        if button_name not in self.lit():
+            return True
         if button_name == B.BUTTON_SETUP:
             if self.picking_country and self.country and not self.busy:
                 self.picking_country, self.cursor, self.message = False, 0, ""
             else:
                 self.close()
-        elif self.busy:
-            pass
         elif button_name == B.BUTTON_UP:
             self.move(-1)
         elif button_name == B.BUTTON_DOWN:
@@ -249,7 +243,7 @@ class WifiMode(definitions.PyshaMode):
         return True
 
     def on_button_released(self, button_name: str) -> bool | None:
-        return None if button_name in (B.BUTTON_PLAY, B.BUTTON_STOP) else True
+        return None if button_name in self.KEEP_LIGHTS else True
 
     def on_encoder_rotated(self, encoder_name: str, increment: int) -> bool:
         if encoder_name == B.ENCODER_TRACK1_ENCODER and not self.busy:
@@ -262,7 +256,7 @@ class WifiMode(definitions.PyshaMode):
         """(text, note on its right) of every line in the list."""
         if self.picking_country:
             return [(name, code) for code, name in self.countries]
-        return [(n.ssid, "connected" if n.active else
+        return [(n.ssid, "connected" if n.active else "not supported" if not n.supported else
                  f"{'saved' if n.uuid else 'password' if n.secured else 'open'}   {n.signal}%")
                 for n in self.networks]
 
@@ -271,14 +265,18 @@ class WifiMode(definitions.PyshaMode):
         ctx.rectangle(0, 0, w, h)
         ctx.fill()
         part = w // 8
-        for i, title in enumerate(("RESCAN", "FORGET", f"COUNTRY: {self.country or '?'}",
-                                   f"SSH: {'ON' if self.ssh else 'OFF'}")):
-            show_title(ctx, i * part, h, title)
+        white, black = (1, 1, 1), (0, 0, 0)
+        gray = definitions.get_color_rgb_float(definitions.GRAY_LIGHT)
+        dark = definitions.get_color_rgb_float(definitions.GRAY_DARK)
+        lit = self.lit()
+        for i, (button, title) in enumerate((
+                (B.BUTTON_UPPER_ROW_1, "RESCAN"), (B.BUTTON_UPPER_ROW_2, "FORGET"),
+                (B.BUTTON_UPPER_ROW_3, f"COUNTRY: {self.country or '?'}"),
+                (B.BUTTON_UPPER_ROW_4, f"SSH: {'ON' if self.ssh else 'OFF'}"))):
+            show_title(ctx, i * part, h, title, white if button in lit else dark)
 
         rows = self.rows()
         first = min(max(self.cursor - ROWS // 2, 0), max(len(rows) - ROWS, 0))
-        white, black = (1, 1, 1), (0, 0, 0)
-        gray = definitions.get_color_rgb_float(definitions.GRAY_LIGHT)
         for line, (text, note) in enumerate(rows[first:first + ROWS]):
             y = 30 + line * 20
             selected = first + line == self.cursor
@@ -290,13 +288,17 @@ class WifiMode(definitions.PyshaMode):
             draw_text_at(ctx, 410, y + 15, note, 14, black if selected else gray)
 
         x = LIST_WIDTH + 20
-        if self.status.ssid:
+        if self.picking_country:
+            for line, text in enumerate(("Find your country: turn the first knob", "(the quickest), or press Up and Down.",
+                                         "Then press SELECT to go on.")):
+                draw_text_at(ctx, x, 50 + line * 22, text, 16, white)
+        elif self.status.ssid:
             draw_text_at(ctx, x, 45, f"Connected to {self.status.ssid}"[:36], 16, white)
             draw_text_at(ctx, x, 65, self.status.address, 16, gray)
         else:
             draw_text_at(ctx, x, 45, "Not connected", 16, white)
-        if self.ssh:
+        if self.ssh and not self.picking_country:
             draw_text_at(ctx, x, 95, "SSH on: anyone on your network who knows", 13, gray)
             draw_text_at(ctx, x, 111, "this Pi's password can control it", 13, gray)
-        draw_text_at(ctx, 3, 150, self.message or "Up/Down choose   SELECT join   SETUP back", 16,
+        draw_text_at(ctx, 3, 150, self.message or "First knob or Up/Down choose   SELECT join   SETUP back", 16,
                      white if self.message else gray)

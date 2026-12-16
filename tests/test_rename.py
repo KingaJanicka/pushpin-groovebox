@@ -315,7 +315,6 @@ def test_keyboard_draws_every_key_and_highlights_one(overlay):
 def test_shift_is_lit_yellow_while_the_keyboard_is_open(overlay, push):
     import definitions as d
     overlay.start("Rename", "A", lambda name: None, cancel_button=B.BUTTON_UPPER_ROW_3)
-    push.buttons.set_button_color.reset_mock()
+    assert overlay.lit()[B.BUTTON_SHIFT] == d.WHITE
     overlay.on_button_pressed(B.BUTTON_SHIFT)
-    colors = {c.args[0]: c.args[1] for c in push.buttons.set_button_color.call_args_list}
-    assert colors[B.BUTTON_SHIFT] == d.YELLOW
+    assert overlay.lit()[B.BUTTON_SHIFT] == d.YELLOW
