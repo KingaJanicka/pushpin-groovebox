@@ -157,12 +157,10 @@ class RenameMode(definitions.PyshaMode):
         self.cancel_button = cancel_button
         if not self.app.is_mode_active(self):
             self.app.active_modes = self.app.active_modes + [self]
-            self.activate()
 
     def close(self) -> None:
         if self.app.is_mode_active(self):
             self.app.active_modes = [m for m in self.app.active_modes if m != self]
-            self.deactivate()
         self.editor = None
         self.keyboard = None
 
@@ -190,31 +188,33 @@ class RenameMode(definitions.PyshaMode):
 
     # ------------------------------------------------------------ the mode
 
-    BUTTONS = (B.BUTTON_LEFT, B.BUTTON_RIGHT, B.BUTTON_UP, B.BUTTON_DOWN, B.BUTTON_SELECT, B.BUTTON_DELETE,
-               B.BUTTON_SHIFT)
+    KEEP_LIGHTS = ()
 
-    def activate(self) -> None:
-        self.update_buttons()
-
-    def deactivate(self) -> None:
-        for name in self.BUTTONS:
-            self.push.buttons.set_button_color(name, definitions.BLACK)
-        self.app.buttons_need_update = True
-
-    def update_buttons(self) -> None:
-        for name in self.BUTTONS:
-            self.push.buttons.set_button_color(name, definitions.WHITE)
-        if self.keyboard is not None:
-            self.push.buttons.set_button_color(B.BUTTON_SHIFT, definitions.YELLOW)
+    def lit(self) -> dict[str, str]:
+        """The buttons that do something right now, with their colors."""
+        if self.editor is None:
+            return {}
+        usable = [B.BUTTON_UP, B.BUTTON_DOWN]
+        if self.keyboard is not None or self.editor.cursor > 0:
+            usable.append(B.BUTTON_LEFT)
+        if (self.keyboard is not None or self.editor.cursor < len(self.editor.chars) - 1
+                or len(self.editor.chars) < self.editor.max_length):
+            usable.append(B.BUTTON_RIGHT)
+        if self.editor.text.strip():
+            usable.append(B.BUTTON_DELETE)
+            if self.keyboard is None:
+                usable.append(B.BUTTON_SELECT)
+        lit = dict.fromkeys(usable, definitions.WHITE)
+        lit[B.BUTTON_SHIFT] = definitions.WHITE if self.keyboard is None else definitions.YELLOW
         if self.cancel_button:
-            self.push.buttons.set_button_color(self.cancel_button, definitions.RED)
+            lit[self.cancel_button] = definitions.RED
+        return lit
 
     def on_button_pressed(self, button_name: str) -> bool | None:
         if self.editor is None:
             return None
         if button_name == B.BUTTON_SHIFT:
             self.open_keyboard()
-            self.update_buttons()
         elif self.keyboard is not None and button_name in (B.BUTTON_LEFT, B.BUTTON_RIGHT, B.BUTTON_UP, B.BUTTON_DOWN):
             self.keyboard.move(*{
                 B.BUTTON_LEFT: (0, -1), B.BUTTON_RIGHT: (0, 1), B.BUTTON_UP: (-1, 0), B.BUTTON_DOWN: (1, 0),
@@ -248,7 +248,6 @@ class RenameMode(definitions.PyshaMode):
         if button_name == B.BUTTON_SHIFT and self.keyboard is not None:
             self.type_and_close_keyboard()
             self.message = ""
-            self.update_buttons()
         # (SELECT released must not reach the preset browser underneath)
         return True
 
@@ -324,7 +323,7 @@ class RenameMode(definitions.PyshaMode):
             ctx.set_font_size(12)
             ctx.set_source_rgb(*definitions.get_color_rgb_float(definitions.GRAY_LIGHT))
             ctx.move_to(8 + MAX_LENGTH * 18 + 20, 20)
-            ctx.show_text("arrows choose   let go of SHIFT to type it")
+            ctx.show_text("arrows or knob 1 choose   let go of SHIFT to type it")
             self._draw_keyboard(ctx, w)
             ctx.restore()
             return

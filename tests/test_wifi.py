@@ -299,9 +299,74 @@ def test_open_and_known_networks_join_at_once(menu, app):
 def test_an_unsupported_network_says_so(menu):
     menu.fake.scan.return_value = [Network("Work", 80, "WPA2 802.1X")]
     opened(menu)
+    assert menu.rows() == [("Work", "not supported")]
     press(menu, B.BUTTON_SELECT)
-    assert "can't join" in menu.message
     menu.fake.join.assert_not_called()
+
+
+UP, DOWN, SELECT, SETUP = B.BUTTON_UP, B.BUTTON_DOWN, B.BUTTON_SELECT, B.BUTTON_SETUP
+RESCAN, FORGET, COUNTRY, SSH = (getattr(B, f"BUTTON_UPPER_ROW_{i}") for i in (1, 2, 3, 4))
+
+
+def test_lit_for_each_kind_of_network(menu):
+    menu.fake.scan.return_value = [
+        Network("On", 90, "WPA2", active=True, uuid="u1"), Network("New", 80, "WPA2"),
+        Network("Saved", 70, "WPA2", uuid="u2"), Network("Work", 60, "WPA2 802.1X")]
+    opened(menu)
+    always = {RESCAN, COUNTRY, SSH, SETUP}
+    for extra in ({DOWN, FORGET}, {UP, DOWN, SELECT}, {UP, DOWN, SELECT, FORGET}, {UP}):
+        assert set(menu.lit()) == always | extra
+        menu.move(1)
+
+
+def test_lit_while_choosing_the_country(menu):
+    menu.fake.country.return_value = ""
+    opened(menu)
+    assert set(menu.lit()) == {UP, DOWN, SELECT, SETUP, SSH}
+    menu.move(-10)
+    assert set(menu.lit()) == {DOWN, SELECT, SETUP, SSH}
+
+
+def test_lit_without_networks_and_while_busy(menu, monkeypatch):
+    menu.fake.scan.return_value = []
+    opened(menu)
+    assert set(menu.lit()) == {RESCAN, COUNTRY, SSH, SETUP}
+    monkeypatch.setattr(WifiMode, "busy", True)
+    assert set(menu.lit()) == {SETUP}
+
+
+def test_dark_buttons_do_nothing(menu, app):
+    """What isn't lit can't start anything, in any of the menu's states."""
+    buttons = {UP, DOWN, SELECT, RESCAN, FORGET, COUNTRY, SSH, B.BUTTON_MIX, B.BUTTON_BROWSE}
+    for networks, country in (([], "GB"), ([Network("On", 9, "WPA2", active=True)], "GB"), ([HOME], "")):
+        menu.fake.scan.return_value, menu.fake.country.return_value = networks, country
+        opened(menu)
+        before = (menu.cursor, menu.picking_country, menu.message, list(app.active_modes))
+        thread = menu._thread
+        for button in buttons - set(menu.lit()):
+            assert menu.on_button_pressed(button) is True
+        assert (menu.cursor, menu.picking_country, menu.message, app.active_modes) == before
+        assert menu._thread is thread
+
+
+def test_country_list_explains_itself(menu):
+    menu.fake.country.return_value = ""
+    opened(menu)
+    ctx = RecordingContext()
+    menu.update_display(ctx, 960, 160)
+    shown = " ".join(c[1] for c in ctx.commands if c[0] == "show_text")
+    assert "first knob" in shown and "Up and Down" in shown and "SELECT to go on" in shown
+
+
+def test_lit_in_the_password_editor(rename):
+    rename.start("Password", "", lambda text: None, SETUP, keyboard=PASSWORD_KEYBOARD, max_length=3)
+    assert set(rename.lit()) == {UP, DOWN, B.BUTTON_RIGHT, B.BUTTON_SHIFT, SETUP}      # nothing to delete or join with
+    rename.editor = NameEditor("abc", 3)
+    assert set(rename.lit()) == {UP, DOWN, B.BUTTON_RIGHT, B.BUTTON_SHIFT, SETUP, SELECT, B.BUTTON_DELETE}
+    rename.editor.cursor = 2
+    assert B.BUTTON_RIGHT not in rename.lit() and B.BUTTON_LEFT in rename.lit()
+    rename.on_button_pressed(B.BUTTON_SHIFT)
+    assert SELECT not in rename.lit() and B.BUTTON_RIGHT in rename.lit()
 
 
 def test_forget_and_ssh(menu):
