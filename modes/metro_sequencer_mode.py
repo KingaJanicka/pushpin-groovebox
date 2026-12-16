@@ -90,6 +90,17 @@ _STEP_ITEMS = [
     }
 ]
 
+# What a new track's SCALE page starts on. scale_menu_metro.json, which a fresh
+# image starts with, has the same for every track.
+DEFAULT_GATE_LEN = 0.5
+DEFAULT_TIME_SCALE = 4          # 4/32, for Seq and Main Time Scale
+DEFAULT_STEPS = INF_STEPS       # for Seq and Main Steps
+
+
+def _item_position(items, value):
+    """Where in a menu's ``items`` the one that means ``value`` is."""
+    return next(i for i, item in enumerate(items) if item["onselect"]["value"] == value)
+
 
 def _make_track_controls(color_func):
     """Build the 8 scale-edit controls for one instrument/track.
@@ -97,10 +108,10 @@ def _make_track_controls(color_func):
     Index map (relied upon by refresh_sequencer_params):
       0 = Gate Len (OSCControl range 0-1)
       1-3 = spacers
-      4 = Seq Time Scale (menu, 1-32 steps)
+      4 = Seq Time Scale (menu, 1-32)
       5 = Seq Steps     (menu, 2-64 steps or INF)
-      6 = Main Time Scale (menu, 1-32 steps), default value 2
-      7 = Main Steps    (menu, 2-64 steps or INF), default value 64
+      6 = Main Time Scale (menu, 1-32)
+      7 = Main Steps    (menu, 2-64 steps or INF)
     """
     gate_len = OSCControl(
         {"$type": "control-range", "label": "Gate Len", "address": "/", "min": 0, "max": 1},
@@ -118,13 +129,16 @@ def _make_track_controls(color_func):
         {"$type": "control-menu", "menu_label": "Main Time Scale", "items": _SCALE_ITEMS},
         color_func, None,
     )
-    main_time_scale.value = 2
-
     main_steps = OSCControlMenu(
         {"$type": "control-menu", "menu_label": "Main Steps", "items": _STEP_ITEMS},
         color_func, None,
     )
-    main_steps.value = 64
+
+    gate_len.value = DEFAULT_GATE_LEN
+    for menu in (seq_time_scale, main_time_scale):
+        menu.value = _item_position(_SCALE_ITEMS, DEFAULT_TIME_SCALE)
+    for menu in (seq_steps, main_steps):
+        menu.value = _item_position(_STEP_ITEMS, DEFAULT_STEPS)
 
     return [gate_len, ControlSpacer(), ControlSpacer(), ControlSpacer(),
             seq_time_scale, seq_steps, main_time_scale, main_steps]

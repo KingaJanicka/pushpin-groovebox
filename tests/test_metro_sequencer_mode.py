@@ -5,6 +5,8 @@ patched out; the global timeline is mocked to keep transport calls side-effect f
 """
 
 import pytest
+import os
+import json
 from unittest.mock import MagicMock, patch
 
 from definitions import TRACK_NAMES_METRO
@@ -132,9 +134,34 @@ def test_make_track_controls_default_values():
     assert isinstance(controls[5], OSCControlMenu), "index 5 should be Seq Steps"
     assert isinstance(controls[6], OSCControlMenu), "index 6 should be Main Time Scale"
     assert isinstance(controls[7], OSCControlMenu), "index 7 should be Main Steps"
-    # Verify the pre-set defaults match what sequencer_metro relies on.
-    assert controls[6].value == 2, "Main Time Scale default should be 2"
-    assert controls[7].value == 64, "Main Steps default should be 64"
+    assert controls[0].value == 0.5
+    assert [c.label for c in controls[4:]] == ["4/32", "INF", "4/32", "INF"]
+
+
+def test_shipped_scale_page_is_the_default_on_every_track(app, mocker):
+    """A fresh image starts every track on the same SCALE page as a new track's."""
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(repo, "definitions", "instrument_listing.json")) as f:
+        tracks = json.load(f)
+    mocker.patch.object(MetroSequencerMode, "initialize")
+    mode = MetroSequencerMode(app, settings=None, send_osc_func=app.send_osc)
+    mode.scale_menu_filename = os.path.join(repo, "scale_menu_metro.json")
+    mode.sequencer_is_playing = False
+    mode.instrument_scale_edit_controls = {t: _make_track_controls(lambda: "cyan") for t in tracks}
+    defaults = mode.get_scale_state()
+    for controls in mode.instrument_scale_edit_controls.values():
+        for i in (0, 4, 5, 6, 7):
+            controls[i].value = 0          # so that only the file can set them
+    mode.load_scale_state()
+    assert mode.get_scale_state() == defaults
+
+    mode.instrument_sequencers = {t: MagicMock() for t in tracks}
+    app.mute_mode.tracks_active = {}
+    mode.refresh_sequencer_params()
+    for seq in mode.instrument_sequencers.values():
+        p = seq.params
+        assert (p.gate_len, p.seq_time_scale, p.pattern_len, p.main_seq_time_scale, p.main_pattern_len) == (
+            0.5, 4, INF_STEPS, 4, INF_STEPS)
 
 
 def test_make_track_controls_menu_labels():
