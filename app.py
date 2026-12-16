@@ -22,6 +22,7 @@ import re
 import shutdown
 import updater
 from push_connection import PushConnection
+from button_lights import ButtonLights
 from utilities.volume_taper import DEFAULT_TRACK_FADER, fader_to_gain, step_fader
 from ratelimit import limits
 from pythonosc.udp_client import SimpleUDPClient
@@ -987,6 +988,7 @@ class PyshaApp(object):
             # "ALSA lib seq_hw.c:466:(snd_seq_hw_open) open /dev/snd/seq failed: Cannot allocate memory" issues.
             # A work around is make the reconnection time bigger, but a better solution should probably be found.
             self.push.set_push2_reconnect_call_interval(2)
+        self.button_lights = ButtonLights(self.push.buttons)
         # Late plug-in, unplug and replug: handled on the main loop
         self.push_connection = PushConnection(
             self.push, self.on_midi_push_connection_established
@@ -999,6 +1001,15 @@ class PyshaApp(object):
     def update_push2_pads(self):
         for mode in self.active_modes:
             mode.update_pads()
+
+    def update_menu_lights(self):
+        """While a menu that takes every button is on top (it has ``lit()``), light
+        only the ones it can use right now."""
+        menu = self.active_modes[-1] if self.active_modes else None
+        if hasattr(menu, "lit"):
+            self.button_lights.show_only(menu.lit(), keep=menu.KEEP_LIGHTS)
+        else:
+            self.button_lights.show_all()
 
     def update_push2_buttons(self):
         for mode in self.active_modes:
@@ -1063,6 +1074,8 @@ class PyshaApp(object):
         if self.buttons_need_update:
             self.update_push2_buttons()
             self.buttons_need_update = False
+
+        self.update_menu_lights()
 
         if self.timeline_needs_reset:
             self.timeline_needs_reset = False
@@ -1183,6 +1196,7 @@ class PyshaApp(object):
         # Update buttons and pads (just in case something was missing!)
         self.update_push2_buttons()
         self.update_push2_pads()
+        self.button_lights.forget_shown()
 
     async def get_pipewire_config(self):
         try:
