@@ -29,9 +29,9 @@ start.
   (``m2k_reverb.py``), two pages: decay, damping, size, pre-delay, low cut,
   modulation, shimmer, return; then width, duck, crunch, freeze.
 
-The arrows do what they do on a synth's pages: Page Left / Page Right go through
-the pages of the slot shown (MNM Reverb has two), and so does its own button
-pressed again. Left / Right switch between rows of slots there; the mixer has
+Slots 3 to 5 are devices (``OSCDevice``), as a synth's are: the same knobs, pages,
+other page previewed along the bottom, Page Left / Page Right and the slot's
+button pressed again to turn the page. Left / Right switch between rows of slots there; the mixer has
 one row, so here they're dark and do nothing. MIX closes the mixer, and so does a button that opens another mode (NOTE, SESSION,
 BROWSE, ...). The Tempo, Swing and Master encoders still do what they do on the
 device pages (the mixer shows the change), and the lower row still selects a
@@ -39,16 +39,19 @@ track (the track strip along the bottom stays).
 """
 from __future__ import annotations
 
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, Callable
 
 import cairo
 import push2_python
+from pythonosc.dispatcher import Dispatcher
 
 import definitions
-from m2k_reverb import PARAMS_1 as REVERB_PARAMS_1, PARAMS_2 as REVERB_PARAMS_2, ReverbParam
-from master_bus import COMP_PARAMS, DRIVE_PARAMS, MasterParam
+import m2k_reverb
+import master_bus
+from modes.osc_device import OSCDevice, draw_device_tabs, light_page_buttons, page_after
 from osc_controls import OSCControl
-from user_interface.display_utils import show_text
+from user_interface.display_utils import draw_text_at, show_text
 from utilities.volume_taper import FADER_DB_RANGE, step_fader
 
 MIX = push2_python.constants.BUTTON_MIX
@@ -101,17 +104,11 @@ DRIVE_PAGE = 3
 REVERB_PAGE = 4
 PAGE_NAMES = ["Synth", "Post-fader", "Master Comp", "Master Drive", "MNM Reverb"]
 LAST_PAGE = len(PAGE_NAMES) - 1
-# The slots with knobs: the pages of each, and the knobs on each page, encoder N
-# turning the Nth
-Params = tuple[Any, ...]                # MasterParam or ReverbParam
-MASTER_PAGES: dict[int, tuple[Params, ...]] = {
-    COMP_PAGE: (COMP_PARAMS,), DRIVE_PAGE: (DRIVE_PARAMS,), REVERB_PAGE: (REVERB_PARAMS_1, REVERB_PARAMS_2)}
 # Where a master page says the bus isn't running
 NOT_RUNNING_Y = 100
 N_TRACKS = 8
 
-# The device pages' layout: slot names along the top, the track strip at the bottom
-SLOT_ROW_HEIGHT = 20
+# The device pages' layout: the track strip at the bottom
 TRACK_STRIP_HEIGHT = 20
 
 # A track's two faders, side by side: OSCControl's knob turned upright. The
@@ -246,30 +243,61 @@ class LevelKnob(OSCControl):
         ctx.restore()
 
 
-class MasterKnob(OSCControl):
-    """One of the master bus's knobs (0..1), drawn as a device page's knob, in
-    white (the mixer's, not a track's); the value reads in its unit."""
+class MixDevice(OSCDevice):
+    """A slot of the mixer that's one of a synth's devices in all but whose it is:
+    white, not a track's colour, and with no p-locks (a held step's are the
+    synth's underneath). ``effect()`` has its knobs' ``values``, and is told a
+    turned one's through ``turned(key, value)``."""
 
-    def __init__(self, param: MasterParam | ReverbParam, value: float) -> None:
-        super().__init__(
-            {"$type": "control-range", "label": param.label, "address": None, "min": 0.0, "max": 1.0},
-            get_color_func=lambda: definitions.WHITE,
-        )
-        self.param = param
-        self.actual = value
-        self.value = value
+    def __init__(self, definition: dict[str, Any], app: Any, effect: Callable[[], Any],
+                 turned: Callable[[str, float], None], not_running: str) -> None:
+        client = SimpleNamespace(send_message=lambda address, value: turned(address.lstrip("/"), value))
+        super().__init__(definition, {"client": client, "dispatcher": Dispatcher()}, app=app,
+                         get_color=lambda: definitions.WHITE, osc_in_port="mix", osc_out_port="mix")
+        self.effect = effect
+        self.not_running = not_running
 
-    @property
-    def has_value_labels(self) -> bool:
-        return True  # centred: "+3.5 dB" doesn't ride along with the knob
+    def held_step(self) -> None:
+        return None
 
-    def display_text(self, value: float) -> str:
-        return self.param.text(self.actual)
+    def read_values(self) -> None:
+        values = self.effect().values
+        for control in self.controls:
+            control.value = values[control.address.lstrip("/")]
+
+    def draw(self, ctx: Any) -> None:
+        super().draw(ctx)
+        if getattr(self.effect(), "available", False) is not True:
+            # In place of the other page's knobs
+            ctx.save()
+            ctx.set_source_rgb(0, 0, 0)
+            ctx.rectangle(0, NOT_RUNNING_Y - 4, push2_python.constants.DISPLAY_LINE_PIXELS,
+                          push2_python.constants.DISPLAY_N_LINES - TRACK_STRIP_HEIGHT - NOT_RUNNING_Y + 4)
+            ctx.fill()
+            ctx.restore()
+            # (show_text would shrink it to fit a column)
+            draw_text_at(ctx, 4, NOT_RUNNING_Y + 16, self.not_running, 16,
+                         definitions.get_color_rgb_float(definitions.GRAY_LIGHT))
 
 
 class MixerMode(definitions.PyshaMode):
     page = SYNTH_PAGE                   # the slot shown
-    knob_page = 0                       # and which of its pages
+
+    def initialize(self, settings: dict[str, Any] | None = None) -> None:
+        def turn_bus(key: str, value: float) -> None:
+            self.app.master_bus.set_value(key, value)
+            self.app.master_bus.schedule_flush(self.app.queue)
+
+        def turn_reverb(key: str, value: float) -> None:
+            self.app.m2k_reverb.set_value(key, value)
+
+        bus = (self.app, lambda: self.app.master_bus, turn_bus, "Master bus not running: tracks go straight out")
+        self.devices: dict[int, MixDevice] = {
+            COMP_PAGE: MixDevice(master_bus.COMP_DEVICE, *bus),
+            DRIVE_PAGE: MixDevice(master_bus.DRIVE_DEVICE, *bus),
+            REVERB_PAGE: MixDevice(m2k_reverb.DEVICE, self.app, lambda: self.app.m2k_reverb, turn_reverb,
+                                   "The Monomachine engine isn't running"),
+        }
 
     def get_settings_to_save(self) -> dict[str, Any]:
         return {}
@@ -316,33 +344,17 @@ class MixerMode(definitions.PyshaMode):
         knob.value = value
         return knob
 
-    def set_page(self, page: int, knob_page: int = 0) -> None:
+    @property
+    def device(self) -> MixDevice | None:
+        """The shown slot's device; None on the two fader slots."""
+        return self.devices.get(self.page)
+
+    def set_page(self, page: int, device_page: int = 0) -> None:
         self.page = min(max(page, SYNTH_PAGE), LAST_PAGE)
-        self.knob_page = min(max(knob_page, 0), self.knob_pages() - 1)
+        if self.device is not None:
+            self.device.set_page(device_page)
+            self.device.read_values()
         self.update_buttons()
-
-    def knob_pages(self) -> int:
-        """How many pages the slot shown has."""
-        return len(MASTER_PAGES.get(self.page, ((),)))
-
-    def knobs(self) -> Params:
-        return MASTER_PAGES[self.page][self.knob_page]
-
-    def effect(self) -> Any:
-        """What the shown slot's knobs turn."""
-        return self.app.m2k_reverb if self.page == REVERB_PAGE else self.app.master_bus
-
-    def master_knob(self, param: MasterParam | ReverbParam) -> MasterKnob:
-        return MasterKnob(param, self.effect().values[param.key])
-
-    def adjust_master(self, index: int, increment: int) -> None:
-        """Turn the shown master page's ``index``th knob by ``increment`` clicks."""
-        params = self.knobs()
-        if index >= len(params):
-            return
-        self.effect().adjust(params[index].key, increment)
-        if self.page != REVERB_PAGE:    # (the reverb's go out at once, by MIDI)
-            self.app.master_bus.schedule_flush(self.app.queue)
 
     def close(self) -> None:
         if self.app.is_mode_active(self):
@@ -351,6 +363,8 @@ class MixerMode(definitions.PyshaMode):
     # ------------------------------------------------------------ the mode
 
     def activate(self) -> None:
+        if self.device is not None:
+            self.device.read_values()
         self.update_buttons()
 
     def deactivate(self) -> None:
@@ -372,9 +386,10 @@ class MixerMode(definitions.PyshaMode):
             else:
                 color = definitions.BLACK
             self.push.buttons.set_button_color(button_name, color)
-        for button_name, lit in ((PAGE_LEFT, self.knob_page > 0), (PAGE_RIGHT, self.knob_page < self.knob_pages() - 1),
-                                 (LEFT, False), (RIGHT, False)):
-            self.push.buttons.set_button_color(button_name, definitions.WHITE if lit else definitions.BLACK)
+        for button_name in (PAGE_LEFT, PAGE_RIGHT, LEFT, RIGHT):
+            self.push.buttons.set_button_color(button_name, definitions.BLACK)
+        if self.device is not None:
+            light_page_buttons(self.push.buttons, self.device)
 
     def update_display(self, ctx: Any, w: int, h: int) -> None:
         # Over the device page underneath, keeping the track strip at the bottom
@@ -384,16 +399,12 @@ class MixerMode(definitions.PyshaMode):
         ctx.fill()
         ctx.restore()
 
-        # The slots, as a device page names its devices, but in white, not the
-        # selected track's colour: they're the mixer's, not any one track's
-        for i, name in enumerate(PAGE_NAMES):
-            selected = i == self.page
-            show_text(ctx, i, 0, name, height=SLOT_ROW_HEIGHT,
-                      font_color=definitions.BLACK if selected else definitions.WHITE,
-                      background_color=definitions.WHITE if selected else definitions.BLACK)
+        # In white, not the selected track's colour: they're the mixer's, not any
+        # one track's
+        draw_device_tabs(ctx, PAGE_NAMES, self.page, definitions.WHITE)
 
-        if self.page in MASTER_PAGES:
-            self.draw_master_page(ctx)
+        if self.device is not None:
+            self.device.draw(ctx)
             return
 
         # Each track: its name and both its faders (synth, then post-synth),
@@ -427,28 +438,20 @@ class MixerMode(definitions.PyshaMode):
                 for (text, size, color, _, _), x in zip((left, right), xs):
                     draw_value(ctx, x, text, size, color)
 
-    def draw_master_page(self, ctx: Any) -> None:
-        for i, param in enumerate(self.knobs()):
-            self.master_knob(param).draw(ctx, i)
-        if getattr(self.effect(), "available", False) is not True:
-            show_text(ctx, 0, NOT_RUNNING_Y,
-                      "The Monomachine engine isn't running" if self.page == REVERB_PAGE
-                      else "Master bus not running: tracks go straight out",
-                      height=FADER_TEXT_H, font_color=definitions.GRAY_LIGHT)
-
     def on_button_pressed(self, button_name: str) -> bool | None:
         if button_name == MIX:
             self.close()
             return True
         if button_name in (PAGE_LEFT, PAGE_RIGHT):
-            self.set_page(self.page, self.knob_page + (1 if button_name == PAGE_RIGHT else -1))
+            if self.device is not None:
+                self.set_page(self.page, page_after(button_name, self.device, self.device.page))
             return True
         if button_name in (LEFT, RIGHT):
             return True
         if button_name in UPPER_ROW:
             slot = UPPER_ROW.index(button_name)
-            if slot == self.page:       # again: its other page, as a synth's device button does
-                self.set_page(slot, self.knob_page - 1 if self.knob_page > 0 else self.knob_page + 1)
+            if slot == self.page and self.device is not None:       # again: its other page
+                self.set_page(slot, page_after(button_name, self.device, self.device.page))
             elif slot < len(PAGE_NAMES):
                 self.set_page(slot)
             return True
@@ -466,8 +469,8 @@ class MixerMode(definitions.PyshaMode):
 
     def on_encoder_rotated(self, encoder_name: str, increment: int) -> bool | None:
         if encoder_name in TRACK_ENCODERS:
-            if self.page in MASTER_PAGES:
-                self.adjust_master(TRACK_ENCODERS.index(encoder_name), increment)
+            if self.device is not None:
+                self.device.turn(TRACK_ENCODERS.index(encoder_name), increment)
             else:
                 self.adjust(TRACK_ENCODERS.index(encoder_name), increment)
             return True

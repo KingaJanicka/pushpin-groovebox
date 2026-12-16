@@ -12,9 +12,45 @@ import push2_python
 import logging
 from definitions import PyshaMode
 from ratelimit import limits
+import definitions
+from user_interface.display_utils import show_text
 
 logger = logging.getLogger("osc_device")
 # logger.setLevel(level=logging.DEBUG)
+
+
+# What a page of devices does the same wherever it is: the synths' (OSCMode) and the
+# mixer's (MixerMode).
+
+def draw_device_tabs(ctx, labels, selected, color):
+    """The devices' names along the top, the selected one in a box."""
+    for i, label in enumerate(labels):
+        show_text(
+            ctx, i, 0, label, height=20,
+            font_color=definitions.BLACK if i == selected else color,
+            background_color=color if i == selected else definitions.BLACK,
+        )
+
+
+def light_page_buttons(buttons, device):
+    """Page Left and Page Right, lit when the device has a page that way."""
+    show_prev, show_next = device.get_next_prev_pages()
+    for name, lit in (
+        (push2_python.constants.BUTTON_PAGE_LEFT, show_prev),
+        (push2_python.constants.BUTTON_PAGE_RIGHT, show_next),
+    ):
+        buttons.set_button_color(name, definitions.WHITE if lit else definitions.BLACK)
+
+
+def page_after(button_name, device, page):
+    """The page ``button_name`` goes to from ``page``: Page Left or Right, or the
+    selected device's own button, which goes back a page if it can, else on."""
+    show_prev, show_next = device.get_next_prev_pages()
+    if button_name == push2_python.constants.BUTTON_PAGE_LEFT:
+        return page - 1 if show_prev else page
+    if button_name == push2_python.constants.BUTTON_PAGE_RIGHT:
+        return page + 1 if show_next else page
+    return page - 1 if show_prev else page + 1 if show_next else 0
 
 
 class OSCDevice(PyshaMode):
@@ -162,17 +198,17 @@ class OSCDevice(PyshaMode):
         for control in self.controls:
             control.query()
 
+    def held_step(self):
+        """The sequencer step being held, whose locks the knobs show; None if none is."""
+        return self.app.steps_held[0] if len(self.app.steps_held) != 0 else None
+
     def draw(self, ctx):
         visible_controls = self.get_visible_controls()
         instrument_name = self.app.metro_sequencer_mode.get_current_instrument_short_name_helper()
 
         seq = self.app.metro_sequencer_mode.instrument_sequencers[instrument_name]
-        draw_lock = False
-        step = None
-        state = None
-        if len(self.app.steps_held) != 0:
-            draw_lock = True
-            step = self.app.steps_held[0]
+        step = self.held_step()
+        draw_lock = step is not None
 
         # When a pad is held, temporarily override each OSCControlSwitch's value
         # to the held pad's lock value so that self.pages shows the locked group's
@@ -268,6 +304,13 @@ class OSCDevice(PyshaMode):
         return all_controls
 
 
+    def turn(self, encoder_idx, increment):
+        visible_controls = self.get_visible_controls()
+        # A page with fewer than 8 controls (a device's last page) leaves
+        # the encoders past them with nothing to turn
+        if encoder_idx < len(visible_controls):
+            visible_controls[encoder_idx].update_value(increment)
+
     def on_encoder_rotated(self, encoder_name, increment):
         try:
             #This if statement is for setting post-synth volume levels
@@ -286,14 +329,8 @@ class OSCDevice(PyshaMode):
                     push2_python.constants.ENCODER_TRACK8_ENCODER,
                 ].index(encoder_name)
                 if self.app.metro_sequencer_mode.disable_controls == False:
-                    visible_controls = self.get_visible_controls()
-                    # A page with fewer than 8 controls (a device's last page) leaves
-                    # the encoders past them with nothing to turn
-                    if encoder_idx >= len(visible_controls):
-                        return
-                    control = visible_controls[encoder_idx]
-                    control.update_value(increment)
-                    
+                    self.turn(encoder_idx, increment)
+
                     # Update state with current control value
                     # instrument_shortname = self.app.osc_mode.get_current_instrument_short_name_helper()
                     # state = self.app.osc_mode.state 

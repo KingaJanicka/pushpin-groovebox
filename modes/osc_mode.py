@@ -11,6 +11,7 @@ from user_interface.display_utils import show_text
 from glob import glob
 from pathlib import Path
 from modes.instrument import Instrument
+from modes.osc_device import draw_device_tabs, light_page_buttons, page_after
 from utilities.volume_taper import step_fader
 from ratelimit import RateLimitException
 import traceback
@@ -429,23 +430,7 @@ class OSCMode(PyshaMode):
             else:
                 self.push.buttons.set_button_color(name, definitions.BLACK)
 
-        show_prev, show_next = current_device.get_next_prev_pages()
-        if show_prev:
-            self.push.buttons.set_button_color(
-                push2_python.constants.BUTTON_PAGE_LEFT, definitions.WHITE
-            )
-        else:
-            self.push.buttons.set_button_color(
-                push2_python.constants.BUTTON_PAGE_LEFT, definitions.BLACK
-            )
-        if show_next:
-            self.push.buttons.set_button_color(
-                push2_python.constants.BUTTON_PAGE_RIGHT, definitions.WHITE
-            )
-        else:
-            self.push.buttons.set_button_color(
-                push2_python.constants.BUTTON_PAGE_RIGHT, definitions.BLACK
-            )
+        light_page_buttons(self.push.buttons, current_device)
 
         if self.instrument_page == 1:
             self.push.buttons.set_button_color(
@@ -473,33 +458,13 @@ class OSCMode(PyshaMode):
             # Draw OSCDevice names
             devices = self.get_current_instrument_page_devices()
             if devices:
-                height = 20
-                for i, device in enumerate(devices):
-                    show_text(ctx, i, 0, device.label, background_color=definitions.RED)
-
-                    is_selected = False
-                    selected_device, _ = self.get_current_instrument_device_and_page()
-                    if selected_device == device:
-                        is_selected = True
-
-                    current_instrument_color = (
-                        self.get_current_instrument_color_helper()
-                    )
-                    if is_selected:
-                        background_color = current_instrument_color
-                        font_color = definitions.BLACK
-                    else:
-                        background_color = definitions.BLACK
-                        font_color = current_instrument_color
-                    show_text(
-                        ctx,
-                        i,
-                        0,
-                        device.label,
-                        height=height,
-                        font_color=font_color,
-                        background_color=background_color,
-                    )
+                selected_device, _ = self.get_current_instrument_device_and_page()
+                draw_device_tabs(
+                    ctx,
+                    [device.label for device in devices],
+                    devices.index(selected_device) if selected_device in devices else None,
+                    self.get_current_instrument_color_helper(),
+                )
 
             # Draw OSCControls
             device = self.get_current_instrument_device()
@@ -507,9 +472,7 @@ class OSCMode(PyshaMode):
                 device.draw(ctx)
 
     def on_button_pressed(self, button_name):
-        selected_device, _ = self.get_current_instrument_device_and_page()
-        show_prev, show_next = selected_device.get_next_prev_pages()
-        _, current_page = self.get_current_instrument_device_and_page()
+        selected_device, current_page = self.get_current_instrument_device_and_page()
 
         if button_name in self.upper_row_button_names:
 
@@ -525,11 +488,7 @@ class OSCMode(PyshaMode):
                     new_page = (
                         0
                         if new_device != selected_device
-                        else (
-                            current_page - 1
-                            if show_prev
-                            else current_page + 1 if show_next else 0
-                        )
+                        else page_after(button_name, selected_device, current_page)
                     )
 
                     self.update_current_device_page(idx, new_page=new_page)
@@ -540,10 +499,8 @@ class OSCMode(PyshaMode):
             push2_python.constants.BUTTON_PAGE_LEFT,
             push2_python.constants.BUTTON_PAGE_RIGHT,
         ]:
-            if button_name == push2_python.constants.BUTTON_PAGE_LEFT and show_prev:
-                self.update_current_device_page(new_page=current_page - 1)
-            elif button_name == push2_python.constants.BUTTON_PAGE_RIGHT and show_next:
-                self.update_current_device_page(new_page=current_page + 1)
+            self.update_current_device_page(
+                new_page=page_after(button_name, selected_device, current_page))
             return True
 
         elif button_name in [

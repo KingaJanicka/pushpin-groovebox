@@ -28,6 +28,10 @@ def bus(tmp_path):
                      spawn=AsyncMock(), run=AsyncMock(), link=AsyncMock())
 
 
+def turn(bus, key, clicks):
+    return bus.set_value(key, bus.values[key] + clicks * master_bus.STEP)
+
+
 def running(bus):
     bus.node_id, bus.inputs, bus.outputs = 50, {"FL": 501, "FR": 502}, {"FL": 601, "FR": 602}
     return bus
@@ -114,10 +118,10 @@ def test_saved_values_are_clamped_and_bad_ones_ignored(tmp_path):
 
 
 def test_a_click_moves_a_knob_one_percent_and_clamps(bus):
-    assert bus.adjust("pressure", 4) == pytest.approx(0.29)
-    assert bus.adjust("pressure", 1000) == 1.0
-    assert bus.adjust("drive", -3) == pytest.approx(0.47)
-    assert bus.adjust("drive", -1000) == 0.0
+    assert turn(bus, "pressure", 4) == pytest.approx(0.29)
+    assert turn(bus, "pressure", 1000) == 1.0
+    assert turn(bus, "drive", -3) == pytest.approx(0.47)
+    assert turn(bus, "drive", -1000) == 0.0
 
 
 @pytest.mark.parametrize("key, value, text", [
@@ -142,7 +146,7 @@ def test_keys_are_unique_and_every_knob_starts_in_range():
 
 def test_nothing_is_sent_while_the_bus_isnt_running(bus):
     queue = []
-    bus.adjust("pressure", 1)
+    turn(bus, "pressure", 1)
     bus.schedule_flush(queue)
     assert queue == []
 
@@ -151,15 +155,15 @@ def test_a_fast_turn_goes_in_one_send(bus):
     running(bus)
     queue = []
     for _ in range(5):
-        bus.adjust("pressure", 1)
+        turn(bus, "pressure", 1)
         bus.schedule_flush(queue)
-    bus.adjust("drive", 2)
+    turn(bus, "drive", 2)
     bus.schedule_flush(queue)
     assert len(queue) == 1
     asyncio.run(queue[0])
     bus._run.assert_awaited_once_with(*set_param_args(50, {"comp:pressure": 0.3, "sat:drive": 0.52}))
     # and once it's sent, the next change queues a new send
-    bus.adjust("drive", 1)
+    turn(bus, "drive", 1)
     bus.schedule_flush(queue)
     assert len(queue) == 2
     queue[1].close()
@@ -169,10 +173,10 @@ def test_a_failed_send_doesnt_stop_later_ones(bus):
     running(bus)
     bus._run.side_effect = OSError("no pw-cli")
     queue = []
-    bus.adjust("speed", 1)
+    turn(bus, "speed", 1)
     bus.schedule_flush(queue)
     asyncio.run(queue.pop())
-    bus.adjust("speed", 1)
+    turn(bus, "speed", 1)
     bus.schedule_flush(queue)
     assert len(queue) == 1
     queue[0].close()
@@ -244,7 +248,7 @@ def test_route_sends_a_track_in_and_the_bus_out_once_per_output(bus):
 
 
 def test_save_and_load_round_trip(bus, tmp_path):
-    bus.adjust("pressure", 10)
+    turn(bus, "pressure", 10)
     bus.save()
     assert json.loads((tmp_path / "master-bus.json").read_text())["pressure"] == 0.35
     again = MasterBus(state_path=str(tmp_path / "master-bus.json"))
@@ -277,7 +281,7 @@ def test_send_is_the_seam_a_host_can_replace(tmp_path):
 
     bus = running(PageBus(saved={}, state_path=str(tmp_path / "x.json")))
     queue = []
-    bus.adjust("drive", 1)
+    turn(bus, "drive", 1)
     bus.schedule_flush(queue)
     asyncio.run(queue.pop())
     assert sent == [{"sat:drive": 0.51}]
