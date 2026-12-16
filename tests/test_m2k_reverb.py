@@ -15,6 +15,7 @@ import pytest
 
 import engine
 from cc_client import MidiCCClient
+from osc_controls import OSCControl
 from m2k_reverb import MASTER_GAIN, PARAMS, PARAMS_BY_KEY, M2KReverb
 
 BINARY = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "engines", "m2k", "build", "m2k-jack")
@@ -34,28 +35,25 @@ def reverb(tmp_path, sent):
 
 # ------------------------------------------------------------------- the knobs
 
-def test_a_click_is_one_step_and_is_sent(reverb, sent):
-    reverb.adjust("decay", 1)
-    reverb.adjust("decay", -200)
-    reverb.adjust("decay", -1)                       # at the end already
+def test_a_new_value_is_kept_in_range_and_sent_once(reverb, sent):
+    for value in (39, 39, -5, 0):
+        reverb.set_value("decay", value)
     assert sent == [(2, 0, 39), (2, 0, 0)]
 
 
-def test_freeze_is_a_switch_and_starts_off_every_time(reverb, sent, tmp_path):
-    reverb.adjust("freeze", 1)
-    reverb.adjust("freeze", 1)
-    assert sent == [(2, 11, 127)]
-    reverb.adjust("size", 3)
+def test_freeze_starts_off_every_time(reverb):
+    reverb.set_value("freeze", 127)
+    reverb.set_value("size", 52)
     reverb.save()
     again = M2KReverb(lambda: None, state_path=reverb.state_path)
-    assert (again.positions["freeze"], again.positions["size"]) == (0, 52)
+    assert (again.values["freeze"], again.values["size"]) == (0, 52)
 
 
 @pytest.mark.parametrize("saved", ["not json", "[1]", json.dumps({"decay": "x", "size": 900, "width": None})])
 def test_an_unreadable_setting_is_the_default(tmp_path, saved):
     path = tmp_path / "m2k-reverb.json"
     path.write_text(saved)
-    positions = M2KReverb(lambda: None, state_path=str(path)).positions
+    positions = M2KReverb(lambda: None, state_path=str(path)).values
     assert positions["decay"] == 38 and positions["width"] == 64 and positions["size"] in (49, 127)
 
 
@@ -69,9 +67,9 @@ def test_send_all_sends_every_knob_and_the_master(reverb, sent):
 def test_without_a_mono2k_nothing_is_sent(tmp_path):
     reverb = M2KReverb(lambda: None, state_path=str(tmp_path / "x.json"))
     assert reverb.available is False
-    reverb.adjust("decay", 1)
+    reverb.set_value("decay", 39)
     reverb.send_all()
-    assert reverb.positions["decay"] == 39
+    assert reverb.values["decay"] == 39
 
 
 @pytest.mark.parametrize("key,position,text", [
@@ -80,7 +78,8 @@ def test_without_a_mono2k_nothing_is_sent(tmp_path):
     ("return", 0, "-inf dB"), ("return", 127, "+4.2 dB"), ("width", 0, "Mono"), ("width", 64, "100%"),
     ("freeze", 0, "Off"), ("freeze", 127, "On")])
 def test_words_on_the_push(key, position, text):
-    assert PARAMS_BY_KEY[key].text(position / 127) == text
+    knob = OSCControl(PARAMS_BY_KEY[key].knob())
+    assert knob.display_text(position) == text
 
 
 def test_goes_out_as_nrpn_bank_2():
