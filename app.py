@@ -48,6 +48,7 @@ from modes.menu_mode import MenuMode
 from modes.engine_selection_mode import EngineSelectionMode
 from modes.mixer_mode import MixerMode
 from modes.rename_mode import RenameMode
+from modes.wifi_mode import WifiMode
 from modes.mute_mode import MuteMode
 from user_interface.display_utils import show_notification
 from user_interface.recording_context import RecordingContext
@@ -268,6 +269,8 @@ class PyshaApp(object):
         self.mixer_mode = MixerMode(self, settings=settings)
         # The name editor the preset browser opens to rename a preset (not active until then)
         self.rename_mode = RenameMode(self, settings=settings)
+        # The Wi-Fi menu the About page opens (not active until then)
+        self.wifi_mode = WifiMode(self, settings=settings)
         self.settings_mode = SettingsMode(self, settings=settings)
         self.mute_mode = MuteMode(self, settings=settings) 
         overwitch_def = {

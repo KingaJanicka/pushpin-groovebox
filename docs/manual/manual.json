@@ -412,7 +412,7 @@
               "Version",
               "SW update",
               "FPS",
-              "",
+              "Wi-Fi",
               "",
               "",
               ""
@@ -420,7 +420,8 @@
           },
           "controls": {
             "upper_row_1": "Save: writes the current settings to disk.",
-            "upper_row_3": "Software update: pulls the latest Pushpin and restarts it."
+            "upper_row_3": "Software update: looks for a new release. Press again to install it; Pushpin then restarts.",
+            "upper_row_5": "Wi-Fi: pick a network with Up/Down and SELECT, and type its password. SETUP goes back."
           }
         }
       ],
