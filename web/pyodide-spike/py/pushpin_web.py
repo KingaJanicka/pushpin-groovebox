@@ -98,6 +98,7 @@ definitions.SURGE_STATE_FOLDER = f"{ROOT}/surge_state"
 import app as app_module  # noqa: E402
 import engine as engine_module  # noqa: E402
 import master_bus as master_bus_module  # noqa: E402
+import m2k_reverb as m2k_reverb_module  # noqa: E402
 
 
 SURGE_UNAVAILABLE = "only in the Raspberry Pi version"
@@ -148,6 +149,18 @@ def _reload_page():
 
 _settings_mode.restart_program = _reload_page
 _settings_mode.run_sw_update = lambda mode: _reload_page()
+
+
+def _release_name() -> str:
+    """The release build.py bundled (there's no git here to ask)."""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "release.txt")) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+_settings_mode.release_name = _release_name
 
 # Who calls time.sleep() (it blocks, or under JSPI suspends, the page): counted per caller
 _real_sleep = time.sleep
@@ -331,8 +344,10 @@ def start(root: str = ROOT) -> None:
     # The mixer's Master Comp and Master Drive pages turn the page's chain
     pysha.master_bus = PageMasterBus(state_path=os.path.join(root, "master-bus.json"))
     pysha.master_bus.send_all()
-    # ...and its MNM Reverb slot the page's mono2k
-    pysha.m2k_reverb.send_all()
+    # (Its MNM Reverb slot turns the page's mono2k. The knobs are kept with the
+    # app's own files, as the master bus's)
+    pysha.m2k_reverb = m2k_reverb_module.M2KReverb(
+        pysha.m2k_client, state_path=os.path.join(root, "m2k-reverb.json"))
 
     # Each track's OSC: answered on its out port as Surge would, into the
     # dispatcher Instrument.start() would have served
@@ -354,6 +369,7 @@ def start(root: str = ROOT) -> None:
     # The page can't play a port's MIDI until it knows the port's track: tell it first
     pushpin_bridge.set_routing(m2k_ports(), volume_node_port())
     pysha.set_main_volumes()
+    pysha.m2k_reverb.send_all()
     # As main(): each track's devices start on their init values, so the pages show what
     # the engine plays (mono2k: the machine's whole INIT sound, through the CC client).
     # run_loop() then restores the saved sounds over it.
@@ -465,6 +481,8 @@ def knob_info(encoder_name: str) -> dict | None:
     if mixer is not None and p.active_modes and p.active_modes[-1] is mixer:
         # MIX: encoder N is track N's level on the page shown, 1% a click
         index = encoders.index(encoder_name)
+        if mixer.device is not None:  # Master Comp, Master Drive, MNM Reverb: a device's knobs
+            return control_info(mixer.device, index)
         level = mixer.level(index)
         if level is None:
             return None
@@ -476,8 +494,16 @@ def knob_info(encoder_name: str) -> dict | None:
     if p.steps_held or metro.show_scale_menu or metro.disable_controls:
         return None
     try:
-        controls = p.osc_mode.get_current_instrument_device().get_visible_controls()
-        control = controls[encoders.index(encoder_name)]
+        device = p.osc_mode.get_current_instrument_device()
+    except Exception:
+        return None
+    return control_info(device, encoders.index(encoder_name))
+
+
+def control_info(device, index: int) -> dict | None:
+    """knob_info() for the ``index``th control on a device's page."""
+    try:
+        control = device.get_visible_controls()[index]
     except Exception:
         return None
     label = getattr(control, "label", "") or ""
