@@ -143,6 +143,12 @@ git clone --branch "$PUSHPIN_REF" "$PUSHPIN_REPO" "$PUSHPIN_SOURCE_PATH/pushpin-
 
 ln -s $PUSHPIN_SOURCE_PATH/pushpin-groovebox/pushpin_groovebox.conf $PIPEWIRE_CONFIGURATION_PATH/pushpin_groovebox.conf
 
+# What this image offers the app (updater.py): an update to a release that needs
+# more than that asks for a new image instead.
+cp "$PUSHPIN_SOURCE_PATH/pushpin-groovebox/scripts/image/IMAGE_VERSION" /etc/pushpin-image-version \
+    || echo "Note: this pushpin-groovebox has no IMAGE_VERSION"
+chmod 644 /etc/pushpin-image-version 2>/dev/null || true
+
 echo "Installing Pushpin deps"
 python3 -m venv $PYTHON_ENVIRONMENT_PATH/venv_pushpin_groovebox
 

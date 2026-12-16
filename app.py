@@ -20,6 +20,7 @@ import sequencer.isobar_threads  # noqa: F401  (before any Track exists: stops a
 from sequencer.scheduler import Scheduler, tune_interpreter_for_timing
 import re
 import shutdown
+import updater
 from push_connection import PushConnection
 from utilities.volume_taper import DEFAULT_TRACK_FADER, fader_to_gain, step_fader
 from ratelimit import limits
@@ -54,6 +55,8 @@ from user_interface.display_process import DisplayProcess
 from modes.external_instrument import ExternalInstrument
 from definitions import DEFAULT_GLOBAL_TEMPO
 
+# An update is fine once the app has run for this long (seconds)
+UPDATE_TRIAL = 10
 # How long the master bus may take to appear in PipeWire (seconds)
 MASTER_BUS_TIMEOUT = 10
 
@@ -141,6 +144,7 @@ class PyshaApp(object):
     log_in: logging.Logger | None = None
     # The progress bar on the Push until run_loop draws (None: not shown)
     startup_screen: StartupScreen | None = None
+    update_note: str = ""
     
     def __init__(self, show_startup_screen=False):
         if os.path.exists("settings.json"):
@@ -207,6 +211,12 @@ class PyshaApp(object):
         """Say on the Push how far starting has got (0..1)."""
         if self.startup_screen is not None:
             self.startup_screen.stage(text, fraction)
+
+    def tell_about_update(self, note):
+        """Show how an update went, now and on the settings page."""
+        if note:
+            self.update_note = note
+            self.add_display_notification(note)
 
     def finish_startup(self):
         """Take the display back from the startup screen."""
@@ -1104,6 +1114,9 @@ class PyshaApp(object):
         
         print("Pysha is running...")
         self.finish_startup()
+        self.tell_about_update(updater.take_note())      # undone, that is
+        asyncio.get_running_loop().call_later(
+            UPDATE_TRIAL, lambda: self.tell_about_update(updater.mark_started()))
         while True:
             before_draw_time = time.time()
 
