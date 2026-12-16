@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -25,6 +26,16 @@ SKIP_PREFIXES = (
     "engines/m2k/patches/", "puredata_nodes/",
 )
 SKIP_SUFFIXES = (".pdf", ".png", ".key", ".c", ".cpp", ".sh", ".md", ".txt", ".pa", ".conf")
+
+
+def newest_release() -> str:
+    """The newest finished release's tag, which the demo's About page shows."""
+    sys.path.insert(0, ROOT)
+    from updater import version_key
+
+    tags = subprocess.run(["git", "tag"], cwd=ROOT, check=True, capture_output=True, text=True).stdout.split()
+    releases = [t for t in tags if version_key(t) and "-" not in t]
+    return max(releases, key=version_key) if releases else ""
 
 
 def wanted(path: str) -> bool:
@@ -43,6 +54,7 @@ def main() -> None:
             if wanted(path) and os.path.isfile(full):
                 z.write(full, path)
                 count += 1
+        z.writestr(os.path.join("web_py", "release.txt"), newest_release())
         py = os.path.join(HERE, "py")
         for dirpath, _, names in os.walk(py):
             for name in names:

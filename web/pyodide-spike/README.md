@@ -70,7 +70,7 @@ way the hardware sends it. In the page's console, after a click:
 
 ```js
 const { features } = await import("./test/features.js");
-await features();   // -> { passed: 28, failed: [] }
+await features();   // -> { passed: 29, failed: [] }
 ```
 
 It changes and saves the demo's state; press **Forget saved state** afterwards.
