@@ -717,8 +717,9 @@ scripts/diagnostics/diagnose.sh run <cmd>  # one command on the Pi, as pushpin
   or reboot the Pi unless the user asks for that specific action.
 - Host keys change on every burn. If SSH refuses a changed key after a re-flash,
   `diagnose.sh forget` is the fix. Don't disable host-key checking.
-- `pushpin` has no sudo rights on these images. Anything that needs root goes
-  to the user.
+- `pushpin` can use sudo without a password on these images (the Wi-Fi menu,
+  `wifi.py`, depends on it). Diagnosis still doesn't: anything that needs root
+  goes to the user.
 
 ---
 

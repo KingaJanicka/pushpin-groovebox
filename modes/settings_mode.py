@@ -207,7 +207,7 @@ class SettingsMode(definitions.PyshaMode):
                 push2_python.constants.BUTTON_UPPER_ROW_4, definitions.OFF_BTN_COLOR
             )
             self.push.buttons.set_button_color(
-                push2_python.constants.BUTTON_UPPER_ROW_5, definitions.OFF_BTN_COLOR
+                push2_python.constants.BUTTON_UPPER_ROW_5, definitions.WHITE
             )
             self.push.buttons.set_button_color(
                 push2_python.constants.BUTTON_UPPER_ROW_6, definitions.OFF_BTN_COLOR
@@ -474,6 +474,10 @@ class SettingsMode(definitions.PyshaMode):
                 elif i == 3:  # FPS indicator
                     show_title(ctx, part_x, h, "FPS")
                     show_value(ctx, part_x, h, self.app.actual_frame_rate, color)
+
+                elif i == 4:
+                    show_title(ctx, part_x, h, "WI-FI")
+                    show_value(ctx, part_x, h, "Set up", color)
 
         # After drawing all labels and values, draw other stuff if required
         if self.current_page == 2:
@@ -774,6 +778,10 @@ class SettingsMode(definitions.PyshaMode):
             elif button_name == push2_python.constants.BUTTON_UPPER_ROW_3:
                 # Run software update code
                 run_sw_update(self)
+                return True
+
+            elif button_name == push2_python.constants.BUTTON_UPPER_ROW_5:
+                self.app.wifi_mode.open()
                 return True
 
 

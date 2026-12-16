@@ -7,7 +7,8 @@ that opened the editor cancels.
 Holding SHIFT shows a keyboard (a grid of every character, as Elektron's
 naming screens have): the arrows move around it while SHIFT is held, and
 letting go of SHIFT types the highlighted character at the cursor and moves
-the cursor on to the next position.
+the cursor on to the next position. The first knob does the same as Up/Down, and
+as Left/Right on the keyboard, but faster.
 
 Whoever opens the editor (``RenameMode.start``) gets the new name through
 ``on_confirm``, which returns None when it's done, or a message to show (the
@@ -36,13 +37,26 @@ KEYBOARD = [
 ]
 SPACE_LABEL = "SPC"
 
+# Everything a Wi-Fi password can have: more than a preset's file name may
+PASSWORD_KEYBOARD = [
+    list("ABCDEFGHIJKL"),
+    list("MNOPQRSTUVWX"),
+    list("YZabcdefghij"),
+    list("klmnopqrstuv"),
+    list("wxyz01234567"),
+    list("89-+_.#&()!?"),
+    list("@$%*/\\:;,=<>"),
+    list("\"'`^~|[]{}") + [" ", ""],
+]
+
 B = push2_python.constants
 
 
 class NameEditor:
     """The text and the cursor; the Push buttons call these."""
 
-    def __init__(self, text: str = "", max_length: int = MAX_LENGTH) -> None:
+    def __init__(self, text: str = "", max_length: int = MAX_LENGTH, charset: str = CHARSET) -> None:
+        self.charset = charset
         # Characters the charset lacks can't be typed; keep them as they are
         self.chars = list(text[:max_length]) or [" "]
         self.cursor = 0
@@ -68,10 +82,10 @@ class NameEditor:
 
     def change(self, step: int) -> None:
         current = self.chars[self.cursor]
-        i = CHARSET.find(current)
+        i = self.charset.find(current)
         if i < 0:
             i = 0 if step > 0 else 1
-        self.chars[self.cursor] = CHARSET[(i + step) % len(CHARSET)]
+        self.chars[self.cursor] = self.charset[(i + step) % len(self.charset)]
 
     def type(self, ch: str) -> None:
         """Put ``ch`` at the cursor and move on (at the last allowed place, stay)."""
@@ -87,26 +101,32 @@ class NameEditor:
 
 
 class Keyboard:
-    """Where the highlight is on KEYBOARD; the arrows wrap around its edges."""
+    """Where the highlight is on the keyboard; the arrows wrap around its edges."""
 
-    def __init__(self) -> None:
+    def __init__(self, layout: list[list[str]] = KEYBOARD) -> None:
+        self.layout = layout
         self.row = 0
         self.col = 0
 
     @property
     def char(self) -> str:
-        return KEYBOARD[self.row][self.col]
+        return self.layout[self.row][self.col]
 
     def move(self, d_row: int, d_col: int) -> None:
-        rows, cols = len(KEYBOARD), len(KEYBOARD[0])
+        rows, cols = len(self.layout), len(self.layout[0])
         for _ in range(rows * cols):              # (skip empty cells)
             self.row = (self.row + d_row) % rows
             self.col = (self.col + d_col) % cols
             if self.char != "":
                 return
 
+    def step(self, count: int) -> None:
+        """Along the rows, from the end of one to the start of the next."""
+        places = [(r, c) for r, row in enumerate(self.layout) for c, ch in enumerate(row) if ch != ""]
+        self.row, self.col = places[(places.index((self.row, self.col)) + count) % len(places)]
+
     def go_to(self, ch: str) -> None:
-        for r, row in enumerate(KEYBOARD):
+        for r, row in enumerate(self.layout):
             if ch in row:
                 self.row, self.col = r, row.index(ch)
                 return
@@ -115,6 +135,7 @@ class Keyboard:
 class RenameMode(definitions.PyshaMode):
     editor: NameEditor | None = None
     keyboard: Keyboard | None = None              # open while not None
+    layout: list[list[str]] = KEYBOARD
     title = ""
     message = ""
     on_confirm: Callable[[str], str | None] | None = None
@@ -123,10 +144,13 @@ class RenameMode(definitions.PyshaMode):
     def get_settings_to_save(self) -> dict[str, Any]:
         return {}
 
-    def start(self, title: str, name: str, on_confirm: Callable[[str], str | None], cancel_button: str) -> None:
+    def start(self, title: str, name: str, on_confirm: Callable[[str], str | None], cancel_button: str,
+              keyboard: list[list[str]] = KEYBOARD, max_length: int = MAX_LENGTH) -> None:
         """Open the editor on ``name``; ``cancel_button`` (the button that opened it) closes it."""
         self.title = title
-        self.editor = NameEditor(name)
+        self.layout = keyboard
+        charset = CHARSET if keyboard is KEYBOARD else " " + "".join(ch for row in keyboard for ch in row).replace(" ", "")
+        self.editor = NameEditor(name, max_length, charset)
         self.keyboard = None
         self.message = ""
         self.on_confirm = on_confirm
@@ -145,7 +169,7 @@ class RenameMode(definitions.PyshaMode):
     def confirm(self) -> None:
         name = self.editor.text.strip() if self.editor else ""
         if not name:
-            self.message = "A name can't be empty"
+            self.message = "Type something first" if self.layout is PASSWORD_KEYBOARD else "A name can't be empty"
             return
         result = self.on_confirm(name) if self.on_confirm else None
         if result:
@@ -154,7 +178,7 @@ class RenameMode(definitions.PyshaMode):
         self.close()
 
     def open_keyboard(self) -> None:
-        self.keyboard = Keyboard()
+        self.keyboard = Keyboard(self.layout)
         # start on the character under the cursor, so a small fix is a short trip
         self.keyboard.go_to(self.editor.chars[self.editor.cursor] if self.editor else "A")
 
@@ -229,6 +253,12 @@ class RenameMode(definitions.PyshaMode):
         return True
 
     def on_encoder_rotated(self, encoder_name: str, increment: int) -> bool:
+        if self.editor is not None and encoder_name == B.ENCODER_TRACK1_ENCODER:
+            if self.keyboard is not None:
+                self.keyboard.step(increment)
+            else:
+                self.editor.change(increment)
+            self.message = ""
         return True
 
     def on_pad_pressed(self, pad_n, pad_ij, velocity) -> bool:
@@ -240,8 +270,10 @@ class RenameMode(definitions.PyshaMode):
     # ------------------------------------------------------------- drawing
 
     def _draw_name(self, ctx: Any, x0: int, y0: int, cell: int, height: int, font: int) -> None:
-        for i, ch in enumerate(self.editor.chars):
-            x = x0 + i * cell
+        # As much as fits, around the cursor
+        first = max(0, min(self.editor.cursor - MAX_LENGTH // 2, len(self.editor.chars) - MAX_LENGTH))
+        for i, ch in list(enumerate(self.editor.chars))[first:first + MAX_LENGTH]:
+            x = x0 + (i - first) * cell
             if i == self.editor.cursor:
                 ctx.set_source_rgb(*definitions.get_color_rgb_float(definitions.YELLOW))
                 ctx.rectangle(x, y0, cell - 2, height)
@@ -254,9 +286,9 @@ class RenameMode(definitions.PyshaMode):
             ctx.show_text(ch if ch != " " else "_" if i == self.editor.cursor else " ")
 
     def _draw_keyboard(self, ctx: Any, w: int) -> None:
-        cols = len(KEYBOARD[0])
-        cell_w, cell_h, y0 = w // cols, 21, 30
-        for r, row in enumerate(KEYBOARD):
+        rows, cols = len(self.layout), len(self.layout[0])
+        cell_w, cell_h, y0 = w // cols, min(21, 128 // rows), 30
+        for r, row in enumerate(self.layout):
             for c, ch in enumerate(row):
                 if ch == "":
                     continue
@@ -270,8 +302,8 @@ class RenameMode(definitions.PyshaMode):
                 else:
                     ctx.set_source_rgb(*definitions.get_color_rgb_float(definitions.GRAY_LIGHT))
                 label = SPACE_LABEL if ch == " " else ch
-                ctx.set_font_size(13 if ch == " " else 17)
-                ctx.move_to(x + cell_w / 2 - (14 if ch == " " else 5), y + 16)
+                ctx.set_font_size(13 if ch == " " else min(17, cell_h - 2))
+                ctx.move_to(x + cell_w / 2 - (14 if ch == " " else 5), y + cell_h - 5)
                 ctx.show_text(label)
 
     def update_display(self, ctx: Any, w: int, h: int) -> None:
@@ -310,5 +342,7 @@ class RenameMode(definitions.PyshaMode):
             ctx.show_text(self.message)
         ctx.set_source_rgb(*definitions.get_color_rgb_float(definitions.GRAY_LIGHT))
         ctx.move_to(12, 145)
-        ctx.show_text("hold SHIFT keyboard   < > move   Up/Down letter   DELETE remove   SELECT save   red button cancel")
+        done = "join" if self.layout is PASSWORD_KEYBOARD else "save"
+        ctx.show_text(f"hold SHIFT keyboard   < > move   Up/Down or knob 1 letter   DELETE remove   SELECT {done}   "
+                      "red button cancel")
         ctx.restore()
