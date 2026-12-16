@@ -48,6 +48,7 @@ def pysha(no_sleep, monkeypatch):
     a.master_bus = MagicMock()
     a.master_bus.start = step("bus start")
     a.master_bus.find_ports.return_value = True
+    a.m2k_reverb = MagicMock()
     a.start_pd_node = step("pd start")
     a.get_pipewire_config = step("pw-dump")
     a.disconnect_links_from_volume_node = step("unlink")

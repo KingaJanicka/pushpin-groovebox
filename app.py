@@ -30,6 +30,8 @@ from pythonosc.osc_server import AsyncIOOSCUDPServer
 from pythonosc.dispatcher import Dispatcher
 
 from engine import disconnectPipewireLink, puredata_args, spawn_logged
+from engine import MONO2K_ENGINE, route_m2k_return
+from m2k_reverb import M2KReverb
 from master_bus import MasterBus
 from startup_screen import StartupScreen, first_boot_pending, run_first_boot
 from modes.melodic_mode import MelodicMode
@@ -147,6 +149,7 @@ class PyshaApp(object):
     # The progress bar on the Push until run_loop draws (None: not shown)
     startup_screen: StartupScreen | None = None
     update_note: str = ""
+    m2k_reverb: M2KReverb | None = None
     
     def __init__(self, show_startup_screen=False):
         if os.path.exists("settings.json"):
@@ -202,6 +205,8 @@ class PyshaApp(object):
         # Every track summed through a compressor and saturation
         # (the mixer's Master Comp and Master Drive pages turn its knobs)
         self.master_bus = MasterBus()
+        # The Monomachine tracks' reverb (the mixer's MNM Reverb slot)
+        self.m2k_reverb = M2KReverb(self.m2k_client)
         self.init_push()
         if show_startup_screen and self.use_push2_display:
             self.startup_screen = StartupScreen(self._display_process, self.push)
@@ -1299,7 +1304,19 @@ class PyshaApp(object):
     
         # print("disconnected __________")
     
+    def m2k_client(self):
+        """The MIDI client of the first track that can play mono2k, or None."""
+        for instrument in getattr(self, "instruments", {}).values():
+            voice = instrument.voices.get(MONO2K_ENGINE)
+            if voice is not None:
+                return voice.osc.get("client")
+        return None
+
     def set_main_volumes(self, *args):
+        # The MNM Reverb doesn't pass the volume node the tracks' gains are on
+        reverb = getattr(self, "m2k_reverb", None)
+        if reverb is not None:
+            reverb.set_master_gain(fader_to_gain(self.master_volume))
         # TODO: need to make a client for all them nodes
         # This is done in instrument, just copy
         for idx, instrument in enumerate(self.instruments):
@@ -1571,6 +1588,8 @@ async def main():
         app.queue.append(app.instruments[instrument].init_devices_sync())
         # The clock goes to each Surge port, as before
         app.global_timeline.add_output_device(app.instruments[instrument].surge_midi_out_device)
+    await route_m2k_return(app)
+    app.m2k_reverb.send_all()
     # ...and to one mono2k port: m2k-jack's tempo (after the routing, which may drop a mono2k voice)
     m2k_clock = mono2k_clock_port(app.instruments)
     if m2k_clock is not None:

@@ -82,16 +82,20 @@ def test_device_button_on_device_pages_changes_nothing(app):
     app.toggle_preset_selection_mode.assert_not_called()
 
 
-def test_device_button_lit_only_over_mixer_or_presets(app, push):
+def test_the_tab_on_the_display_is_bright_and_the_other_two_dim(app, push):
     import definitions
-    from modes.main_controls_mode import DEVICE_BUTTON
+    from modes.main_controls_mode import BROWSE_BUTTON, DEVICE_BUTTON, MIX_BUTTON
 
     mode = make_mode(app)
-    app.is_mode_active.side_effect = _active(app.mixer_mode)
-    mode.update_buttons()
-    push.buttons.set_button_color.assert_any_call(DEVICE_BUTTON, definitions.WHITE)
-
-    push.buttons.set_button_color.reset_mock()
-    app.is_mode_active.side_effect = _active()
-    mode.update_buttons()
-    push.buttons.set_button_color.assert_any_call(DEVICE_BUTTON, definitions.OFF_BTN_COLOR)
+    for active, bright in (
+        ([], DEVICE_BUTTON),
+        ([app.mixer_mode], MIX_BUTTON),
+        ([app.preset_selection_mode], BROWSE_BUTTON),
+        ([app.mixer_mode, app.preset_selection_mode], MIX_BUTTON),        # the mixer is on top
+    ):
+        push.buttons.set_button_color.reset_mock()
+        app.is_mode_active.side_effect = _active(*active)
+        mode.update_buttons()
+        shown = {c.args[0]: c.args[1] for c in push.buttons.set_button_color.call_args_list}
+        for button in (DEVICE_BUTTON, MIX_BUTTON, BROWSE_BUTTON):
+            assert shown[button] == (definitions.WHITE if button == bright else definitions.OFF_BTN_COLOR)

@@ -67,17 +67,18 @@ class MainControlsMode(definitions.PyshaMode):
         else:
             self.push.buttons.set_button_color(SETUP_BUTTON, definitions.OFF_BTN_COLOR)
 
-        # Preset selection mode
-        if self.app.is_mode_active(self.app.preset_selection_mode):
-            self.push.buttons.set_button_color(BROWSE_BUTTON, definitions.BLACK)
-            self.push.buttons.set_button_color(
-                BROWSE_BUTTON,
-                definitions.WHITE,
-                animation=definitions.DEFAULT_ANIMATION,
-            )
+        # Device, Mix and Browse are tabs: the one on the display is bright, the
+        # other two dim. The mixer opens over the presets.
+        if self.app.is_mode_active(self.app.mixer_mode):
+            shown = MIX_BUTTON
+        elif self.app.is_mode_active(self.app.preset_selection_mode):
+            shown = BROWSE_BUTTON
         else:
-            self.push.buttons.set_button_color(BROWSE_BUTTON, definitions.OFF_BTN_COLOR)
-            
+            shown = DEVICE_BUTTON
+        for button in (DEVICE_BUTTON, MIX_BUTTON, BROWSE_BUTTON):
+            self.push.buttons.set_button_color(
+                button, definitions.WHITE if button == shown else definitions.OFF_BTN_COLOR)
+
         # Clip selection mode
         if self.app.is_mode_active(self.app.clip_selection_mode):
             self.push.buttons.set_button_color(SESSION_BUTTON, definitions.BLACK)
@@ -118,28 +119,6 @@ class MainControlsMode(definitions.PyshaMode):
                 )
         else:
             self.push.buttons.set_button_color(ADD_DEVICE_BUTTON, definitions.BLACK)
-
-        # Mixer (MIX): blinking while it's open
-        if self.app.is_mode_active(self.app.mixer_mode):
-            self.push.buttons.set_button_color(
-                MIX_BUTTON,
-                definitions.WHITE,
-                animation=definitions.DEFAULT_ANIMATION,
-            )
-        else:
-            self.push.buttons.set_button_color(
-                MIX_BUTTON,
-                definitions.OFF_BTN_COLOR,
-                push2_constants.ANIMATION_STATIC,
-            )
-
-        # Device: lit while it has somewhere to go back from (mixer or presets)
-        if self.app.is_mode_active(self.app.mixer_mode) or self.app.is_mode_active(
-            self.app.preset_selection_mode
-        ):
-            self.push.buttons.set_button_color(DEVICE_BUTTON, definitions.WHITE)
-        else:
-            self.push.buttons.set_button_color(DEVICE_BUTTON, definitions.OFF_BTN_COLOR)
 
         # Engine selection (ADD TRACK): blinking while its menu is open
         if self.app.is_mode_active(self.app.engine_selection_mode):

@@ -81,8 +81,9 @@ stock core they work on the whole mix, here only on the return.
 
 Every pair connects to the first two physical playback ports when the process
 starts, as Surge's do (`--no-audio-connect` to skip). pushpin then moves each
-of its mono2k tracks onto its volume node input. The return stays on the
-physical outputs.
+of its mono2k tracks onto its volume node input. The return goes into the
+master bus (`engine.route_m2k_return`), or stays on the physical outputs if the
+bus isn't running.
 
 `--enable 1,3` (or `none`) turns tracks on; without it all eight are on. An
 off track ignores notes and falls silent (CC 9 turns it on and off later), so
@@ -116,6 +117,7 @@ a pushpin track that plays Surge can stay connected to its MONO2K track.
 | **NRPN 1:88** | the feedback's EQ switch, pushpin's addition: 64–127 on (the INIT's; flat at EQG 64 anyway, so a sound saved before the switch keeps its EQ), 0–63 off: bypassed, EQF and EQG kept |
 | **NRPN 1:87** | the feedback's TRACK, pushpin's addition: the track it's taken from (SOURCE is where on it), 0 the track's own (the INIT's), 1–8 track 1–8, as pushpin sends an LFO's TRCK. DEST stays this track's AMP IN, parameter or OSC FM, so a track's FEEDBACK page says what comes into it, and any number of tracks can take from one. It comes back one sample later, whatever order the tracks render in, so two tracks can feed each other. Into AMP IN it goes through this track's own chain and amp, so it's heard only while this track plays a note; OSC, FILT and AMP are only taken while the track they're taken from plays |
 | **NRPN 1:84** | FX-FM's CARRIER, pushpin's addition (`patches/0005-fx-fm-machine.patch`): 0–63 the carrier on the track's own note, 64–127 on the track before's pitch (its note, glide and PTCH, plus this track's PTCH, the carrier's interval to the modulator). A machine's INIT sets it to the track's own note |
+| **NRPN 2:0–12** | the reverb every track sends to (pushpin's MNM Reverb pages), so the same on any track's port: 0 DECAY (MONO2K's DCAY, 0 off), 1 DAMPING (DAMP), 2 SIZE, 3 PRE-DELAY (0–250 ms), 4 LOW CUT (0 off, else 20 Hz–1 kHz, 12 dB an octave), 5 MODULATION, 6 SHIMMER, 7 RETURN (100: 0 dB), 8 WIDTH (64: as it is, 0 mono), 9 DUCK (by the MONO2K tracks), 10 CRUNCH (ADPC), 11 FREEZE (64–127: the tail held, the input shut), 12 the master volume's gain. SIZE, MODULATION, SHIMMER and FREEZE are `patches/0008-reverb-controls.patch`: MONO2K sets the first two from DCAY and has the octave only in PERFORM's SHIMMER, whose share is kept under what the lines lose a pass, or it would grow without end. As they start, the return is the same to the bit as without them |
 | clock | the tempo MONO2K times its LFOs (SPD), delays (DTIM) and AMP HOLD by: averaged over up to four beats, changed only past 0.25 % (pushpin's clock jitters; a moving delay time glides); a jump over 2 % starts the average over from the last beat. On any track's port, the first that sends it. MONO2K's sequencer stays stopped |
 | start, continue | the LFOs on FREE back to their PHAS, so they line up with PLAY (the others restart on notes) |
 | stop | ignored (the last tempo stays) |
