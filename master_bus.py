@@ -70,6 +70,11 @@ class MasterParam:
     default: float      # all run 0..1
     unit: str = "%"     # "%", or "gain": Pressure5's Output, (2 x value)^2, shown in dB
 
+    def knob(self) -> dict[str, Any]:
+        """Its knob, as a device definition's control."""
+        return {"$type": "control-range", "label": self.label, "address": f"/{self.key}", "min": 0.0, "max": 1.0,
+                "step": STEP, "value_table": [self.text(i * STEP) for i in range(round(1 / STEP) + 1)]}
+
     def clamp(self, value: float) -> float:
         return min(max(float(value), 0.0), 1.0)
 
@@ -98,6 +103,9 @@ DRIVE_PARAMS = (
     MasterParam("drive_mix", "Mix", "sat:effect", 0.5),
 )
 PARAMS = COMP_PARAMS + DRIVE_PARAMS
+# The mixer's Master Comp and Master Drive, as a synth's devices are defined
+COMP_DEVICE = {"name": "Master Comp", "controls": [p.knob() for p in COMP_PARAMS]}
+DRIVE_DEVICE = {"name": "Master Drive", "controls": [p.knob() for p in DRIVE_PARAMS]}
 PARAMS_BY_KEY = {p.key: p for p in PARAMS}
 
 
@@ -303,10 +311,6 @@ class MasterBus:
                 await self._link(self.outputs[channel], sink)
 
     # ------------------------------------------------------------ the knobs
-
-    def adjust(self, key: str, increment: int) -> float:
-        """Turn knob ``key`` by ``increment`` encoder clicks; returns its new value."""
-        return self.set_value(key, self.values[key] + increment * STEP)
 
     def set_value(self, key: str, value: float) -> float:
         p = PARAMS_BY_KEY[key]

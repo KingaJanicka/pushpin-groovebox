@@ -1,8 +1,9 @@
 """MNM Reverb: the one reverb every Monomachine (mono2k) track sends to.
 
-m2k-jack plays it (engines/m2k/README.md, NRPN 2); this keeps its knobs, which
-the mixer's MNM Reverb slot turns (two pages), and sends them. They can go out on
-any track's mono2k MIDI port: there's one reverb, so the first track's is used.
+m2k-jack plays it (engines/m2k/README.md, NRPN 2); this keeps its knobs and sends
+them. The mixer's MNM Reverb slot shows them, as a device like a synth's
+(``DEVICE``). They can go out on any track's mono2k MIDI port: there's one
+reverb, so the first track's is used.
 
 Each knob is 0..127, as mono2k's own are. As they start, the reverb sounds as it
 did before it had any.
@@ -60,12 +61,14 @@ class ReverbParam:
     switch: bool = False                # off (0) or on (127)
     saved: bool = True
 
-    def text(self, value: float) -> str:
-        """``value`` (0..1) as the Push shows it."""
-        return self.words(value * TOP)
+    def knob(self) -> dict[str, Any]:
+        """Its knob, as a device definition's control."""
+        return {"$type": "control-range", "label": self.label, "address": f"/{self.key}", "min": 0, "max": TOP,
+                "step": TOP if self.switch else 1,
+                "value_table": [self.words(p) for p in ((0, TOP) if self.switch else range(TOP + 1))]}
 
 
-PARAMS_1 = (
+PARAMS = (
     ReverbParam("decay", "Decay", 0, 38, _decay),
     ReverbParam("damping", "Damping", 1, 92),
     ReverbParam("size", "Size", 2, 49),
@@ -74,16 +77,15 @@ PARAMS_1 = (
     ReverbParam("modulation", "Modulation", 5, 41),
     ReverbParam("shimmer", "Shimmer", 6, 0),
     ReverbParam("return", "Return", 7, 100, _return),
-)
-PARAMS_2 = (
+    # (the second page)
     ReverbParam("width", "Width", 8, 64, _width),
     ReverbParam("duck", "Duck", 9, 0),
     ReverbParam("crunch", "Crunch", 10, 0),
     # A tail held from the last time would start out of nowhere: never saved
     ReverbParam("freeze", "Freeze", 11, 0, lambda p: "On" if p else "Off", switch=True, saved=False),
 )
-PARAMS = PARAMS_1 + PARAMS_2
 PARAMS_BY_KEY = {p.key: p for p in PARAMS}
+DEVICE = {"name": "MNM Reverb", "controls": [p.knob() for p in PARAMS]}
 # Not a knob: the master volume, which the reverb doesn't pass on its way out
 MASTER_GAIN = 12
 
@@ -95,10 +97,10 @@ class M2KReverb:
         self.state_path = state_path or os.path.join(state_dir(), "m2k-reverb.json")
         self.master_gain = 1.0
         saved = self._load()
-        self.positions: dict[str, int] = {}
+        self.values: dict[str, int] = {}
         for p in PARAMS:
             value = saved.get(p.key) if p.saved else None
-            self.positions[p.key] = min(max(value, 0), TOP) if type(value) is int else p.default
+            self.values[p.key] = min(max(value, 0), TOP) if type(value) is int else p.default
 
     def _load(self) -> dict[str, Any]:
         try:
@@ -112,7 +114,7 @@ class M2KReverb:
         try:
             os.makedirs(os.path.dirname(self.state_path), exist_ok=True)
             with open(self.state_path, "w") as f:
-                json.dump({p.key: self.positions[p.key] for p in PARAMS if p.saved}, f, indent=1)
+                json.dump({p.key: self.values[p.key] for p in PARAMS if p.saved}, f, indent=1)
         except OSError as e:
             logger.warning("MNM Reverb: could not save %s (%s)", self.state_path, e)
 
@@ -121,18 +123,12 @@ class M2KReverb:
         """Whether there's a mono2k to play it."""
         return self._client() is not None
 
-    @property
-    def values(self) -> dict[str, float]:
-        """Every knob as 0..1, as the mixer draws them."""
-        return {key: position / TOP for key, position in self.positions.items()}
-
-    def adjust(self, key: str, increment: int) -> None:
-        """Turn a knob by ``increment`` clicks, and send it."""
-        p = PARAMS_BY_KEY[key]
-        position = (TOP if increment > 0 else 0) if p.switch else min(max(self.positions[key] + increment, 0), TOP)
-        if position != self.positions[key]:
-            self.positions[key] = position
-            self._send(p.number, position)
+    def set_value(self, key: str, position: float) -> None:
+        """Set a knob (0..127), and send it."""
+        position = min(max(round(position), 0), TOP)
+        if position != self.values[key]:
+            self.values[key] = position
+            self._send(PARAMS_BY_KEY[key].number, position)
 
     def set_master_gain(self, gain: float) -> None:
         if gain != self.master_gain:
@@ -142,7 +138,7 @@ class M2KReverb:
     def send_all(self) -> None:
         """Everything, to an m2k-jack that just started."""
         for p in PARAMS:
-            self._send(p.number, self.positions[p.key])
+            self._send(p.number, self.values[p.key])
         self._send(MASTER_GAIN, self.master_gain * TOP)
 
     def _send(self, number: int, value: float) -> None:
