@@ -6,6 +6,8 @@ import sys
 import psutil
 import traceback
 
+import shutdown
+import updater
 from user_interface.display_utils import show_title, show_value, draw_text_at
 
 
@@ -34,7 +36,8 @@ class SettingsMode(definitions.PyshaMode):
     current_page = 0
     n_pages = 3
     encoders_state = {}
-    is_running_sw_update = False
+    update_button = None        # updater.UpdateButton, from the first press on
+    installed_version = None
 
     def move_to_next_page(self):
         self.app.buttons_need_update = True
@@ -53,6 +56,8 @@ class SettingsMode(definitions.PyshaMode):
 
     def activate(self):
         self.current_page = 0
+        if self.installed_version is None:
+            self.installed_version = release_name()
         self.update_buttons()
 
     def deactivate(self):
@@ -461,18 +466,22 @@ class SettingsMode(definitions.PyshaMode):
 
                 elif i == 1:  # definitions.VERSION info
                     show_title(ctx, part_x, h, "VERSION")
-                    show_value(ctx, part_x, h, "Pysha " + definitions.VERSION, color)
+                    show_value(ctx, part_x, h, self.installed_version or "Pysha " + definitions.VERSION, color)
 
                 elif i == 2:  # Software update
                     show_title(ctx, part_x, h, "SW UPDATE")
-                    if self.is_running_sw_update:
-                        show_value(ctx, part_x, h, "Running... ", color)
 
                 elif i == 3:  # FPS indicator
                     show_title(ctx, part_x, h, "FPS")
                     show_value(ctx, part_x, h, self.app.actual_frame_rate, color)
 
         # After drawing all labels and values, draw other stuff if required
+        if self.current_page == 2:
+            # SW UPDATE's status: across the page, so after every column's background
+            status = self.update_button.status if self.update_button else self.app.update_note
+            if status:
+                draw_text_at(ctx, 3, 80, status, 18)
+
         if self.current_page == 0:  # Performance settings
 
             # Draw polyAT velocity curve
@@ -764,8 +773,7 @@ class SettingsMode(definitions.PyshaMode):
 
             elif button_name == push2_python.constants.BUTTON_UPPER_ROW_3:
                 # Run software update code
-                self.is_running_sw_update = True
-                run_sw_update()
+                run_sw_update(self)
                 return True
 
 
@@ -783,12 +791,36 @@ def restart_program():
     os.execl(python, python, *sys.argv)
 
 
-def run_sw_update():
-    """Runs "git pull" in the current directory to retrieve latest code, then restart process"""
-    print("Running SW update...")
-    print("- installing dependencies")
-    os.system("pip3 install -r requirements.txt --no-cache")
-    print("- pulling from repository")
-    os.system("git pull")
-    print("- restarting process")
+def release_name():
+    """The installed release's tag; "" on a development copy."""
+    try:
+        return updater.current_tag() or ""
+    except Exception:          # no git
+        return ""
+
+
+def run_sw_update(mode):
+    """SW UPDATE pressed (updater.py): first look for a release, then install it."""
+    if mode.update_button is None:
+        mode.update_button = updater.UpdateButton(
+            # From the updater's thread: the main loop runs it between frames
+            restart=lambda update: mode.app.queue.append(finish_sw_update(mode, update)))
+    mode.update_button.press()
+
+
+async def finish_sw_update(mode, update):
+    """Save everything, switch to the new release and restart into it. Without an
+    await, so that nothing is saved to the old files in between."""
+    shutdown.save_on_exit(mode.app)
+    try:
+        update.switch()
+    except Exception as e:
+        traceback.print_exc()
+        mode.update_button.say(str(e) if isinstance(e, updater.UpdateError)
+                               else "The update failed. The old version is back")
+        return
+    print(f"Updated to {update.new}, restarting")
+    if os.environ.get("INVOCATION_ID"):
+        # Run by systemd: it stops the synths too, then starts the new version
+        shutdown.exit_after_crash()
     restart_program()

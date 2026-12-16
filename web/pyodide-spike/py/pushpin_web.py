@@ -147,7 +147,7 @@ def _reload_page():
 
 
 _settings_mode.restart_program = _reload_page
-_settings_mode.run_sw_update = _reload_page
+_settings_mode.run_sw_update = lambda mode: _reload_page()
 
 # Who calls time.sleep() (it blocks, or under JSPI suspends, the page): counted per caller
 _real_sleep = time.sleep

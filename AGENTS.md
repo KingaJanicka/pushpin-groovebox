@@ -86,6 +86,16 @@ GitHub's limit is 2 GiB per file, so the build fails if the image outgrows it.
 PRs that touch the image scripts, and manual runs of the workflow, build the
 image and report its size without publishing.
 
+On the Pi, Setup → About → SW UPDATE installs the newest release that has an
+image (`updater.py`). Two things to keep up:
+
+- **New saved files.** When the app starts saving to another file in the
+  checkout, add it to `updater.USER_FILES`, or updates stop on it.
+- **System changes.** An update only replaces the app, its Python packages and
+  m2k-jack. When a release can't run without something else the image installs
+  (an apt package, a service), raise `scripts/image/IMAGE_VERSION`: Pis with an
+  older image are then told to flash.
+
 On a fresh image's first boot, sdm's first-boot service sets the system up and
 restarts the Pi. Until then the app only shows a "Setting up for the first
 time" page (`startup_screen.py`), which goes by that service being enabled and
