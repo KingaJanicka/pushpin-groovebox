@@ -200,3 +200,28 @@ def test_device_menu_lists_a_slots_devices_by_name_as_pushpin_does():
         for keys in engine["slots"].values():
             labels = [devices["devices"][k]["label"] for k in keys]
             assert labels == sorted(labels)
+
+
+def test_every_overlay_the_manual_describes_can_be_opened():
+    """An overlay in manual.json is one manual.js opens (a press sets
+    state.overlay to it), not only text: MIX's mixer was described but did
+    nothing when pressed."""
+    script = (ROOT / "docs" / "assets" / "manual.js").read_text()
+    for name in load_manual()["overlays"]:
+        assert re.search(rf'state\.overlay\s*=[^;]*"{name}"|"overlay:{name}"', script), name
+
+
+def test_the_mixer_has_the_apps_slots_and_knobs():
+    """docs/manual: MixerMode's five slots in order, the knob slots with the
+    master bus's and the reverb's own knobs."""
+    import ast
+
+    tree = ast.parse((ROOT / "modes" / "mixer_mode.py").read_text())
+    names = next(ast.literal_eval(n.value) for n in tree.body
+                 if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", None) == "PAGE_NAMES")
+    pages = load_manual()["overlays"]["mixer"]["pages"]
+    assert [p["name"] for p in pages] == names
+    devices = json.loads((ROOT / "docs" / "manual" / "devices.json").read_text())
+    assert [d["label"] for d in devices["mixer"]] == names[2:]
+    for page, device in zip(pages[2:], devices["mixer"]):
+        assert page["display"]["labels"] == [c["label"] if c else "" for c in device["pages"][0]], page["name"]

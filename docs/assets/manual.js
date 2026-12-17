@@ -164,6 +164,8 @@
     layer: "gate",         // the sequencer layer
     overlay: null,         // settings | device_menu | engine_menu | scale_menu | rename
     settingsPage: 0,
+    mixerSlot: 0,          // MixerMode.page: Synth, Post-fader, Master Comp, Master Drive, MNM Reverb
+    mixerPages: [0, 0, 0, 0, 0],   // the page each knob slot is on
     track: 0,
     held: { shift: false, select: false },
     playing: false,
@@ -244,8 +246,16 @@
   function overlayData() {
     if (!state.overlay) return null;
     const o = data.overlays[state.overlay];
-    return state.overlay === "settings" ? Object.assign({}, o, o.pages[state.settingsPage]) : o;
+    if (state.overlay === "settings") return Object.assign({}, o, o.pages[state.settingsPage]);
+    if (state.overlay === "mixer") return Object.assign({}, o, o.pages[state.mixerSlot]);
+    return o;
   }
+  // The mixer's slot shown when it's a knob page (Master Comp, Master Drive,
+  // MNM Reverb: MixerMode.device), else null for the Synth and Post-fader faders
+  const mixerDevice = () => (state.mixerSlot >= 2 ? devices.mixer[state.mixerSlot - 2] : null);
+  // MixerMode's two fader slots read the track bar's numbers: Trk 1 80 / 100 is
+  // [post-fader, synth]
+  const MIXER_VOLUME = [1, 0];             // slot -> index in screens.track_volumes
 
   // What a control does right now
   function helpFor(id) {
@@ -528,6 +538,38 @@
       if (id === "shift") { state.held.shift = !state.held.shift; return render(); }
       return render();
     }
+    // MIX opens and closes the mixer over whatever is shown (PyshaApp.toggle_mixer_mode)
+    if (id === "mix") {
+      state.overlay = o === "mixer" ? null : "mixer";
+      return render();
+    }
+    if (o === "mixer") {
+      // MixerMode.on_button_pressed
+      const dev = mixerDevice(), up = /^upper_row_(\d)$/.exec(id);
+      if (up) {
+        const slot = +up[1] - 1;
+        if (slot === state.mixerSlot && dev) {
+          // the slot again: its other page (as a synth's device: previous, else next)
+          const n = dev.pages.length, pg = state.mixerPages[slot];
+          state.mixerPages[slot] = pg > 0 ? pg - 1 : pg + 1 < n ? pg + 1 : 0;
+        } else if (slot < data.overlays.mixer.pages.length) {
+          state.mixerSlot = slot;
+          state.mixerPages[slot] = 0;
+        }
+        return render();
+      }
+      if (id === "page_left" || id === "page_right") {
+        if (dev) {
+          const pg = state.mixerPages[state.mixerSlot] + (id === "page_left" ? -1 : 1);
+          if (pg >= 0 && pg < dev.pages.length) state.mixerPages[state.mixerSlot] = pg;
+        }
+        return render();
+      }
+      if (id === "left" || id === "right") return render();     // one row of slots: nothing to switch to
+      if (id === "device" || (id === "browse" && state.mode === "presets")) { closeOverlay(); return render(); }
+      // A button that opens another mode closes the mixer, then does its own job
+      if (["note", "session", "mute", "browse", "setup", "add_track", "add_device"].includes(id)) closeOverlay();
+    }
     if (o === "device_menu") {
       const choices = slotChoices(), step = { left: -1, right: 1, up: -8, down: 8 }[id];
       if (step && state.menuIndex + step >= 0 && state.menuIndex + step < choices.length) { state.menuIndex += step; return render(); }
@@ -668,6 +710,23 @@
       return drawScreen();
     }
     const kind = state.overlay ? overlayData().screen : modeData().screen;
+    if (m && kind === "mixer") {
+      // MixerMode.on_encoder_rotated: track N's level on a fader slot, or the knob on a knob slot
+      e.preventDefault();
+      const i = +m[1] - 1, dir = -Math.sign(e.deltaY), dev = mixerDevice();
+      if (!dev) {
+        const v = data.screens.track_volumes[i], k = MIXER_VOLUME[state.mixerSlot];
+        v[k] = Math.min(100, Math.max(0, v[k] + dir));             // step_fader: 0.01 a click
+      } else {
+        const c = dev.pages[state.mixerPages[state.mixerSlot]][i];
+        if (!c) return;
+        // its step: 0.01 for the master bus's 0..1 knobs, 1 for the reverb's 0..127, all of it for Freeze
+        const words = c.table ? devices.tables[c.table].length : 0;
+        const step = words === 2 ? c.max - c.min : c.max - c.min > 2 ? 1 : 0.01;
+        c.value = Math.min(c.max, Math.max(c.min, Math.round((c.value + dir * step) * 100) / 100));
+      }
+      return drawScreen();
+    }
     if (m && kind === "timing") {
       // MetroSequencerMode.on_encoder_rotated on the SCALE page: a hundredth of the
       // range a click (a menu moves in fractions of an item, as on the Push)
@@ -1006,8 +1065,11 @@
         lit["upper_row_" + (i + 1)] = locked ? "on" : dim(trackColor(state.track), i === t.device ? 1 : 0.55);
       });
     }
+    // MainControlsMode: whichever of Device, Mix and Browse is shown white, the other two dim
+    const shownPage = state.overlay === "mixer" ? "mix" : state.mode === "presets" ? "browse" : "device";
     Object.assign(lit, { note: state.mode === "play" || state.mode === "seq" ? W_ : D_, mute: state.mode === "mutes" ? W_ : D_,
-      session: state.mode === "clips" ? W_ : D_, browse: state.mode === "presets" ? W_ : D_, device: state.mode === "presets" ? W_ : D_, setup: state.overlay === "settings" ? W_ : D_,
+      session: state.mode === "clips" ? W_ : D_, browse: shownPage === "browse" ? W_ : D_, device: shownPage === "device" ? W_ : D_,
+      mix: shownPage === "mix" ? W_ : D_, setup: state.overlay === "settings" ? W_ : D_,
       add_device: state.overlay === "device_menu" ? W_ : D_, add_track: state.overlay === "engine_menu" ? W_ : D_,
       user: state.display ? W_ : D_, play: state.playing ? color("green") : D_,
       shift: D_ });                                                 // always dimly lit (Shift + Master)
@@ -1018,6 +1080,15 @@
       if (pg + 1 < n) lit.page_right = W_;
       if (t.instrPage === 1) lit.left = W_;
       if (t.instrPage === 0 && devices.engines[t.engine].pages[1].length) lit.right = W_;
+    }
+    if (state.overlay === "mixer") {
+      // MixerMode.update_buttons: its slots' buttons white (shown) or dim, Left and
+      // Right dark, Page Left / Right where the knob slot has another page
+      for (let i = 1; i <= 8; i++) lit["upper_row_" + i] = i - 1 === state.mixerSlot ? W_ : i <= data.overlays.mixer.pages.length ? D_ : null;
+      ["page_left", "page_right", "left", "right"].forEach((b) => { lit[b] = null; });
+      const dev = mixerDevice(), pg = state.mixerPages[state.mixerSlot];
+      if (dev && pg > 0) lit.page_left = W_;
+      if (dev && pg + 1 < dev.pages.length) lit.page_right = W_;
     }
     if (state.mode === "play") Object.assign(lit, { octave_up: W_, octave_down: W_, accent: D_ });
     if (state.mode === "seq" || state.mode === "mutes") {
@@ -1233,6 +1304,54 @@
     if (dev.pages.length > 1) dev.pages[other].forEach((c, i) => drawSubmenu(g, i, c, col, lockOf(other, i)));
   }
 
+  // MixerMode.update_display: its slots along the top in white, then each track's
+  // two faders (synth volume, post-fader volume), the one the encoders turn bigger;
+  // or a knob slot's page, as a synth's device page in white
+  const FADER = { bottom: 134, length: 56, thin: 1.5, bar: 4.5, tri: 6, pad: 4, x: [46, 92] };
+  function faderText(slot, v) {
+    if (slot === 0) return String(Math.round(v));
+    if (v <= 0) return "-inf dB";
+    const db = (Math.min(v, 100) / 100 - 1) * 60;               // FADER_DB_RANGE
+    return db < 0 ? db.toFixed(1) + " dB" : "0.0 dB";
+  }
+  function drawMixer(g) {
+    const pages = data.overlays.mixer.pages, slot = state.mixerSlot, W = "#ffffff";
+    pages.forEach((p, i) => showText(g, i, 0, p.name, { color: i === slot ? "#000" : W, bg: i === slot ? W : "#000" }));
+    const dev = mixerDevice();
+    if (dev) {
+      const pg = state.mixerPages[slot];
+      dev.pages[pg].forEach((c, i) => drawAny(g, i, c, W));
+      if (dev.pages.length > 1) dev.pages[(pg + 1) % dev.pages.length].forEach((c, i) => drawSubmenu(g, i, c, W));
+      return;
+    }
+    for (let i = 0; i < 8; i++) {
+      const col = trackColor(i), vols = data.screens.track_volumes[i];
+      showText(g, i, 25, `Trk ${i + 1}`, { centerH: true });
+      const shown = [];
+      [0, 1].forEach((s) => {
+        const turned = s === slot, scale = turned ? 1.2 : 0.6, arrow = turned ? 1.2 : 0.5;
+        const v = vols[MIXER_VOLUME[s]], f = Math.min(1, Math.max(0, v / 100));
+        const xc = PART * i + FADER.x[s], top = FADER.bottom - FADER.length, ly = FADER.bottom - FADER.length * f;
+        svg("line", { x1: xc, y1: FADER.bottom, x2: xc, y2: top, stroke: GRAY_LIGHT, "stroke-width": FADER.thin * scale }, g);
+        svg("line", { x1: xc, y1: FADER.bottom, x2: xc, y2: ly, stroke: col, "stroke-width": FADER.bar * scale }, g);
+        const t = FADER.tri * arrow, tip = xc - FADER.pad * arrow;
+        svg("path", { d: `M${tip} ${ly} L${tip - 2 * t} ${ly - t} L${tip - 2 * t} ${ly + t} Z`, fill: col }, g);
+        const size = turned ? 16 : 11, text = faderText(s, v);
+        // (centre over the fader, width roughly as Arial sets it)
+        shown.push({ text, size, c: xc - (FADER.pad + 2 * FADER.tri) * arrow / 2, w: text.length * size * 0.52 });
+      });
+      // place_values: each centred over its fader, kept in the column and apart
+      const lo = PART * i + 2, hi = PART * (i + 1) - 2, [a, b] = shown;
+      let ax = Math.min(Math.max(a.c - a.w / 2, lo), hi - a.w), bx = Math.min(Math.max(b.c - b.w / 2, lo), hi - b.w);
+      const overlap = ax + a.w + 7 - bx;
+      if (overlap > 0) { const sh = Math.min(overlap, ax - lo); ax -= sh; bx = Math.min(bx + overlap - sh, hi - b.w); }
+      [[a, ax], [b, bx]].forEach(([s, x]) => {
+        const t = svg("text", { x: x, y: 61, fill: col, "font-size": s.size, class: "scr" }, g);
+        t.textContent = s.text;
+      });
+    }
+  }
+
   function drawScreen() {
     const g = el.screen;
     while (g.firstChild) g.removeChild(g.firstChild);
@@ -1295,6 +1414,11 @@
           showText(g, t, 15 + 15 * i, name, { height: 15, color: i === DEMO.slotSel[t] ? "#fff" : trackColor(t) });
         }));
       }
+      drawTrackBar(g);
+      return;
+    }
+    if (kind === "mixer") {
+      drawMixer(g);
       drawTrackBar(g);
       return;
     }
@@ -1385,7 +1509,7 @@
     const bar = document.getElementById("manual-modes");
     const items = [["play", "Play", "note"], ["seq", "Sequencer", "note"], ["clips", "Clips", "session"], ["mutes", "Mutes", "mute"],
       ["presets", "Presets", "browse"], ["overlay:settings", "Settings", "setup"], ["overlay:device_menu", "Device menu", "add_device"],
-      ["overlay:engine_menu", "Engine menu", "add_track"]];
+      ["overlay:engine_menu", "Engine menu", "add_track"], ["overlay:mixer", "Mixer", "mix"]];
     items.forEach(([go, label]) => {
       const b = document.createElement("button");
       b.type = "button"; b.dataset.go = go; b.textContent = label;
