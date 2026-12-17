@@ -107,18 +107,14 @@ def test_the_mute_reaches_playback(metro, app):
     assert seq.params.pitch_track_active is True
 
 
-def test_a_muted_track_s_button_pulses_in_its_dimmed_colour(metro, push):
+def test_a_muted_track_s_button_pulses_gray(metro, push):
     shift_press(metro, button_for(OCTAVE))
     call = last_color(push, button_for(OCTAVE))
-    assert call.args[1] == TRACK_COLORS[OCTAVE] + "_darker1"
+    assert call.args[1] == definitions.GRAY_DARK
     assert call.kwargs.get("animation") == definitions.DEFAULT_ANIMATION
-    assert last_color(push, button_for(VELOCITY)).args[1] == definitions.GRAY_DARK
-
-
-@pytest.mark.parametrize("track", TRACK_NAMES_METRO[:6])
-def test_every_page_has_a_dimmed_colour_on_the_push(track):
-    # The Push's palette is set up from COLORS_NAMES (app.on_midi_push_connection_established)
-    assert TRACK_COLORS[track] + "_darker1" in definitions.COLORS_NAMES
+    velocity = last_color(push, button_for(VELOCITY))           # not muted: steady
+    assert velocity.args[1] == definitions.GRAY_DARK
+    assert "animation" not in velocity.kwargs
 
 
 def test_the_shown_page_s_button_pulses_when_muted(metro, push):
@@ -128,10 +124,12 @@ def test_the_shown_page_s_button_pulses_when_muted(metro, push):
     assert call.kwargs.get("animation") == definitions.DEFAULT_ANIMATION
 
 
-def test_unmuting_lights_the_button_again(metro, push):
+def test_unmuting_stops_the_pulse(metro, push):
     shift_press(metro, button_for(OCTAVE))
     shift_press(metro, button_for(OCTAVE))
-    assert last_color(push, button_for(OCTAVE)).args[1] == definitions.GRAY_DARK
+    octave = last_color(push, button_for(OCTAVE))
+    assert octave.args[1] == definitions.GRAY_DARK
+    assert "animation" not in octave.kwargs
     pitch = last_color(push, button_for(PITCH))
     assert pitch.args[1] == TRACK_COLORS[PITCH]
     assert "animation" not in pitch.kwargs
@@ -141,10 +139,10 @@ def test_the_buttons_follow_the_instrument_shown(metro, app, push):
     app.mute_mode.tracks_active["INST2"][OCTAVE] = False
     metro.current = "INST2"
     metro.update_buttons()
-    assert last_color(push, button_for(OCTAVE)).args[1] == TRACK_COLORS[OCTAVE] + "_darker1"
+    assert "animation" in last_color(push, button_for(OCTAVE)).kwargs
     metro.current = "INST1"
     metro.update_buttons()
-    assert last_color(push, button_for(OCTAVE)).args[1] == definitions.GRAY_DARK
+    assert "animation" not in last_color(push, button_for(OCTAVE)).kwargs
 
 
 def test_an_instrument_the_mute_page_has_not_seen_starts_unmuted(metro, app):
