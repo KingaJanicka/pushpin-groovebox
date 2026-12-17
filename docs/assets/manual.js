@@ -94,6 +94,8 @@
       // SequencerMetro.locks, a stage at a time: "slot:control index" -> the locked value
       locks: Array.from({ length: 8 }, (_, c) => Object.assign({}, d.locks[c] || {})),
       step: 0,             // SequencerMetro.step_index: there is always exactly one
+      lengths: {},         // SequencerMetro.track_lengths: a shortened layer's stages (SHIFT+pad)
+      advanced: 0,         // SequencerMetro.stages_advanced: stages moved since the last reset
     };
   }
   // The selected track's sequencer
@@ -107,6 +109,23 @@
   // A device's control by its index across pages (lockable_controls: page * 8 + position)
   const controlAt = (key, index) => (devices.devices[key].pages[Math.floor(index / 8)] || [])[index % 8];
 
+  // sequencer_metro.stages_between: the stages the playhead moves going from
+  // step a to step b (skipped ones count; all the way round is 8)
+  function stagesBetween(a, b) {
+    let d = ((Math.floor(b / 8) - Math.floor(a / 8)) % 8 + 8) % 8;
+    if (d === 0 && b <= a) d = 8;
+    return d;
+  }
+  const layerLength = (sq, L) => sq.lengths[L] || 8;      // SequencerMetro.get_track_length
+  // SequencerMetro.track_stage: the column a layer plays at step i (the current
+  // step by default). A full-length layer follows the gate's stage; a shorter
+  // one counts stages on its own and loops early.
+  function layerStage(sq, L, i) {
+    i = i === undefined ? sq.step : i;
+    const n = layerLength(sq, L);
+    if (n >= 8) return Math.floor(i / 8);
+    return (sq.advanced + (i === sq.step ? 0 : stagesBetween(sq.step, i))) % n;
+  }
   // SequencerMetro.increment_index: the next step whose gate isn't off-the-stack
   // (false) and whose stage isn't skipped
   function nextStep(sq) {
@@ -114,10 +133,25 @@
     for (let n = 0; n < 64; n++) {
       i = (i + 1) % 64;
       const stage = Math.floor(i / 8), pulse = i % 8;
-      if (sq.layers.gate[7 - pulse][stage] !== false && sq.layers.skips[7][stage] !== true) return i;
+      if (sq.layers.gate[7 - pulse][stage] !== false && sq.layers.skips[7][layerStage(sq, "skips", i)] !== true) return i;
     }
     return sq.step;
   }
+  function advance(sq) {
+    const next = nextStep(sq);
+    sq.advanced += stagesBetween(sq.step, next);
+    sq.step = next;
+  }
+  // MetroSequencerMode's page buttons: the page shown in its colour at full
+  // brightness (definitions' "_bright"), dimmed (darker1) when muted; the others
+  // gray_mid, or gray_dark when muted
+  const GRAY_MID = "#8c8c8c";
+  function bright(hex) {
+    const n = parseInt(hex.slice(1), 16), c = [(n >> 16) & 255, (n >> 8) & 255, n & 255], mx = Math.max(...c);
+    return mx ? "#" + c.map((v) => Math.round((v * 255) / mx).toString(16).padStart(2, "0")).join("") : hex;
+  }
+  const LAYER_ORDER = ["pitch", "octave", "velocity", "gate", "skips", "lock_scale"];
+  const layerMuted = (L, t) => !!DEMO.muted[LAYER_ORDER.indexOf(L) + "," + (t === undefined ? state.track : t)];
 
   const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
   const ROOT = 64;                        // MelodicMode's default root note (E)
@@ -320,7 +354,10 @@
         lines.push(v ? `The stage's parameter locks play at ${pct(h / 7)} of the way from each knob to its lock.`
           : `Tap to play the stage's locks at ${pct(h / 7)}.`);
       }
-      if (v === true && Math.floor(sq.step / 8) === c) lines.push("The playhead is on this stage (pink).");
+      if (v === true && layerStage(sq, L) === c) lines.push("The playhead is on this stage (pink).");
+      const n = layerLength(sq, L);
+      if (c >= n) lines.push(`This layer is ${n} stage${n === 1 ? "" : "s"} long, so it never plays this column: it loops back to the first stage before it. Hold SHIFT and tap the last pad you want it to play.`);
+      else if (n < 8) lines.push(`This layer is ${n} stage${n === 1 ? "" : "s"} long: it loops on its own, against the gate layer's 8, until the pattern resets.`);
     }
     // what is true of the whole stage
     if (hasLocks(c)) {
@@ -402,6 +439,8 @@
       let text = l.pads;
       if (state.layer === "gate" && state.held.select) text = "SELECT is held: tap to make this stage " + (8 - r) + " pulses long.";
       if (state.layer === "gate" && state.held.shift && !state.held.select) text = "SHIFT is held: tap a pulse to tie it to the next one.";
+      if (state.layer !== "gate" && state.held.shift) text = c === 7 ? "SHIFT is held: tap to play the whole layer again, all 8 stages."
+        : `SHIFT is held: tap to play only the first ${c + 1} stage${c ? "s" : ""} of this layer, then loop.`;
       const step = stepHelp(r, c);
       return Object.assign(step, { text: text === l.pads ? "" : text, foot: l.pads });
     }
@@ -599,7 +638,11 @@
           state.heldStep = null;                // select_instrument clears steps_held
         }
         const layer = Object.keys(data.modes.seq.layers).find((k) => data.modes.seq.layers[k].button === id);
-        if (layer && (state.mode === "seq" || state.mode === "mutes")) {
+        if (layer && state.mode === "seq" && state.held.shift) {
+          // MetroSequencerMode.toggle_track_mute: the layer of the track shown, same page
+          const k = LAYER_ORDER.indexOf(layer) + "," + state.track;
+          if (DEMO.muted[k]) delete DEMO.muted[k]; else DEMO.muted[k] = 1;
+        } else if (layer && (state.mode === "seq" || state.mode === "mutes")) {
           state.layer = layer;
           state.held.shift = state.held.select = false;
           if (state.mode === "mutes") setMode("seq");
@@ -710,6 +753,8 @@
     } else if (state.mode === "mutes") {
       const k = r + "," + c;
       if (DEMO.muted[k]) delete DEMO.muted[k]; else DEMO.muted[k] = 1;
+    } else if (state.mode === "seq" && setsLength()) {
+      setLength(c);
     } else if (state.mode === "seq") {
       seqUp({ r: r, c: c, pending: seqDown(r, c) }, true);
     }
@@ -719,6 +764,12 @@
 
   // MetroSequencerMode.async_pad_pressed: what a pad does as it goes down. It
   // returns what a quick release would then do (on_pad_released), if anything.
+  // SHIFT + a pad on any layer but the gate: the layer plays up to that column
+  const setsLength = () => state.held.shift && state.layer !== "gate";
+  function setLength(j) {
+    const sq = DEMO.seq;
+    if (j === 7) delete sq.lengths[state.layer]; else sq.lengths[state.layer] = j + 1;
+  }
   function seqDown(i, j) {
     const sq = DEMO.seq, L = state.layer, g = sq.layers[L];
     const clearColumn = () => { for (let x = 0; x < 8; x++) g[x][j] = false; };
@@ -767,6 +818,7 @@
     if (state.mode === "presets") { e.preventDefault(); return presetDown(e, r, c); }
     if (state.mode !== "seq") return;
     e.preventDefault();
+    if (setsLength()) { setLength(c); hoverPad(r, c); render(); return; }   // not a held step
     const h = state.heldStep;
     if (h && h.latched) {                         // a latched pad lets go on the next click
       state.heldStep = null;
@@ -875,7 +927,7 @@
     state.playing = !state.playing;
     clearInterval(timer);
     if (state.playing && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      timer = setInterval(() => { allSeqs().forEach((sq) => { sq.step = nextStep(sq); }); renderPads(); }, 125);
+      timer = setInterval(() => { allSeqs().forEach(advance); renderPads(); }, 125);
     }
   }
 
@@ -896,14 +948,16 @@
       // MetroSequencerMode.update_pads, step by step
       const sq = DEMO.seq, L = state.layer, g = sq.layers[L];
       const stage = Math.floor(sq.step / 8);
+      const shown = L === "gate" ? stage : layerStage(sq, L), length = L === "gate" ? 8 : layerLength(sq, L);
       for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
         const v = g[r][c];
         let col = color("gray_dark");
         if (v === true) col = hasLocks(c) ? color("white") : color(LAYER_COLOR[L]);
-        if (L !== "gate" && c === stage) col = color("pink");     // the playhead's stage
+        if (L !== "gate" && c === shown) col = color("pink");     // the layer's playhead stage
         if (v === "Off") col = color("gray_dark");
         if (v === "Tie") col = color("green");
         if (v === false) col = "#000000";
+        if (c >= length) col = v === true ? color("gray_dark") : "#000000";   // past the layer's length
         set(r, c, col);
       }
       // in the gate layer the playhead is its one pulse
@@ -968,9 +1022,15 @@
     if (state.mode === "play") Object.assign(lit, { octave_up: W_, octave_down: W_, accent: D_ });
     if (state.mode === "seq" || state.mode === "mutes") {
       Object.values(data.modes.seq.layers).forEach((l) => { lit[l.button] = D_; });
-      if (state.mode === "seq") lit[layerData().button] = W_;
-      if (state.mode === "seq") lit.scale = state.overlay === "scale_menu" ? W_ : D_;
-      if (state.mode === "seq" && state.layer === "gate") { lit.shift = W_; lit.select = W_; }
+      if (state.mode === "seq") {
+        Object.entries(data.modes.seq.layers).forEach(([k, l]) => {
+          const muted = layerMuted(k), own = color(LAYER_COLOR[k]);
+          lit[l.button] = k === state.layer ? (muted ? darker1(own) : bright(own)) : muted ? color("gray_dark") : GRAY_MID;
+        });
+        lit.scale = state.overlay === "scale_menu" ? W_ : D_;
+        lit.shift = W_;                                       // ties (gate), lengths, and Shift + page mutes
+      }
+      if (state.mode === "seq" && state.layer === "gate") lit.select = W_;
       // MetroSequencerMode.update_delete_button: DELETE clears a held step's locks
       if (state.mode === "seq" && heldStage() !== null) lit.delete = W_;
     }
