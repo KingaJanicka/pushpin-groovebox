@@ -376,6 +376,9 @@ def test_long_press_browse_and_release_loads_the_sound(browser):
     mode.on_encoder_rotated(B.ENCODER_TRACK3_ENCODER, 1)
     mode.current_address = "Factory/KICK/BOOM808"
     mode.on_pad_released(None, (0, 0), 0)
+    for c in mode.app.queue:
+        c.close()
+    mode.app.queue.clear()
     assert m2k_state.capture(instrument.osc["client"], mode.m2k_sounds).machine == 15
     assert mode.m2k_presets["Pushpin 2"][0] == "Factory/KICK/BOOM808"
 
@@ -388,6 +391,9 @@ def test_select_and_pad_still_load_on_release(browser):
     assert mode.browser_active is True                                # at once, as before
     mode.current_address = "Factory/KICK/BOOM808"
     mode.on_pad_released(None, (0, 0), 0)
+    for c in mode.app.queue:
+        c.close()
+    mode.app.queue.clear()
     assert m2k_state.capture(instrument.osc["client"], mode.m2k_sounds).machine == 15
 
 

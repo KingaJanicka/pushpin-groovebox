@@ -402,6 +402,9 @@ def test_shift_is_white_on_the_pages_it_works_on_and_dim_on_the_others(metro, pu
     assert shift_colors(push)[-1] == definitions.WHITE
     metro.selected_track = TRACK_NAMES_METRO[6]                       # no Shift function
     metro.update_shift_button()
+    for c in metro.app.queue:
+        c.close()
+    metro.app.queue.clear()
     assert shift_colors(push)[-1] == definitions.OFF_BTN_COLOR
 
 
