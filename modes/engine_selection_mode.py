@@ -17,6 +17,7 @@ import push2_python
 
 import definitions
 import engine
+from utilities.atomic_json import write_json_atomic
 from user_interface.display_utils import show_text
 
 logger = logging.getLogger("engine_selection_mode")
@@ -51,8 +52,7 @@ def save_track_engine(instrument_short_name: str, engine_name: str, path: str = 
     engines = load_track_engines(path)
     engines[instrument_short_name] = engine_name
     try:
-        with open(path, "w") as f:
-            json.dump(engines, f, indent=2, sort_keys=True)
+        write_json_atomic(path, engines, indent=2, sort_keys=True)
     except OSError as e:
         logger.warning("could not save %s (%s)", path, e)
 

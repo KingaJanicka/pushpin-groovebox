@@ -3,6 +3,7 @@ from controllers import push2_constants
 import push2_python
 from sequencer.sequencer_metro import SequencerMetro, LENGTH_TRACKS, STAGES
 from sequencer.sequencer_params import INF_STEPS
+from utilities.atomic_json import write_json_atomic
 from modes.melodic_mode import MelodicMode
 import isobar as iso
 import os
@@ -432,11 +433,8 @@ class MetroSequencerMode(MelodicMode):
         }
 
     def save_scale_state(self):
-        tmp = self.scale_menu_filename + ".tmp"
         try:
-            with open(tmp, "w") as f:
-                json.dump(self.get_scale_state(), f)
-            os.replace(tmp, self.scale_menu_filename)  # a crash mid-save leaves the old file
+            write_json_atomic(self.scale_menu_filename, self.get_scale_state())
             self.scale_state_dirty = False
         except (OSError, TypeError, ValueError) as e:
             log.warning("could not save %s: %s", self.scale_menu_filename, e)

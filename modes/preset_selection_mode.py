@@ -14,6 +14,8 @@ import asyncio
 import m2k_state
 import audio_in_state
 import engine
+import shutil
+from utilities.atomic_json import write_json_atomic
 log = logging.getLogger("preset_selection_mode")
 
 # mono2k tracks' current slots are saved this often (seconds) when they changed,
@@ -21,6 +23,10 @@ log = logging.getLogger("preset_selection_mode")
 M2K_AUTOSAVE_SECONDS = 5.0
 # Holding a slot's pad this long (seconds) opens the browser, as SELECT + pad does
 PAD_LONG_PRESS_SECONDS = 0.5
+# How long Surge is given to load a patch before it is saved or queried
+SURGE_LOAD_SECONDS = 0.1
+# ... and a browsed preset, before it is saved into its slot
+SURGE_BROWSED_LOAD_SECONDS = 0.5
 
 # log.setLevel(level=logging.DEBUG)
 
@@ -93,11 +99,7 @@ class PresetSelectionMode(definitions.PyshaMode):
             )
         except Exception as e:
             print("Exception in preset mode init ",e)
-        try:
-            
-            self.load_presets()
-        except:
-            self.save_presets()
+        self.load_presets()
 
         self.m2k_sounds = m2k_state.M2KSounds.load(user_folder=definitions.M2K_USER_PRESETS_FOLDER)
         self.m2k_presets = {
@@ -120,9 +122,8 @@ class PresetSelectionMode(definitions.PyshaMode):
 
     def save_m2k_presets(self):
         try:
-            with open(self.m2k_presets_filename, "w") as f:
-                json.dump(self.m2k_presets, f, indent=1)
-        except OSError as e:
+            write_json_atomic(self.m2k_presets_filename, self.m2k_presets, indent=1)
+        except (OSError, TypeError, ValueError) as e:
             log.warning("could not save %s: %s", self.m2k_presets_filename, e)
 
     def m2k_instrument(self, instrument_short_name):
@@ -323,24 +324,21 @@ class PresetSelectionMode(definitions.PyshaMode):
         """Return path if non-empty, otherwise the Init Saw fallback."""
         return path if path else self.DEFAULT_PRESET
 
-    def init_surge_preset_state(self):
-        print("Init surge preset state")
-        # TODO: this regen routine is fucked
-        # As checked with the GUI
-        for idx, instrument in enumerate(self.app.instruments):
-            # print(self.presets[instrument])
+    async def init_surge_preset_state(self):
+        """Make the state patch of every Surge slot that has none: load the
+        slot's preset, then save it as the slot's state. Surge needs a moment
+        between the two; that wait is awaited, so the Push keeps drawing (with
+        every slot missing it took 12.8 s before the first frame)."""
+        for instrument in self.app.instruments:
             for index in range(8):
-                preset_name = f"{instrument}_{index}"           
-                preset_path = f"{definitions.SURGE_STATE_FOLDER}/{preset_name}"
-                # print("preset_path", preset_path)
-                does_file_exist = os.path.isfile(f"{preset_path}.fxp")
-                if does_file_exist == False:
-                    # print('regen')
-                    # print(self.presets[instrument][index], preset_path)
-                    self.send_osc("/patch/load", self._resolve_preset(self.presets[instrument][index]), instrument_shortname=instrument)
-                    time.sleep(0.1)
-                    self.send_osc("/patch/save", preset_path, instrument_shortname=instrument)
-                    time.sleep(0.1)
+                preset_path = f"{definitions.SURGE_STATE_FOLDER}/{instrument}_{index}"
+                if os.path.isfile(f"{preset_path}.fxp"):
+                    continue
+                log.info("making the missing state patch %s", preset_path)
+                self.send_osc("/patch/load", self._resolve_preset(self.presets[instrument][index]), instrument_shortname=instrument)
+                await asyncio.sleep(SURGE_LOAD_SECONDS)
+                self.send_osc("/patch/save", preset_path, instrument_shortname=instrument)
+                await asyncio.sleep(SURGE_LOAD_SECONDS)
             
 
     # ------------------------------------------------------- Audio In routing
@@ -470,11 +468,38 @@ class PresetSelectionMode(definitions.PyshaMode):
         return d
 
     def load_presets(self):
-        if os.path.exists(self.presets_filename):
-            self.presets = json.load(open(self.presets_filename))
+        """Each track's saved slots, over the defaults set in initialize(). A
+        track missing from the file keeps its defaults. A file that can't be
+        read is kept as <name>.bad and never overwritten with the defaults:
+        that used to throw away every slot after a power cut mid-save."""
+        if not os.path.exists(self.presets_filename):
+            return
+        try:
+            with open(self.presets_filename) as f:
+                saved = json.load(f)
+        except (OSError, ValueError) as e:
+            log.warning("could not read %s, using the default slots: %s", self.presets_filename, e)
+            self._keep_unreadable_presets()
+            return
+        if not isinstance(saved, dict):
+            log.warning("%s isn't a track -> slots table, using the default slots", self.presets_filename)
+            self._keep_unreadable_presets()
+            return
+        for name, slots in saved.items():
+            if isinstance(slots, list):
+                self.presets[name] = list(slots) + [None] * (8 - len(slots))
+
+    def _keep_unreadable_presets(self):
+        try:
+            shutil.copyfile(self.presets_filename, self.presets_filename + ".bad")
+        except OSError as e:
+            log.warning("could not keep a copy of %s: %s", self.presets_filename, e)
 
     def save_presets(self):
-        json.dump(self.presets, open(self.presets_filename, "w"))  # Save to file
+        try:
+            write_json_atomic(self.presets_filename, self.presets)
+        except (OSError, TypeError, ValueError) as e:
+            log.warning("could not save %s: %s", self.presets_filename, e)
     
     def new_instrument_selected(self):
         self.current_page = 0
@@ -783,23 +808,29 @@ class PresetSelectionMode(definitions.PyshaMode):
                     return True
 
                 if self.browser_choice_wanted():
-                    # Load the chosen preset into Surge XT
-                    self.send_osc("/patch/load", self.current_address, instrument_shortname=instrument_shortname)
-                    time.sleep(0.5)
-
-                    # Overwrite the surge_state slot for this pad with the new preset
-                    preset_name = f"{instrument_shortname}_{preset_number}"
-                    preset_path = f"{self.surge_state_folder}/{preset_name}"
-                    log.debug(f"Saving new preset to state: {preset_path}")
-                    self.send_osc("/patch/save", preset_path, instrument_shortname=instrument_shortname)
-                    self.save_audio_in(instrument_shortname, preset_number)
-                    time.sleep(0.5)
-
                     # Record the new source path in presets.json so the display name updates
-                    self.presets[instrument_shortname][preset_number] = self.current_address
+                    address = self.current_address
+                    self.presets[instrument_shortname][preset_number] = address
                     self.save_presets()
+                    # Loading takes Surge a while: wait for it off the pad handler
+                    self.app.queue.append(
+                        self._load_browsed_surge_preset(instrument_shortname, preset_number, address)
+                    )
                     return True
         return False
+
+    async def _load_browsed_surge_preset(self, instrument_shortname, preset_number, address):
+        """Load the browsed preset into Surge, save it as the slot's state, then
+        refresh the track's devices (its slot types may have changed)."""
+        self.send_osc("/patch/load", address, instrument_shortname=instrument_shortname)
+        await asyncio.sleep(SURGE_BROWSED_LOAD_SECONDS)
+        # Overwrite the surge_state slot for this pad with the new preset
+        preset_path = f"{self.surge_state_folder}/{instrument_shortname}_{preset_number}"
+        log.debug(f"Saving new preset to state: {preset_path}")
+        self.send_osc("/patch/save", preset_path, instrument_shortname=instrument_shortname)
+        self.save_audio_in(instrument_shortname, preset_number)
+        await asyncio.sleep(SURGE_BROWSED_LOAD_SECONDS)
+        await self._refresh_devices_after_preset_load(instrument_shortname)
 
     async def _refresh_devices_after_preset_load(self, instrument_shortname):
         """Re-query slot types and re-select devices after a new preset is loaded.
@@ -828,12 +859,9 @@ class PresetSelectionMode(definitions.PyshaMode):
             print("exception in set_pad_preset", e)
 
         if preset_loaded:
-            # Slot types may have changed — refresh with proper async delays so
-            # Surge's OSC replies arrive before we call update_current_devices.
-            instrument_shortname = instrument.name
-            self.app.queue.append(
-                self._refresh_devices_after_preset_load(instrument_shortname)
-            )
+            # A Surge preset's load task refreshes the devices once Surge has
+            # loaded it; a mono2k sound needs no refresh (its pages are its own)
+            pass
         else:
             instrument.query_slots()
             instrument.query_all_controls()

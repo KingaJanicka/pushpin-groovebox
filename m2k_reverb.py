@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from master_bus import state_dir
+from utilities.atomic_json import write_json_atomic
 
 logger = logging.getLogger("m2k_reverb")
 
@@ -112,10 +113,9 @@ class M2KReverb:
 
     def save(self) -> None:
         try:
-            os.makedirs(os.path.dirname(self.state_path), exist_ok=True)
-            with open(self.state_path, "w") as f:
-                json.dump({p.key: self.values[p.key] for p in PARAMS if p.saved}, f, indent=1)
-        except OSError as e:
+            write_json_atomic(
+                self.state_path, {p.key: self.values[p.key] for p in PARAMS if p.saved}, indent=1)
+        except (OSError, TypeError, ValueError) as e:
             logger.warning("MNM Reverb: could not save %s (%s)", self.state_path, e)
 
     @property

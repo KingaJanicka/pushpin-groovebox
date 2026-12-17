@@ -10,6 +10,7 @@ import traceback
 from pythonosc.udp_client import SimpleUDPClient
 from definitions import TRACK_NAMES_METRO
 from sequencer.sequencer_params import INF_STEPS, SequencerParams
+from utilities.atomic_json import write_text_atomic
 
 # An empty clip: what a clip with no file of its own loads.
 INIT_STATE_FILENAME = "init_state.json"
@@ -122,6 +123,9 @@ class SequencerMetro(object):
     # and how many stages the playhead has moved since the last reset.
     track_lengths: dict[str, int] | None = None
     stages_advanced: int = 0
+    # Every stage skipped: the playhead stays put and the track plays nothing
+    # (set each time the next step is looked for)
+    nothing_playable: bool = False
 
     def __init__(
         self, instrument, tick_callback, playhead, send_osc_func, global_timeline, app
@@ -318,10 +322,7 @@ class SequencerMetro(object):
                 self._saved_text = {}
             if self._saved_text.get(seq_filename) == text and os.path.exists(seq_filename):
                 return  # unchanged since it was last written
-            tmp = seq_filename + ".tmp"
-            with open(tmp, "w") as f:
-                f.write(text)
-            os.replace(tmp, seq_filename)  # a crash mid-save leaves the old file
+            write_text_atomic(seq_filename, text)
             self._saved_text[seq_filename] = text
         except Exception as e:
             print("Exception in seq save_state")
@@ -396,45 +397,52 @@ class SequencerMetro(object):
         self.increment_next_step_index(index=self.step_index)
         
 
+    def step_is_playable(self, index):
+        """Whether the playhead can land on step ``index``: it has a gate pad
+        (on, off or tied) and isn't skipped."""
+        return self.gate[index] != False and not self.step_is_skipped(index)
+
+    def find_playable_step(self, index, direction=1):
+        """The first playable step after ``index`` going forward (direction 1)
+        or back (-1), wrapping round to ``index`` itself last; None when no step
+        is playable (every stage skipped). A bounded loop: the recursion this
+        replaced never ended when every stage was skipped, and raised
+        RecursionError on the clock thread on every tick."""
+        for offset in range(1, default_number_of_steps + 1):
+            candidate = (index + direction * offset) % default_number_of_steps
+            if self.step_is_playable(candidate):
+                return candidate
+        return None
+
     def increment_index(self, index = None):
-        
-        current_index = index if index != None else self.step_index
-        next_step_index = (current_index + 1) % 64
-        
-        
-        if self.gate[next_step_index] != False and not self.step_is_skipped(next_step_index):
-            self.stages_advanced += stages_between(self.step_index, next_step_index)
-            self.step_index = next_step_index
-            # Signal the asyncio thread to update pads — calling update_pads()
-            # directly here runs push2_python USB code from the MIDI clock thread,
-            # which races with the asyncio event loop doing the same.
-            self.app.pads_need_update = True
-            return
-        else:
-            self.increment_index(index=next_step_index)
-            
+        current_index = self.step_index if index is None else index
+        next_step_index = self.find_playable_step(current_index)
+        if next_step_index is None:
+            return  # every stage is skipped: stay put (the track is silent)
+        self.stages_advanced += stages_between(self.step_index, next_step_index)
+        self.step_index = next_step_index
+        # Signal the asyncio thread to update pads — calling update_pads()
+        # directly here runs push2_python USB code from the MIDI clock thread,
+        # which races with the asyncio event loop doing the same.
+        self.app.pads_need_update = True
+
     def increment_next_step_index(self, index = None):
-        current_index = index if index != None else self.step_index
-        next_step_index = (current_index + 1) % 64
-        
-        if self.gate[next_step_index] != False and not self.step_is_skipped(next_step_index):
-            self.next_step_index = next_step_index
-            return 
-        
-        else:
-            self.increment_next_step_index(index=next_step_index)
-            
+        current_index = self.step_index if index is None else index
+        next_step_index = self.find_playable_step(current_index)
+        self.nothing_playable = next_step_index is None
+        self.next_step_index = self.step_index if next_step_index is None else next_step_index
+
     def increment_previous_step_index(self, index = None):
-        current_index = index if index != None else self.step_index
-        prev_step_index = (current_index - 1) % 64
-        if self.gate[prev_step_index] != False and not self.step_is_skipped(prev_step_index):
+        current_index = self.step_index if index is None else index
+        prev_step_index = self.find_playable_step(current_index, direction=-1)
+        if prev_step_index is not None:
             self.prev_step_index = prev_step_index
-            return 
-        
-        else:
-            self.increment_previous_step_index(index=prev_step_index)
-        
+
     def evaluate_and_play_notes(self):
+        # Every stage skipped: the track plays nothing (not even its first
+        # step, which a reset otherwise always plays)
+        if self.nothing_playable:
+            return
         try:
             # Read all UI-owned values from the immutable snapshot — not from
             # app/mode objects directly, which are owned by the asyncio thread.
@@ -688,13 +696,18 @@ class SequencerMetro(object):
         knob's position, and the lock shows only while its pad is held. The
         synth's echo of the lock is ignored, whether it comes back at once
         (mono2k's MIDI-CC client) or later (Surge over OSC)."""
+        # This runs on the clock thread while the encoders turn controls on
+        # another: put the knob back only if it wasn't turned during the send
+        # (writing back unconditionally undid a turn made meanwhile)
+        turns = getattr(control, "turns", 0)
         knob = control.value
         address, sent = lock_message(control, value)
         echoes = getattr(control, "lock_echoes", None) or getattr(control, "recent_sends", None)
         if echoes is not None:
             echoes.add(sent)
         self.app.send_osc(address, sent, instrument.name)
-        control.value = knob
+        if getattr(control, "turns", 0) == turns:
+            control.value = knob
 
     def remember_unlocked(self, control):
         """A lock is about to be sent to ``control``: note that it needs a reset
