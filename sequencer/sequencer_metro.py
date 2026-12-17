@@ -66,6 +66,31 @@ def lock_message(control, value):
 default_number_of_steps = 64
 LOCKS_PER_DEVICE = 18          # the length of each device's list in self.locks
 
+# The gate track's 64 steps are 8 stages (pad columns) of 8 pulses each. Every
+# other track holds one value per stage and can be shorter than the gate track
+# (Shift + a pad on its page): it then loops on its own, back to its first
+# stage after ``length`` stages, so it drifts against the gate track until the
+# pattern resets.
+STAGES = 8
+STEPS_PER_STAGE = 8
+LENGTH_TRACKS = (
+    TRACK_NAMES_METRO[0],      # pitch
+    TRACK_NAMES_METRO[1],      # octave
+    TRACK_NAMES_METRO[2],      # velocity
+    TRACK_NAMES_METRO[4],      # mutes/skips
+    TRACK_NAMES_METRO[5],      # lock scale
+)
+
+
+def stages_between(from_index, to_index):
+    """How many stages the playhead moves going forward from step
+    ``from_index`` to step ``to_index``: skipped stages count, and coming back
+    round to the same stage is a whole loop (8)."""
+    delta = (to_index // STEPS_PER_STAGE - from_index // STEPS_PER_STAGE) % STAGES
+    if delta == 0 and to_index <= from_index:
+        delta = STAGES
+    return delta
+
 from typing import Any
 
 class SequencerMetro(object):
@@ -93,6 +118,10 @@ class SequencerMetro(object):
     held_octave: int | None = None
     held_velocity: int | None = None
     held_lock_scale: float | None = None
+    # Each LENGTH_TRACKS track's length in stages (a missing one is STAGES),
+    # and how many stages the playhead has moved since the last reset.
+    track_lengths: dict[str, int] | None = None
+    stages_advanced: int = 0
 
     def __init__(
         self, instrument, tick_callback, playhead, send_osc_func, global_timeline, app
@@ -135,6 +164,8 @@ class SequencerMetro(object):
         self.lock_scale = [False] * default_number_of_steps
         self.aux_2 = [False] * default_number_of_steps
         self.aux_3 = [False] * default_number_of_steps
+        self.track_lengths = {}
+        self.stages_advanced = 0
         self.playhead = playhead
         self.send_osc_func = send_osc_func
         self.timeline = global_timeline
@@ -197,6 +228,9 @@ class SequencerMetro(object):
             self.lock_scale = dump[TRACK_NAMES_METRO[5]]
             self.aux_2 = dump[TRACK_NAMES_METRO[6]]
             self.aux_3 = dump[TRACK_NAMES_METRO[7]]
+            self.track_lengths = {}
+            for name, length in (dump.get("track_lengths") or {}).items():
+                self.set_track_length(name, length)
 
             self.app.metro_sequencer_mode.update_pads_to_seq_state()
         except Exception as e:
@@ -204,7 +238,7 @@ class SequencerMetro(object):
             traceback.print_exc()
 
     def get_state(self):
-        return {
+        state = {
             "locks": self.locks,
             "note": self.note,
             TRACK_NAMES_METRO[0]: self.pitch,
@@ -216,6 +250,57 @@ class SequencerMetro(object):
             TRACK_NAMES_METRO[6]: self.aux_2,
             TRACK_NAMES_METRO[7]: self.aux_3,
         }
+        # Only shortened tracks, so a clip on full lengths (and the empty
+        # init state) is saved as it was before tracks had lengths
+        lengths = {
+            name: self.get_track_length(name)
+            for name in LENGTH_TRACKS
+            if self.get_track_length(name) != STAGES
+        }
+        if lengths:
+            state["track_lengths"] = lengths
+        return state
+
+    def get_track_length(self, name):
+        """How many stages track ``name`` plays before looping (1-8). The gate
+        track, and any track not shortened, is the full 8."""
+        return (self.track_lengths or {}).get(name, STAGES)
+
+    def set_track_length(self, name, length):
+        """Set how many stages track ``name`` plays before looping; ignored for
+        the gate track and anything that isn't a track with a length."""
+        if name not in LENGTH_TRACKS:
+            return
+        try:
+            length = min(max(int(length), 1), STAGES)
+        except (TypeError, ValueError):
+            return
+        lengths = dict(self.track_lengths or {})
+        if length == STAGES:
+            lengths.pop(name, None)
+        else:
+            lengths[name] = length
+        # One assignment: the clock thread reads this dict
+        self.track_lengths = lengths
+
+    def track_stage(self, name, index=None):
+        """The stage (pad column) track ``name`` plays at step ``index`` (the
+        current step when None). A full-length track follows the gate track's
+        stage; a shorter one counts stages on its own and loops early."""
+        index = self.step_index if index is None else index
+        length = self.get_track_length(name)
+        if length >= STAGES:
+            return index // STEPS_PER_STAGE
+        ahead = 0 if index == self.step_index else stages_between(self.step_index, index)
+        return (self.stages_advanced + ahead) % length
+
+    def track_index(self, name, index=None):
+        """Where in track ``name``'s 64-long list the value for step
+        ``index`` (the current step when None) is."""
+        index = self.step_index if index is None else index
+        if self.get_track_length(name) >= STAGES:
+            return index
+        return self.track_stage(name, index) * STEPS_PER_STAGE + index % STEPS_PER_STAGE
 
     def save_state(self, clip=0):
         """Write the sequence to its clip's file. A clip with no file that is
@@ -305,6 +390,7 @@ class SequencerMetro(object):
         return int(self.timeline.current_time * 4 + 0.01)
 
     def reset_index(self):
+        self.stages_advanced = 0
         self.step_index = 0
         self.next_step_index = 0
         self.increment_next_step_index(index=self.step_index)
@@ -317,6 +403,7 @@ class SequencerMetro(object):
         
         
         if self.gate[next_step_index] != False and not self.step_is_skipped(next_step_index):
+            self.stages_advanced += stages_between(self.step_index, next_step_index)
             self.step_index = next_step_index
             # Signal the asyncio thread to update pads — calling update_pads()
             # directly here runs push2_python USB code from the MIDI clock thread,
@@ -477,11 +564,11 @@ class SequencerMetro(object):
         octave or velocity track holds that part at the last note played; the
         other parts still follow their tracks. Nothing played yet: the step's
         own value."""
-        pitch = self.pitch[self.step_index]
+        pitch = self.pitch[self.track_index(TRACK_NAMES_METRO[0])]
         pitch = pitch if pitch is not None else 0
-        octave = self.octave[self.step_index]
+        octave = self.octave[self.track_index(TRACK_NAMES_METRO[1])]
         octave = octave if octave is not None else 0
-        velocity = self.velocity[self.step_index]
+        velocity = self.velocity[self.track_index(TRACK_NAMES_METRO[2])]
         velocity = (velocity + 1) * 16 - 1 if velocity is not None else 1
         if not params.pitch_track_active and self.held_pitch is not None:
             pitch = self.held_pitch
@@ -497,7 +584,7 @@ class SequencerMetro(object):
         pick it; a muted mutes/skips track always plays."""
         if not params.mutes_skips_track_active:
             return 6
-        mutes_idx = int(self.step_index / 8) * 8 + 1
+        mutes_idx = self.track_stage(TRACK_NAMES_METRO[4]) * STEPS_PER_STAGE + 1
         prob = 1
         for x in range(7):
             if self.mutes_skips[mutes_idx + x] == True:
@@ -509,7 +596,7 @@ class SequencerMetro(object):
         column. Nothing is skipped while the mutes/skips track is muted."""
         if not self.params.mutes_skips_track_active:
             return False
-        return self.mutes_skips[int(index / 8) * 8] == True
+        return self.mutes_skips[self.track_stage(TRACK_NAMES_METRO[4], index) * STEPS_PER_STAGE] == True
 
     def lock_scale_for_step(self, params):
         """How much of each p-lock the current step applies, 0-1. A muted
@@ -517,7 +604,7 @@ class SequencerMetro(object):
         step's own value."""
         if not params.lock_scale_track_active and self.held_lock_scale is not None:
             return self.held_lock_scale
-        scale = self.lock_scale[self.step_index]
+        scale = self.lock_scale[self.track_index(TRACK_NAMES_METRO[5])]
         self.held_lock_scale = 0 if scale == 0 else scale / 7
         return self.held_lock_scale
 
