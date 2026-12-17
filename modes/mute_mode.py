@@ -66,22 +66,6 @@ class MuteMode(MelodicMode):
         # Rhythmic does not have octave buttons
         pass
 
-    def get_all_distinct_instrument_short_names_helper(self):
-        return (
-            self.app.instrument_selection_mode.get_all_distinct_instrument_short_names()
-        )
-
-    def get_current_instrument_short_name_helper(self):
-        return self.app.instrument_selection_mode.get_current_instrument_short_name()
-
-    def get_current_instrument_osc_port(self):
-        return self.app.instrument_selection_mode.get_current_instrument_info()[
-            "osc_out_port"
-        ]
-
-    def get_current_instrument_color_helper(self):
-        return self.app.instrument_selection_mode.get_current_instrument_color()
-
     def new_instrument_selected(self):
         pass
 

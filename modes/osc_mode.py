@@ -37,30 +37,13 @@ logger = logging.getLogger("osc_mode")
 
 from modes.device_definitions import apply_value_tables, load_device_definitions  # noqa: E402  (re-exported)
 from modes.engine_selection_mode import load_track_engines, TRACK_ENGINES_FILENAME  # noqa: E402
+from controllers import push2_constants
 
 
 class OSCMode(PyshaMode):
-    upper_row_button_names = [
-        push2_python.constants.BUTTON_UPPER_ROW_1,
-        push2_python.constants.BUTTON_UPPER_ROW_2,
-        push2_python.constants.BUTTON_UPPER_ROW_3,
-        push2_python.constants.BUTTON_UPPER_ROW_4,
-        push2_python.constants.BUTTON_UPPER_ROW_5,
-        push2_python.constants.BUTTON_UPPER_ROW_6,
-        push2_python.constants.BUTTON_UPPER_ROW_7,
-        push2_python.constants.BUTTON_UPPER_ROW_8,
-    ]
+    upper_row_button_names = list(push2_constants.UPPER_ROW_BUTTONS)
 
-    lower_row_button_names = [
-        push2_python.constants.BUTTON_LOWER_ROW_1,
-        push2_python.constants.BUTTON_LOWER_ROW_2,
-        push2_python.constants.BUTTON_LOWER_ROW_3,
-        push2_python.constants.BUTTON_LOWER_ROW_4,
-        push2_python.constants.BUTTON_LOWER_ROW_5,
-        push2_python.constants.BUTTON_LOWER_ROW_6,
-        push2_python.constants.BUTTON_LOWER_ROW_7,
-        push2_python.constants.BUTTON_LOWER_ROW_8,
-    ]
+    lower_row_button_names = list(push2_constants.LOWER_ROW_BUTTONS)
 
     current_device_index_and_page = [0, 0]
     instrument_page: int = 0
@@ -201,17 +184,6 @@ class OSCMode(PyshaMode):
     def close_transports(self):
         for instrument in self.app.instruments:
             self.app.instruments[instrument].close_transports()
-
-    def get_all_distinct_instrument_short_names_helper(self):
-        return (
-            self.app.instrument_selection_mode.get_all_distinct_instrument_short_names()
-        )
-
-    def get_current_instrument_color_helper(self):
-        return self.app.instrument_selection_mode.get_current_instrument_color()
-
-    def get_current_instrument_short_name_helper(self):
-        return self.app.instrument_selection_mode.get_current_instrument_short_name()
 
     def get_current_instrument_devices(self):
         instrument_shortname = self.get_current_instrument_short_name_helper()

@@ -10,6 +10,7 @@ from typing import Any, Callable
 
 from definitions import PyshaMode
 from user_interface.display_utils import show_text
+from controllers import push2_constants
 
 
 class MIDICCControl(object):
@@ -116,16 +117,7 @@ class MIDICCControl(object):
 
 class MIDICCMode(PyshaMode):
 
-    midi_cc_button_names = [
-        push2_python.constants.BUTTON_UPPER_ROW_1,
-        push2_python.constants.BUTTON_UPPER_ROW_2,
-        push2_python.constants.BUTTON_UPPER_ROW_3,
-        push2_python.constants.BUTTON_UPPER_ROW_4,
-        push2_python.constants.BUTTON_UPPER_ROW_5,
-        push2_python.constants.BUTTON_UPPER_ROW_6,
-        push2_python.constants.BUTTON_UPPER_ROW_7,
-        push2_python.constants.BUTTON_UPPER_ROW_8,
-    ]
+    midi_cc_button_names = list(push2_constants.UPPER_ROW_BUTTONS)
     instrument_midi_control_ccs = {}
     active_midi_control_ccs = []
     current_selected_section_and_page = {}
@@ -200,17 +192,6 @@ class MIDICCMode(PyshaMode):
                 self.instrument_midi_control_ccs[instrument_short_name][0].section,
                 0,
             )
-
-    def get_all_distinct_instrument_short_names_helper(self):
-        return (
-            self.app.instrument_selection_mode.get_all_distinct_instrument_short_names()
-        )
-
-    def get_current_instrument_color_helper(self):
-        return self.app.instrument_selection_mode.get_current_instrument_color()
-
-    def get_current_instrument_short_name_helper(self):
-        return self.app.instrument_selection_mode.get_current_instrument_short_name()
 
     def get_current_instrument_midi_cc_sections(self):
         section_names = []
@@ -395,16 +376,7 @@ class MIDICCMode(PyshaMode):
 
     def on_encoder_rotated(self, encoder_name, increment):
         try:
-            encoder_num = [
-                push2_python.constants.ENCODER_TRACK1_ENCODER,
-                push2_python.constants.ENCODER_TRACK2_ENCODER,
-                push2_python.constants.ENCODER_TRACK3_ENCODER,
-                push2_python.constants.ENCODER_TRACK4_ENCODER,
-                push2_python.constants.ENCODER_TRACK5_ENCODER,
-                push2_python.constants.ENCODER_TRACK6_ENCODER,
-                push2_python.constants.ENCODER_TRACK7_ENCODER,
-                push2_python.constants.ENCODER_TRACK8_ENCODER,
-            ].index(encoder_name)
+            encoder_num = push2_constants.TRACK_ENCODERS.index(encoder_name)
             if self.active_midi_control_ccs:
                 self.active_midi_control_ccs[encoder_num].update_value(increment)
         except ValueError:

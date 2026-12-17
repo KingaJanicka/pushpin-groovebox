@@ -15,27 +15,9 @@ SLOT_QUERY_SECONDS = 0.1
 
 class MenuMode(PyshaMode):
 
-    upper_row_button_names = [
-        push2_python.constants.BUTTON_UPPER_ROW_1,
-        push2_python.constants.BUTTON_UPPER_ROW_2,
-        push2_python.constants.BUTTON_UPPER_ROW_3,
-        push2_python.constants.BUTTON_UPPER_ROW_4,
-        push2_python.constants.BUTTON_UPPER_ROW_5,
-        push2_python.constants.BUTTON_UPPER_ROW_6,
-        push2_python.constants.BUTTON_UPPER_ROW_7,
-        push2_python.constants.BUTTON_UPPER_ROW_8,
-    ]
+    upper_row_button_names = list(push2_constants.UPPER_ROW_BUTTONS)
 
-    lower_row_button_names = [
-        push2_python.constants.BUTTON_LOWER_ROW_1,
-        push2_python.constants.BUTTON_LOWER_ROW_2,
-        push2_python.constants.BUTTON_LOWER_ROW_3,
-        push2_python.constants.BUTTON_LOWER_ROW_4,
-        push2_python.constants.BUTTON_LOWER_ROW_5,
-        push2_python.constants.BUTTON_LOWER_ROW_6,
-        push2_python.constants.BUTTON_LOWER_ROW_7,
-        push2_python.constants.BUTTON_LOWER_ROW_8,
-    ]
+    lower_row_button_names = list(push2_constants.LOWER_ROW_BUTTONS)
 
     page_n = 0
     selected_menu_item_index = 0

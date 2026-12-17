@@ -18,6 +18,7 @@ from modes.osc_device import cached_pages
 logger = logging.getLogger("osc_device")
 # logger.setLevel(level=logging.DEBUG)
 from ratelimit import limits
+from controllers import push2_constants
 
 # Page 2's source switches: a group per source, its onselect value the
 # source's index in AudioInDevice.sources
@@ -541,16 +542,7 @@ class AudioInDevice(PyshaMode):
             self.app.adjust_track_volume(instrument, increment)
 
         try:
-            encoder_idx = [
-                push2_python.constants.ENCODER_TRACK1_ENCODER,
-                push2_python.constants.ENCODER_TRACK2_ENCODER,
-                push2_python.constants.ENCODER_TRACK3_ENCODER,
-                push2_python.constants.ENCODER_TRACK4_ENCODER,
-                push2_python.constants.ENCODER_TRACK5_ENCODER,
-                push2_python.constants.ENCODER_TRACK6_ENCODER,
-                push2_python.constants.ENCODER_TRACK7_ENCODER,
-                push2_python.constants.ENCODER_TRACK8_ENCODER,
-            ].index(encoder_name)
+            encoder_idx = push2_constants.TRACK_ENCODERS.index(encoder_name)
             if self.app.metro_sequencer_mode.disable_controls == False:
                 visible_controls = self.get_visible_controls()
                 control = visible_controls[encoder_idx]
@@ -563,16 +555,7 @@ class AudioInDevice(PyshaMode):
             pass  # Encoder not in list
     def on_encoder_released(self, encoder_name):
         try:
-            encoder_idx = [
-                push2_python.constants.ENCODER_TRACK1_ENCODER,
-                push2_python.constants.ENCODER_TRACK2_ENCODER,
-                push2_python.constants.ENCODER_TRACK3_ENCODER,
-                push2_python.constants.ENCODER_TRACK4_ENCODER,
-                push2_python.constants.ENCODER_TRACK5_ENCODER,
-                push2_python.constants.ENCODER_TRACK6_ENCODER,
-                push2_python.constants.ENCODER_TRACK7_ENCODER,
-                push2_python.constants.ENCODER_TRACK8_ENCODER,
-            ].index(encoder_name)
+            encoder_idx = push2_constants.TRACK_ENCODERS.index(encoder_name)
             if self.page == 1:
                 pass
         

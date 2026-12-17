@@ -575,22 +575,6 @@ class MetroSequencerMode(MelodicMode):
         if self.get_current_instrument_short_name_helper() == instrument_name:
             self.playhead = self.instrument_sequencers[instrument_name].playhead
 
-    def get_all_distinct_instrument_short_names_helper(self):
-        return (
-            self.app.instrument_selection_mode.get_all_distinct_instrument_short_names()
-        )
-
-    def get_current_instrument_short_name_helper(self):
-        return self.app.instrument_selection_mode.get_current_instrument_short_name()
-
-    def get_current_instrument_osc_port(self):
-        return self.app.instrument_selection_mode.get_current_instrument_info()[
-            "osc_out_port"
-        ]
-
-    def get_current_instrument_color_helper(self):
-        return self.app.instrument_selection_mode.get_current_instrument_color()
-
     def new_instrument_selected(self):
         instrument_index = self.app.instrument_selection_mode.selected_instrument % 8
         instrument_index = int(
@@ -1213,16 +1197,7 @@ class MetroSequencerMode(MelodicMode):
                 return
             if encoder_name == push2_constants.ENCODER_MASTER_ENCODER:
                 return
-            encoder_idx = [
-                push2_python.constants.ENCODER_TRACK1_ENCODER,
-                push2_python.constants.ENCODER_TRACK2_ENCODER,
-                push2_python.constants.ENCODER_TRACK3_ENCODER,
-                push2_python.constants.ENCODER_TRACK4_ENCODER,
-                push2_python.constants.ENCODER_TRACK5_ENCODER,
-                push2_python.constants.ENCODER_TRACK6_ENCODER,
-                push2_python.constants.ENCODER_TRACK7_ENCODER,
-                push2_python.constants.ENCODER_TRACK8_ENCODER,
-            ].index(encoder_name)
+            encoder_idx = push2_constants.TRACK_ENCODERS.index(encoder_name)
             # Check for state of pads here, if pads are being touched, set lock
             seq = self.instrument_sequencers[
                 self.get_current_instrument_short_name_helper()
@@ -1318,32 +1293,14 @@ class MetroSequencerMode(MelodicMode):
             
     def on_encoder_touched(self, encoder_name):
         try:
-            encoder_idx = [
-                push2_python.constants.ENCODER_TRACK1_ENCODER,
-                push2_python.constants.ENCODER_TRACK2_ENCODER,
-                push2_python.constants.ENCODER_TRACK3_ENCODER,
-                push2_python.constants.ENCODER_TRACK4_ENCODER,
-                push2_python.constants.ENCODER_TRACK5_ENCODER,
-                push2_python.constants.ENCODER_TRACK6_ENCODER,
-                push2_python.constants.ENCODER_TRACK7_ENCODER,
-                push2_python.constants.ENCODER_TRACK8_ENCODER,
-            ].index(encoder_name)
+            encoder_idx = push2_constants.TRACK_ENCODERS.index(encoder_name)
             self.encoders_held[encoder_idx] = time.time_ns()
         except ValueError:
             pass
             
     def on_encoder_released(self, encoder_name):
         try:
-            encoder_idx = [
-                push2_python.constants.ENCODER_TRACK1_ENCODER,
-                push2_python.constants.ENCODER_TRACK2_ENCODER,
-                push2_python.constants.ENCODER_TRACK3_ENCODER,
-                push2_python.constants.ENCODER_TRACK4_ENCODER,
-                push2_python.constants.ENCODER_TRACK5_ENCODER,
-                push2_python.constants.ENCODER_TRACK6_ENCODER,
-                push2_python.constants.ENCODER_TRACK7_ENCODER,
-                push2_python.constants.ENCODER_TRACK8_ENCODER,
-            ].index(encoder_name)
+            encoder_idx = push2_constants.TRACK_ENCODERS.index(encoder_name)
             if time.time_ns() - self.encoders_held[encoder_idx] < self.encoder_short_press_time:
                 if len(self.app.steps_held) != 0 and self.encoder_incr_since_held[encoder_idx] != True:
                     for step in self.app.steps_held:

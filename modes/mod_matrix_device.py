@@ -9,6 +9,7 @@ import traceback
 from ratelimit import limits
 import asyncio
 import time
+from controllers import push2_constants
 
 logger = logging.getLogger("mod_matrix_device")
 # logger.setLevel(level=logging.DEBUG)
@@ -972,16 +973,7 @@ class ModMatrixDevice(definitions.PyshaMode):
 
         
         try:
-            encoder_idx = [
-                push2_python.constants.ENCODER_TRACK1_ENCODER,
-                push2_python.constants.ENCODER_TRACK2_ENCODER,
-                push2_python.constants.ENCODER_TRACK3_ENCODER,
-                push2_python.constants.ENCODER_TRACK4_ENCODER,
-                push2_python.constants.ENCODER_TRACK5_ENCODER,
-                push2_python.constants.ENCODER_TRACK6_ENCODER,
-                push2_python.constants.ENCODER_TRACK7_ENCODER,
-                push2_python.constants.ENCODER_TRACK8_ENCODER,
-            ].index(encoder_name)
+            encoder_idx = push2_constants.TRACK_ENCODERS.index(encoder_name)
         except ValueError as e:
             return
 
@@ -1071,16 +1063,7 @@ class ModMatrixDevice(definitions.PyshaMode):
 
     def on_encoder_touched(self, encoder_name):
         try:
-            encoder_idx = [
-                push2_python.constants.ENCODER_TRACK1_ENCODER,
-                push2_python.constants.ENCODER_TRACK2_ENCODER,
-                push2_python.constants.ENCODER_TRACK3_ENCODER,
-                push2_python.constants.ENCODER_TRACK4_ENCODER,
-                push2_python.constants.ENCODER_TRACK5_ENCODER,
-                push2_python.constants.ENCODER_TRACK6_ENCODER,
-                push2_python.constants.ENCODER_TRACK7_ENCODER,
-                push2_python.constants.ENCODER_TRACK8_ENCODER,
-            ].index(encoder_name)
+            encoder_idx = push2_constants.TRACK_ENCODERS.index(encoder_name)
 
         except ValueError:
             return

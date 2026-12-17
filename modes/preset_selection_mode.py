@@ -16,6 +16,7 @@ import audio_in_state
 import engine
 import shutil
 from utilities.atomic_json import write_json_atomic
+from controllers import push2_constants
 log = logging.getLogger("preset_selection_mode")
 
 # mono2k tracks' current slots are saved this often (seconds) when they changed,
@@ -505,14 +506,6 @@ class PresetSelectionMode(definitions.PyshaMode):
 
     def should_be_enabled(self):
         return True
-
-    def get_all_distinct_instrument_short_names_helper(self):
-        return (
-            self.app.instrument_selection_mode.get_all_distinct_instrument_short_names()
-        )
-
-    def get_current_instrument_short_name_helper(self):
-        return self.app.instrument_selection_mode.get_current_instrument_short_name()
 
     def get_current_page(self):
         # Returns the current page of presets being displayed in the pad grid
@@ -1163,16 +1156,7 @@ class PresetSelectionMode(definitions.PyshaMode):
         if self.browser_active:
             self._browsed = True
         try:
-            encoder_idx = [
-                push2_python.constants.ENCODER_TRACK1_ENCODER,
-                push2_python.constants.ENCODER_TRACK2_ENCODER,
-                push2_python.constants.ENCODER_TRACK3_ENCODER,
-                push2_python.constants.ENCODER_TRACK4_ENCODER,
-                push2_python.constants.ENCODER_TRACK5_ENCODER,
-                push2_python.constants.ENCODER_TRACK6_ENCODER,
-                push2_python.constants.ENCODER_TRACK7_ENCODER,
-                push2_python.constants.ENCODER_TRACK8_ENCODER,
-            ].index(encoder_name)
+            encoder_idx = push2_constants.TRACK_ENCODERS.index(encoder_name)
 
             current_dict = self.browser_tree()
             for level in range(encoder_idx):

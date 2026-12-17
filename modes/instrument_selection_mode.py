@@ -4,21 +4,13 @@ import os
 import json
 
 from user_interface.display_utils import show_text
+from controllers import push2_constants
 
 
 class InstrumentSelectionMode(definitions.PyshaMode):
 
     instruments_info = []
-    instrument_button_names_a = [
-        push2_python.constants.BUTTON_LOWER_ROW_1,
-        push2_python.constants.BUTTON_LOWER_ROW_2,
-        push2_python.constants.BUTTON_LOWER_ROW_3,
-        push2_python.constants.BUTTON_LOWER_ROW_4,
-        push2_python.constants.BUTTON_LOWER_ROW_5,
-        push2_python.constants.BUTTON_LOWER_ROW_6,
-        push2_python.constants.BUTTON_LOWER_ROW_7,
-        push2_python.constants.BUTTON_LOWER_ROW_8,
-    ]
+    instrument_button_names_a = list(push2_constants.LOWER_ROW_BUTTONS)
 
     selected_instrument = 0
     instrument_selection_quick_press_time = 0.400

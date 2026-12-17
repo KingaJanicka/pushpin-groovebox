@@ -634,9 +634,6 @@ class SequencerMetro(object):
         elif lane == TRACK_NAMES_METRO[7]:
             return self.aux_3
 
-    def get_current_instrument_short_name_helper(self):
-        return self.app.instrument_selection_mode.get_current_instrument_short_name()
-
     def set_states(self, lane, values):
         for index, value in enumerate(values):
             self.set_state(lane, index, value)

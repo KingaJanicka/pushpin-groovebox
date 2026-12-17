@@ -198,6 +198,16 @@ class PyshaMode(object):
     def get_settings_to_save(self) -> dict[str, Any]:
         return {}
 
+    # Shortcuts to the instrument selection, for every mode
+    def get_current_instrument_short_name_helper(self) -> str:
+        return self.app.instrument_selection_mode.get_current_instrument_short_name()
+
+    def get_all_distinct_instrument_short_names_helper(self) -> list[str]:
+        return self.app.instrument_selection_mode.get_all_distinct_instrument_short_names()
+
+    def get_current_instrument_color_helper(self) -> str:
+        return self.app.instrument_selection_mode.get_current_instrument_color()
+
     def activate(self) -> None:
         pass
 

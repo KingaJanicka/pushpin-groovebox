@@ -14,6 +14,7 @@ from definitions import PyshaMode
 from ratelimit import limits
 import definitions
 from user_interface.display_utils import show_text
+from controllers import push2_constants
 
 logger = logging.getLogger("osc_device")
 # logger.setLevel(level=logging.DEBUG)
@@ -335,16 +336,7 @@ class OSCDevice(PyshaMode):
                 instrument = self.app.osc_mode.get_current_instrument()
                 self.app.adjust_track_volume(instrument, increment)
             else: 
-                encoder_idx = [
-                    push2_python.constants.ENCODER_TRACK1_ENCODER,
-                    push2_python.constants.ENCODER_TRACK2_ENCODER,
-                    push2_python.constants.ENCODER_TRACK3_ENCODER,
-                    push2_python.constants.ENCODER_TRACK4_ENCODER,
-                    push2_python.constants.ENCODER_TRACK5_ENCODER,
-                    push2_python.constants.ENCODER_TRACK6_ENCODER,
-                    push2_python.constants.ENCODER_TRACK7_ENCODER,
-                    push2_python.constants.ENCODER_TRACK8_ENCODER,
-                ].index(encoder_name)
+                encoder_idx = push2_constants.TRACK_ENCODERS.index(encoder_name)
                 if self.app.metro_sequencer_mode.disable_controls == False:
                     self.turn(encoder_idx, increment)
 

@@ -66,11 +66,6 @@ class ClipSelectionMode(definitions.PyshaMode):
     def should_be_enabled(self):
         return True
 
-    def get_all_distinct_instrument_short_names_helper(self):
-        return (
-            self.app.instrument_selection_mode.get_all_distinct_instrument_short_names()
-        )
-
     def get_current_page(self):
         return self.current_page
 
@@ -89,9 +84,6 @@ class ClipSelectionMode(definitions.PyshaMode):
     def get_num_pages(self):
         # Returns the number of available preset pages per instrument (2 per bank)
         return self.get_num_banks() * 2
-
-    def get_current_instrument_short_name_helper(self):
-        return self.app.instrument_selection_mode.get_current_instrument_short_name()
 
     def next_page(self):
         if self.current_page < self.get_num_pages() - 1:
@@ -286,13 +278,3 @@ class ClipSelectionMode(definitions.PyshaMode):
             sequencer.delete_state(clip=last_pad_pressed[0])
             self.clips[last_pad_pressed[0]][last_pad_pressed[1]] = False
             self.app.pads_need_update = True
-
-    def send_osc(self, *args, instrument_shortname=None):
-        instrument = self.app.instruments.get(
-            instrument_shortname
-            or self.app.osc_mode.get_current_instrument_short_name_helper(),
-            None,
-        )
-        # print(instrument_shortname, instrument)
-        if instrument:
-            return instrument.send_message(*args)
