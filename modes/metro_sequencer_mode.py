@@ -475,17 +475,51 @@ class MetroSequencerMode(MelodicMode):
         self.push.buttons.set_button_color(push2_constants.BUTTON_DELETE, color)
         
     def active_track_button_on(self):
-        track_button = None
-        track_color = None
+        """The page buttons: the page shown in its track's colour, the others
+        dim. A muted track's button is off, or pulses when its page is shown."""
+        for idx, track_button in enumerate(track_button_names):
+            track_name = TRACK_NAMES_METRO[idx]
+            selected = track_name == self.selected_track
+            if not self.track_is_active(track_name):
+                if selected:
+                    self.push.buttons.set_button_color(
+                        track_button, TRACK_COLORS[track_name],
+                        animation=definitions.DEFAULT_ANIMATION,
+                    )
+                else:
+                    self.push.buttons.set_button_color(track_button, definitions.BLACK)
+            elif selected:
+                self.push.buttons.set_button_color(track_button, TRACK_COLORS[track_name])
+            else:
+                self.push.buttons.set_button_color(track_button, definitions.GRAY_DARK)
 
-        
-        for idx in range(0, 6):
-            if TRACK_NAMES_METRO[idx] == self.selected_track:
-                track_color = TRACK_COLORS[self.selected_track]
-            else: 
-                track_color = definitions.GRAY_DARK    
-            track_button = track_button_names[idx]
-            self.push.buttons.set_button_color(track_button, track_color)
+    def _current_tracks_active(self):
+        """The current instrument's track mutes (MuteMode's, which the Mute
+        page shows and refresh_sequencer_params plays): track name -> active."""
+        tracks_active = self.app.mute_mode.tracks_active
+        instrument_short_name = self.get_current_instrument_short_name_helper()
+        if instrument_short_name not in tracks_active:
+            tracks_active[instrument_short_name] = {name: True for name in TRACK_NAMES_METRO}
+        return tracks_active[instrument_short_name]
+
+    def track_is_active(self, track_name):
+        """Whether the current instrument's ``track_name`` is playing (not muted)."""
+        try:
+            return self._current_tracks_active().get(track_name, True) is not False
+        except (AttributeError, KeyError, TypeError):    # no Mute page (yet)
+            return True
+
+    def toggle_track_mute(self, track_name):
+        """Mute the current instrument's ``track_name``, or unmute it."""
+        tracks_active = self._current_tracks_active()
+        tracks_active[track_name] = not tracks_active.get(track_name, True)
+        state = "on" if tracks_active[track_name] else "muted"
+        self.app.add_display_notification(
+            "{}: {}".format(track_name.replace("_", " ").title(), state)
+        )
+        self.active_track_button_on()
+        self.app.buttons_need_update = True
+        self.app.pads_need_update = True
 
     def all_track_buttons_off(self):
         for idx in range(0, 6):
@@ -1044,6 +1078,11 @@ class MetroSequencerMode(MelodicMode):
                 # seq.set_state(self.selected_track, idx, False
         self.app.osc_mode.update_buttons()
         self.app.pads_need_update = True
+    def update_buttons(self):
+        super().update_buttons()
+        # The page buttons show the current instrument's mutes
+        self.active_track_button_on()
+
     def update_modulation_wheel_mode_button(self):
         # Shift isn't the touchstrip toggle here: it ties steps on the gate layer
         self.update_shift_button()
@@ -1064,7 +1103,11 @@ class MetroSequencerMode(MelodicMode):
         seq = self.instrument_sequencers[
             self.get_current_instrument_short_name_helper()
         ]
-        if button_name in track_button_names:
+        if button_name in track_button_names and getattr(self, "button_tie_pressed", False):
+            # Shift + a page button: mute or unmute that track, staying on this page
+            self.toggle_track_mute(TRACK_NAMES_METRO[track_button_names.index(button_name)])
+
+        elif button_name in track_button_names:
             idx = track_button_names.index(button_name)
             self.selected_track = TRACK_NAMES_METRO[idx]
             try:
