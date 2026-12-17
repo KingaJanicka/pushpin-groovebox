@@ -949,31 +949,25 @@ class SurgeXTEngine(Engine):
 
 
 async def setVolumeByPipewireID(pipewire_id: Any, volume: Any) -> None:
-    cmd = f"pw-cli s {pipewire_id} \"Props '{{mute: false, volume:{volume}}}'\""
-    proc = await asyncio.create_subprocess_shell(
-        cmd,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
+    # (the same arguments the shell used to make of
+    # pw-cli s ID "Props '{mute: false, volume:V}'")
+    await run_pipewire_command(
+        ["pw-cli", "s", str(pipewire_id), f"Props '{{mute: false, volume:{volume}}}'"],
+        "setVolumeByPipewireID",
     )
 
-    stdout, stderr = await proc.communicate()
 
-    if stdout:
-        print(stdout.decode().strip())
-    elif stderr:
-        print(stderr.decode().strip())
-
-
-async def run_pipewire_command(cmd: str, what: str) -> tuple[bytes, bytes] | None:
-    """Run a PipeWire command line and print what it says. Its (stdout,
-    stderr), or None when it couldn't be started (logged): the callers used to
-    go on to await a process that didn't exist, and raised UnboundLocalError."""
+async def run_pipewire_command(args: list[str], what: str) -> tuple[bytes, bytes] | None:
+    """Run a PipeWire command (no shell: one process, nothing to quote) and
+    print what it says. Its (stdout, stderr), or None when it couldn't be
+    started (logged): the callers used to go on to await a process that
+    didn't exist, and raised UnboundLocalError."""
     try:
-        proc = await asyncio.create_subprocess_shell(
-            cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+        proc = await asyncio.create_subprocess_exec(
+            *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
         )
     except Exception:
-        logger.exception("%s: could not run %r", what, cmd)
+        logger.exception("%s: could not run %r", what, " ".join(args))
         return None
     stdout, stderr = await proc.communicate()
     if stdout:
@@ -986,19 +980,19 @@ async def run_pipewire_command(cmd: str, what: str) -> tuple[bytes, bytes] | Non
 async def connectPipewireSourceToPipewireDest(source_id, dest_id):
     if not source_id or not dest_id:
         raise Exception("Invalid call to connectPipewireSourcetoPipewireDest()")
-    await run_pipewire_command(f"pw-link {source_id} {dest_id}", "connectPipewireSourceToPipewireDest")
+    await run_pipewire_command(["pw-link", str(source_id), str(dest_id)], "connectPipewireSourceToPipewireDest")
 
 
 async def disconnectPipewireSourceFromPipewireDest(source_id, dest_id):
     if not source_id or not dest_id:
         raise Exception("Invalid call to disconnectPipewireSourceFromPipewireDest()")
-    await run_pipewire_command(f"pw-link -d {source_id} {dest_id}", "disconnectPipewireSourceFromPipewireDest")
+    await run_pipewire_command(["pw-link", "-d", str(source_id), str(dest_id)], "disconnectPipewireSourceFromPipewireDest")
 
 
 async def disconnectPipewireLink(link_id):
     if not link_id:
         raise Exception("Invalid call to disconnectPipewireLink()")
-    await run_pipewire_command(f"pw-link -d {link_id}", "disconnectPipewireLink")
+    await run_pipewire_command(["pw-link", "-d", str(link_id)], "disconnectPipewireLink")
 
 
 # How often, and how far apart (seconds), pw-dump is asked for an engine's nodes
@@ -1016,8 +1010,8 @@ async def getPipewireConfigForPID(pid):
         raise Exception("No PID provided to getPipewireConfigForPID()")
     for _ in range(PIPEWIRE_NODE_ATTEMPTS):
         try:
-            proc = await asyncio.create_subprocess_shell(
-                "pw-dump -N Node",
+            proc = await asyncio.create_subprocess_exec(
+                "pw-dump", "-N", "Node",
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )

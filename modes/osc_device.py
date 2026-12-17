@@ -53,6 +53,57 @@ def page_after(button_name, device, page):
     return page - 1 if show_prev else page + 1 if show_next else 0
 
 
+def build_pages(controls):
+    """Lay ``controls`` out on pages of 8 encoders: a control that won't fit
+    on the current page starts the next (the rest filled with spacers), and a
+    switch is followed by its active group's controls."""
+    pages = [[]]
+    for control in controls:
+        current_page = pages[-1]
+        # If control won't fit
+        if len(current_page) + control.size > 8:
+            # Fill remaining page with spacers, and start a new one
+            current_page.extend(ControlSpacer() for _ in range(8 - len(current_page)))
+            current_page = []
+            pages.append(current_page)
+
+        current_page.append(control)
+        if isinstance(control, OSCControlSwitch):
+            active_group = control.get_active_group()
+            if active_group is not None:
+                current_page.extend(active_group.controls)
+    return pages
+
+
+# Layouts kept per device (one per combination of its switches' groups)
+PAGES_CACHE_SIZE = 16
+
+
+def cached_pages(device):
+    """device.pages, rebuilt only when the layout can have changed: other
+    controls (a new list, or the same list refilled, as AudioInDevice.update
+    does), or a switch on another group. Pages are read many times a frame
+    and on every encoder turn; building them each time made new lists and
+    spacers on every read. The layouts are shared: don't change the lists
+    returned."""
+    controls = tuple(device.controls)
+    groups = tuple(int(c.value) for c in controls if isinstance(c, OSCControlSwitch))
+    cache = device.__dict__.get("_pages_cache")
+    # The same control objects, in the same order (by identity, not ==)
+    if cache is None or len(cache[0]) != len(controls) or any(
+        a is not b for a, b in zip(cache[0], controls)
+    ):
+        cache = (controls, {})
+        device.__dict__["_pages_cache"] = cache
+    layouts = cache[1]
+    pages = layouts.get(groups)
+    if pages is None:
+        if len(layouts) >= PAGES_CACHE_SIZE:
+            layouts.clear()
+        pages = layouts[groups] = build_pages(controls)
+    return pages
+
+
 class OSCDevice(PyshaMode):
     @property
     def size(self):
@@ -64,29 +115,7 @@ class OSCDevice(PyshaMode):
 
     @property
     def pages(self):
-        pages = [[]]
-        idx = 0
-        for control in self.controls:
-            current_page = pages[idx]
-
-            # If control won't fit
-            if len(current_page) + control.size > 8:
-                # Fill remaining page with spacers
-                for x in range(8 - len(current_page)):
-                    current_page.append(ControlSpacer())
-
-                # Create a new page and make it current
-                pages.append([])
-                idx += 1
-                current_page = pages[idx]
-
-            current_page.append(control)
-            if isinstance(control, OSCControlSwitch):
-                active_group = control.get_active_group()
-                if active_group is not None:
-                    for c in active_group.controls:
-                        current_page.append(c)
-        return pages
+        return cached_pages(self)
 
     def __init__(
         self, config, osc={"client": {}, "server": {}, "dispatcher": {}}, engine=None, **kwargs

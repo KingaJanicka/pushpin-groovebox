@@ -14,6 +14,7 @@ from definitions import PyshaMode
 from engine import connectPipewireSourceToPipewireDest
 from engine import disconnectPipewireSourceFromPipewireDest
 import audio_in_state
+from modes.osc_device import cached_pages
 logger = logging.getLogger("osc_device")
 # logger.setLevel(level=logging.DEBUG)
 from ratelimit import limits
@@ -36,28 +37,7 @@ class AudioInDevice(PyshaMode):
 
     @property
     def pages(self):
-        pages = [[]]
-        idx = 0
-        for control in self.controls:
-            current_page = pages[idx]
-
-            # If control won't fit
-            if len(current_page) + control.size > 8:
-                # Fill remaining page with spacers
-                for x in range(8 - len(current_page)):
-                    current_page.append(ControlSpacer())
-
-                # Create a new page and make it current
-                pages.append([])
-                idx += 1
-                current_page = pages[idx]
-
-            current_page.append(control)
-            if isinstance(control, OSCControlSwitch):
-                active_group: OSCGroup = control.get_active_group()
-                for c in active_group.controls:
-                    current_page.append(c)
-        return pages
+        return cached_pages(self)
 
     @property
     def instrument(self):
