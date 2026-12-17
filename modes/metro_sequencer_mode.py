@@ -39,8 +39,12 @@ TRACK_COLORS = {
     TRACK_NAMES_METRO[7]: definitions.CYAN,
 }
 
-# A muted track's page button pulses this slowly: the Push's slowest pulse
-# (a half note at 120 BPM), calmer than DEFAULT_ANIMATION's quarter notes
+# The page buttons of the pages not shown: mid gray (light gray dimmed, ~63)
+# when the track plays, the usual dark gray (~30) when it's muted
+UNMUTED_TRACK_COLOR = definitions.GRAY_LIGHT + "_darker1"
+MUTED_TRACK_COLOR = definitions.GRAY_DARK
+# The page shown, when its track is muted, pulses this slowly: the Push's
+# slowest pulse (a half note at 120 BPM), calmer than DEFAULT_ANIMATION's
 MUTED_TRACK_ANIMATION = push2_python.constants.ANIMATION_PULSING_HALF
 
 track_button_names = [
@@ -479,21 +483,21 @@ class MetroSequencerMode(MelodicMode):
         self.push.buttons.set_button_color(push2_constants.BUTTON_DELETE, color)
         
     def active_track_button_on(self):
-        """The page buttons: the page shown in its track's colour, the others
-        dim gray. A muted track's button pulses: in its colour when its page is
-        shown, in the same gray otherwise."""
+        """The page buttons: the page shown in its track's colour (pulsing
+        slowly when the track is muted); the others mid gray, or dark gray when
+        their track is muted."""
         for idx, track_button in enumerate(track_button_names):
             track_name = TRACK_NAMES_METRO[idx]
-            selected = track_name == self.selected_track
-            if not self.track_is_active(track_name):
-                color = TRACK_COLORS[track_name] if selected else definitions.GRAY_DARK
-                self.push.buttons.set_button_color(
-                    track_button, color, animation=MUTED_TRACK_ANIMATION,
-                )
-            elif selected:
+            active = self.track_is_active(track_name)
+            if track_name != self.selected_track:
+                color = UNMUTED_TRACK_COLOR if active else MUTED_TRACK_COLOR
+                self.push.buttons.set_button_color(track_button, color)
+            elif active:
                 self.push.buttons.set_button_color(track_button, TRACK_COLORS[track_name])
             else:
-                self.push.buttons.set_button_color(track_button, definitions.GRAY_DARK)
+                self.push.buttons.set_button_color(
+                    track_button, TRACK_COLORS[track_name], animation=MUTED_TRACK_ANIMATION,
+                )
 
     def _current_tracks_active(self):
         """The current instrument's track mutes (MuteMode's, which the Mute
