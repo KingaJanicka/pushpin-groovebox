@@ -395,17 +395,20 @@ def shift_colors(push):
             if c.args[0] == push2_python.constants.BUTTON_SHIFT]
 
 
-def test_shift_is_white_on_the_gate_layer_and_dim_on_the_others(metro, push):
-    metro.on_button_pressed(push2_python.constants.BUTTON_1_16)       # gate
+def test_shift_is_white_on_the_pages_it_works_on_and_dim_on_the_others(metro, push):
+    metro.on_button_pressed(push2_python.constants.BUTTON_1_16)       # gate: ties
     assert shift_colors(push)[-1] == definitions.WHITE
-    metro.on_button_pressed(push2_python.constants.BUTTON_1_32)       # pitch
+    metro.on_button_pressed(push2_python.constants.BUTTON_1_32)       # pitch: length
+    assert shift_colors(push)[-1] == definitions.WHITE
+    metro.selected_track = TRACK_NAMES_METRO[6]                       # no Shift function
+    metro.update_shift_button()
     assert shift_colors(push)[-1] == definitions.OFF_BTN_COLOR
 
 
 def test_a_button_refresh_puts_shift_back(metro, push):
     metro.selected_track = TRACK_NAMES_METRO[0]
     metro.update_buttons()
-    assert shift_colors(push)[-1] == definitions.OFF_BTN_COLOR
+    assert shift_colors(push)[-1] == definitions.WHITE
 
 
 def test_leaving_the_sequencer_leaves_shift_dim_not_off(metro, push):

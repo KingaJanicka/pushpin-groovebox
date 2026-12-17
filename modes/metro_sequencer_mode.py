@@ -1,7 +1,7 @@
 import definitions
 from controllers import push2_constants
 import push2_python
-from sequencer.sequencer_metro import SequencerMetro
+from sequencer.sequencer_metro import SequencerMetro, LENGTH_TRACKS, STAGES
 from sequencer.sequencer_params import INF_STEPS
 from modes.melodic_mode import MelodicMode
 import isobar as iso
@@ -163,6 +163,9 @@ class MetroSequencerMode(MelodicMode):
     # SCALE page changed since it was last saved; when it was last autosaved
     scale_state_dirty = False
     _scale_autosave_at = 0.0
+    # Pads pressed with Shift to set a track's length (not steps to edit).
+    # Immutable: replaced, never changed in place.
+    length_pads_held = frozenset()
 
     def initialize(self, settings):
         # -- instance-level mutable state (was class-level, caused cross-test bleed) --
@@ -187,6 +190,7 @@ class MetroSequencerMode(MelodicMode):
         self.steps_held = []
         self.encoders_held = [False] * 8
         self.encoder_incr_since_held = [False] * 8
+        self.length_pads_held = frozenset()
 
         super().initialize(settings)
         self.global_timeline = self.app.global_timeline
@@ -594,6 +598,12 @@ class MetroSequencerMode(MelodicMode):
                 gate_idx = seq.step_index
                 gate_idx_x = int(gate_idx / 8)
                 gate_idx_y = 7 - gate_idx % 8    
+                # The column the selected track is playing: its own when it's
+                # shorter than the gate track. Columns past its length are dim.
+                track_len = STAGES
+                if self.selected_track in LENGTH_TRACKS:
+                    track_len = seq.get_track_length(self.selected_track)
+                    gate_idx_x = seq.track_stage(self.selected_track)
                 
                 for i, value in enumerate(seq_pad_state):
                     # Gets the entire row
@@ -629,6 +639,14 @@ class MetroSequencerMode(MelodicMode):
 
                         if seq_pad_state[i][j] is False:
                             button_colors[idx] = definitions.BLACK
+
+                        if j >= track_len:
+                            # Past the track's length: not played
+                            button_colors[idx] = (
+                                definitions.GRAY_DARK
+                                if seq_pad_state[i][j] is True
+                                else definitions.BLACK
+                            )
                         
                 if self.selected_track == TRACK_NAMES_METRO[3]:
                     # Draw the playhead
@@ -651,6 +669,14 @@ class MetroSequencerMode(MelodicMode):
                 )
 
     def on_pad_pressed(self, pad_n, pad_ij, velocity):
+        # Shift + a pad on any page but the gate page (where Shift ties steps):
+        # the track plays up to that pad's column, then loops
+        if getattr(self, "button_tie_pressed", False) and self.selected_track in LENGTH_TRACKS:
+            self.length_pads_held = self.length_pads_held | {pad_n - 36}
+            self.app.queue.append(
+                self.async_set_track_length(self.selected_track, pad_ij[1] + 1)
+            )
+            return
         # Note the held step now, not in the queued task: the release arrives on
         # this thread straight away, and a quick tap could otherwise be released
         # before its press ran. Its step then stayed "held" for good, and every
@@ -662,6 +688,16 @@ class MetroSequencerMode(MelodicMode):
         self.update_delete_button()
         # TODO: VERY RUDE but IG it works???
         self.app.queue.append(self.async_pad_pressed(pad_n=pad_n))
+
+    async def async_set_track_length(self, track_name, length):
+        self.set_track_length(track_name, length)
+
+    def set_track_length(self, track_name, length):
+        """Set the current instrument's ``track_name`` to play ``length``
+        stages (pad columns) before looping."""
+        seq = self.instrument_sequencers[self.get_current_instrument_short_name_helper()]
+        seq.set_track_length(track_name, length)
+        self.app.pads_need_update = True
 
     def held_lock_step(self):
         """The step (column) p-locks are recorded on and shown for: the first
@@ -927,6 +963,10 @@ class MetroSequencerMode(MelodicMode):
         self.app.osc_mode.update_buttons()
 
     def on_pad_released(self, pad_n, pad_ij, velocity):
+        # A pad that set a track's length isn't a step: nothing to release
+        if pad_n - 36 in self.length_pads_held:
+            self.length_pads_held = self.length_pads_held - {pad_n - 36}
+            return
         pad_state = self.metro_seq_pad_state[
             self.get_current_instrument_short_name_helper()
         ]
@@ -1009,9 +1049,11 @@ class MetroSequencerMode(MelodicMode):
         self.update_shift_button()
 
     def update_shift_button(self):
-        """Shift: white on the gate layer, where holding it ties steps; dimly lit
-        everywhere else (Shift + Master is the master volume)."""
-        color = definitions.WHITE if self.selected_track == TRACK_NAMES_METRO[3] else definitions.OFF_BTN_COLOR
+        """Shift: white on the pages where it does something with the pads (it
+        ties steps on the gate layer and sets the track's length on the others);
+        dimly lit otherwise (Shift + Master is the master volume)."""
+        shift_pages = (TRACK_NAMES_METRO[3],) + LENGTH_TRACKS
+        color = definitions.WHITE if self.selected_track in shift_pages else definitions.OFF_BTN_COLOR
         self.push.buttons.set_button_color(push2_constants.BUTTON_SHIFT, color)
 
     def update_accent_button(self):
