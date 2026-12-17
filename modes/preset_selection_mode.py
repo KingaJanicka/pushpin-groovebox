@@ -711,8 +711,8 @@ class PresetSelectionMode(definitions.PyshaMode):
                 instrument_short_name = instrument_info["instrument_short_name"]
                 cell_color = instrument_info["color"]
 
-                if not self.presets[instrument_short_name][j]:
-                    cell_color = f"{cell_color}_darker1"  # If preset not in favourites, use a darker version of the instrument color
+                if self.slot_is_empty(instrument_short_name, i):
+                    cell_color = f"{cell_color}_darker1"  # An empty slot: a darker version of the track's colour
                 elif (
                     i == self.last_pad_in_column_pressed[instrument_short_name][0]
                     and j == self.last_pad_in_column_pressed[instrument_short_name][1]
@@ -721,6 +721,14 @@ class PresetSelectionMode(definitions.PyshaMode):
                 row_colors.append(cell_color)
             color_matrix.append(row_colors)
         self.push.pads.set_pads_color(color_matrix)
+
+    def slot_is_empty(self, instrument_short_name, slot):
+        """Whether the track's slot (pad row) has no preset of its own."""
+        if self.m2k_instrument(instrument_short_name) is not None:
+            slots = self.m2k_presets.get(instrument_short_name) or []
+        else:
+            slots = self.presets.get(instrument_short_name) or []
+        return slot >= len(slots) or not slots[slot]
 
     def on_pad_pressed(self, pad_n, pad_ij, velocity):
         if pad_ij[1] != self.app.instrument_selection_mode.selected_instrument:
@@ -1207,7 +1215,8 @@ class PresetSelectionMode(definitions.PyshaMode):
                 if int(self.state[encoder_idx] + increment * 0.1) != int(
                     self.state[encoder_idx]
                 ):
-                    for idx in range(encoder_idx + 1, 8 - encoder_idx):
+                    # A new entry here: every deeper level starts at its top
+                    for idx in range(encoder_idx + 1, len(self.state)):
                         self.state[idx] = 0
 
                 self.state[encoder_idx] += increment * 0.1

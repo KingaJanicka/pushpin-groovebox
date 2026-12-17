@@ -765,12 +765,9 @@ class PyshaApp(object):
                         "midi_channel"
                     ]
                 )
-                if instrument_midi_channel == -1:
-                    midi_out_channel = 0
-                else:
-                    midi_out_channel = (
-                        instrument_midi_channel - 1
-                    )  # msg.channel is 0-indexed
+                # Track definitions' channels are 0-based, as msg.channel is
+                # (-1: the track has none, so channel 0)
+                midi_out_channel = max(int(instrument_midi_channel), 0)
             msg = msg.copy(channel=midi_out_channel)
 
         if self.midi_out is not None:
@@ -800,40 +797,32 @@ class PyshaApp(object):
             self.send_osc(address, val, instrument_short_name)
 
     def midi_in_handler(self, msg):
-        # if msg.type != 'clock':
-        #     print(msg.type)
-        
-        # TODO: Does this work without midi in? I think it should
-        # TODO: I think we need to reset the seq playhead_track on start or maybe stop
-        # so that the clocks line up proper
+        """MIDI from the external input. Runs on mido's thread: it touches the
+        sequencers' counters and the clock (both thread-safe enough for that)
+        but leaves the pads to the main loop, which draws them over USB."""
+        metro = self.metro_sequencer_mode
         if msg.type == "stop":
-            self.metro_sequencer_mode.sequencer_is_playing = False
-            for (instrument_short_name) in self.metro_sequencer_mode.get_all_distinct_instrument_short_names_helper():
-                sequencer = self.metro_sequencer_mode.instrument_sequencers[instrument_short_name]
-                # sequencer.reschedule_playhead_track()
-        
+            metro.sequencer_is_playing = False
+
         if msg.type == "start" or msg.type == "continue":
-            self.metro_sequencer_mode.sequencer_is_playing = True
-            # self.metro_sequencer_mode.reschedule_playhead_tracks()
-        
+            metro.sequencer_is_playing = True
+
         if msg.type == "songpos" or msg.type == "stop":
-            # self.metro_sequencer_mode.sequencer_is_playing = False
-            for (instrument_short_name) in self.metro_sequencer_mode.get_all_distinct_instrument_short_names_helper():
-                
+            # Every track back to its first step, then the clock, once
+            for instrument_short_name in metro.get_all_distinct_instrument_short_names_helper():
                 try:
-                    sequencer = self.metro_sequencer_mode.instrument_sequencers[instrument_short_name]
+                    sequencer = metro.instrument_sequencers[instrument_short_name]
                     sequencer.reset_index()
                     sequencer.scale_count = 0
                     sequencer.next_step_index = 0
-                except Exception as e:
-                    print(e)
-                try:
-                    self.global_timeline.reset()
-                except Exception as e:
-                    print(e)
-            # shouldn't this be just update_pads
-            self.metro_sequencer_mode.update_pads_to_seq_state()
-                
+                except Exception:
+                    logger.exception("could not reset %s", instrument_short_name)
+            try:
+                self.global_timeline.reset()
+            except Exception:
+                logger.exception("could not reset the clock")
+            self.pads_need_update = True
+
         if hasattr(msg, "channel"):
             instrument = next(
                 (
@@ -880,7 +869,8 @@ class PyshaApp(object):
                     "midi_channel"
                 ]
             )
-            if msg.channel == instrument_midi_channel - 1:  # msg.channel is 0-indexed
+            # Both 0-based: the track definitions' channels are mido's
+            if msg.channel == instrument_midi_channel:
                 for mode in self.active_modes:
                     if mode == self.melodic_mode or mode == self.rhythmic_mode:
                         mode.on_midi_in(msg, source=self.notes_midi_in.name)
