@@ -476,18 +476,18 @@ class MetroSequencerMode(MelodicMode):
         
     def active_track_button_on(self):
         """The page buttons: the page shown in its track's colour, the others
-        dim. A muted track's button is off, or pulses when its page is shown."""
+        dim gray. A muted track's button pulses: in its colour when its page is
+        shown, in a dimmed version of it otherwise."""
         for idx, track_button in enumerate(track_button_names):
             track_name = TRACK_NAMES_METRO[idx]
             selected = track_name == self.selected_track
             if not self.track_is_active(track_name):
-                if selected:
-                    self.push.buttons.set_button_color(
-                        track_button, TRACK_COLORS[track_name],
-                        animation=definitions.DEFAULT_ANIMATION,
-                    )
-                else:
-                    self.push.buttons.set_button_color(track_button, definitions.BLACK)
+                color = TRACK_COLORS[track_name]
+                if not selected:
+                    color = "{}_darker1".format(color)
+                self.push.buttons.set_button_color(
+                    track_button, color, animation=definitions.DEFAULT_ANIMATION,
+                )
             elif selected:
                 self.push.buttons.set_button_color(track_button, TRACK_COLORS[track_name])
             else:
