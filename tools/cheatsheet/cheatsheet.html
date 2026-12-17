@@ -1,0 +1,233 @@
+<!doctype html>
+<!--
+  The printable cheat sheet: docs/cheatsheet.pdf and docs/cheatsheet.png.
+  An A4 landscape page: the Push drawn by the website's own push-drawing.js,
+  with what each control does around it. Edit the labels below, then run
+  tools/cheatsheet/build.sh to render the PDF and PNG (headless Chrome).
+  The wording follows docs/manual/manual.json, the interactive manual.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pushpin cheat sheet</title>
+<link rel="stylesheet" href="../../docs/assets/push.css">
+<style>
+  @page { size: A4 landscape; margin: 0; }
+  :root { --ink: #111; --muted: #555; --line: #111; --accent: #a80838;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  html, body { margin: 0; background: #fff; }
+  body { font: 600 10.5px/1.25 var(--sans); color: var(--ink);
+    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* A4 landscape at 96 px an inch */
+  #page { position: relative; width: 1123px; height: 794px; overflow: hidden; }
+  #push { position: absolute; left: 262px; top: 112px; width: 590px; }
+  #push svg { width: 100%; height: auto; display: block; }
+  #leaders { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #leaders path { fill: none; stroke: var(--line); stroke-width: 1.5; stroke-linejoin: round; }
+  #leaders circle { fill: var(--line); }
+  .label { position: absolute; }
+  .label.right-side { text-align: left; }
+  .label.left-side { text-align: right; }
+  .label.top-side { text-align: center; }
+  .label b { font-weight: 800; }
+  .label .new { color: var(--accent); font-weight: 800; }
+  .logo { position: absolute; right: 28px; top: 22px; width: 150px; }
+  .title { position: absolute; right: 28px; top: 88px; width: 230px; text-align: right;
+    font: 600 10px/1.3 var(--sans); color: var(--muted); }
+  .title strong { color: var(--ink); font-size: 12.5px; }
+  /* The layer boxes along the bottom, in the layer buttons' colours */
+  #layers { position: absolute; left: 24px; right: 24px; top: 684px; display: grid;
+    grid-template-columns: repeat(6, 1fr); gap: 10px; }
+  .layer { border-top: 5px solid var(--c); padding-top: 5px; font-weight: 500; }
+  .layer h3 { margin: 0 0 2px; font-size: 11px; font-weight: 800; }
+  .layer h3 kbd { font: 700 9.5px ui-monospace, Menlo, monospace; color: var(--muted); margin-left: 4px; }
+  .layers-head { position: absolute; left: 24px; top: 664px; font-weight: 800; font-size: 11px; white-space: nowrap; }
+  .layers-head span { font-weight: 500; color: var(--muted); }
+  #new { position: absolute; left: 24px; top: 372px; width: 206px; border: 2px solid var(--accent);
+    border-radius: 6px; padding: 7px 10px 8px; font-weight: 500; background: #fff; }
+  #new h2 { margin: 0 0 3px; font-size: 11.5px; color: var(--accent); }
+  #new p { margin: 3px 0 0; }
+  .url { position: absolute; left: 24px; bottom: 10px; font: 500 9px var(--sans); color: var(--muted); }
+
+  /* The drawn Push as line art, as on the old sheet */
+  .push { --off: #8d8d92; }
+  .push .body { fill: #fff; stroke: #b9b9be; stroke-width: 2; }
+  .push .btn, .push .diamond-base { fill: #fff; stroke: #b9b9be; stroke-width: 1; }
+  .push .tri { fill: transparent; stroke: none; }
+  .push .diamond-x { stroke: #c8c8cc; }
+  .push .knob { fill: #fff; stroke: #a5a5aa; stroke-width: 1.2; }
+  .push .knob-top { fill: #fff; stroke: #d2d2d6; }
+  .push .pad { fill: #fff !important; stroke: #c4c4c8; stroke-width: 1; }
+  .push .strip { fill: #fff; stroke: #b9b9be; }
+  .push .strip-led { fill: #d4d4d8; }
+  .push .bezel { fill: #fff; stroke: #b9b9be; }
+  .push .screen-px > rect { fill: #f6f6f8; }
+  .push .led { fill: #ececef; }
+  .push .wordmark { fill: #b9b9be; }
+  .push .chevron, .push .icon-line { stroke-width: 1.4; }
+</style>
+</head>
+<body>
+<div id="page">
+  <div id="push"></div>
+  <svg id="leaders"></svg>
+  <img class="logo" src="../../docs/logo_v2.png" alt="Pushpin, the hackable groovebox">
+  <div class="title"><strong>Cheat sheet · v1.1</strong><br>Pushpin on an Ableton Push 2</div>
+
+  <div id="new">
+    <h2>New in 1.1</h2>
+    <p><b>Shift + pad</b> on any layer but the gate: the layer plays up to that column, then loops on its
+      own. Shift + the last column: all 8 again.</p>
+    <p><b>Shift + a layer button:</b> mute or unmute that layer of this track.</p>
+    <p><b>Layer buttons:</b> this layer bright (dimmed when muted), the others light gray (dark gray when muted).</p>
+  </div>
+
+  <div class="layers-head">Sequencer layers <span>· the buttons right of the pads pick the layer; each column of pads is a stage</span></div>
+  <div id="layers"></div>
+  <div class="url">pushpin.kinga.dev · the interactive manual explains every button</div>
+</div>
+
+<script src="../../docs/assets/push-drawing.js"></script>
+<script>
+(function () {
+  "use strict";
+  // The layer buttons' colours (definitions.py, MetroSequencerMode's TRACK_COLORS)
+  const LAYERS = [
+    ["1_32t", "Pitch", "#009e49", "The stage's note in the major scale. Two neighbouring pads: the semitone between."],
+    ["1_32", "Octave", "#ff8c00", "The stage's octave, lowest at the bottom."],
+    ["1_16t", "Velocity", "#fff100", "How hard the stage plays, softest at the bottom."],
+    ["1_16", "Gate", "#00b294", "Tap a pulse to rest it or bring it back. <b>Select</b> + pad: the stage's pulses. <b>Shift</b> + pad: a tie."],
+    ["1_8t", "Skip", "#e81123", "The bottom pad skips the stage; the others set its chance, the top pad always plays."],
+    ["1_8", "Lock amount", "#00188f", "How much of the stage's parameter locks play: none at the bottom, all at the top."],
+  ];
+  const KEY = { "1_32t": "1/32t", "1_32": "1/32", "1_16t": "1/16t", "1_16": "1/16", "1_8t": "1/8t", "1_8": "1/8" };
+
+  // [ids, html, side, x, y, width, options]. side: where the label sits
+  // (top, left or right of the Push); x, y: its top-left corner on the page.
+  // The leader goes from the label to the control (a comb for several).
+  // options.elbow: the x (left/right labels) or y (top labels) where it turns.
+  const range = (p, n) => Array.from({ length: n }, (_, i) => p + (i + 1));
+  const LABELS = [
+    [["enc_tempo"], "<b>Tempo</b>", "top", 236, 60, 70, { elbow: 104 }],
+    [["enc_swing"], "<b>Track volume</b><br>after the synth", "top", 318, 50, 92, { elbow: 104 }],
+    [range("enc_", 8), "<b>Turn the controls on the display</b><br>hold a step and turn: lock it on that stage", "top", 470, 52, 250, { elbow: 104 }],
+    [["enc_master"], "<b>Synth volume</b><br>Shift + turn: master volume", "top", 760, 52, 150, { elbow: 104 }],
+
+    [range("upper_row_", 8), "<b>Choose the device</b> on the display; press again for its next page", "left", 24, 182, 220, { elbow: 252 }],
+    [["delete"], "<b>Hold a step + Delete:</b><br>clear its parameter locks", "left", 24, 222, 220, { elbow: 252 }],
+    [["mute"], "<b>Mutes:</b> any layer of any track on or off", "left", 24, 262, 220, { elbow: 252 }],
+    [range("lower_row_", 8), "<b>Select the track</b>", "left", 24, 302, 220, { elbow: 252 }],
+    [["play"], "<b>Start / stop</b> the sequencer", "left", 24, 563, 220, { elbow: 252 }],
+
+    // Pairs of buttons side by side: the left one's line runs low across its
+    // neighbour (under its printed name) to the lower label, the right one's high
+    [["setup"], "<b>Settings:</b> each press, the next page", "right", 880, 152, 220, { elbow: 864, at: 0.8 }],
+    [["mix"], "<b>Mixer</b>", "right", 880, 180, 220, { elbow: 860, at: 0.45 }],
+    [["add_device"], "<b>Change the oscillator, FX</b> or machine in the slot", "right", 880, 200, 220, { elbow: 868, at: 0.75 }],
+    [["browse"], "<b>Presets:</b> eight sound slots a track", "right", 880, 238, 220, { elbow: 860, at: 0.6 }],
+    [["add_track"], "<b>Engine:</b> Surge XT or mono2k", "right", 880, 262, 220, { elbow: 868, at: 0.85 }],
+    [["left"], "<b>◀ Sound devices</b> (first row)", "right", 880, 290, 220, { elbow: 860 }],
+    [["right"], "<b>▶ Modulation devices</b> (second row)", "right", 880, 312, 220, { elbow: 868 }],
+    [["scale"], "<b>Timing:</b> gate length, the track's speed and length", "right", 880, 412, 220, { elbow: 864, at: 0.6 }],
+    [["session"], "<b>Clips:</b> eight a track", "right", 880, 444, 220, { elbow: 860, at: 0.4 }],
+    [["note"], "<b>Play</b> (a keyboard) <b>⇄ Sequencer</b>", "right", 880, 466, 220, { elbow: 868, at: 0.75 }],
+    [["page_left", "page_right"], "<b>Previous / next page</b> of the device", "right", 880, 506, 220, { elbow: 864 }],
+    [["select"], "<b>Select + pad</b> (gate): the stage's pulses", "right", 880, 548, 225, { elbow: 860, at: 0.4 }],
+    [["shift"], "<b>Shift + pad:</b> a tie on the gate layer, the layer's length on the others <span class=new>1.1</span><br><b>Shift + a layer button:</b> mute it <span class=new>1.1</span>", "right", 880, 574, 225, { elbow: 868, at: 0.75 }],
+  ];
+
+  const pushEl = document.getElementById("push");
+  const push = PushDrawing.build({});
+  pushEl.appendChild(push.svg);
+  push.svg.classList.add("push");
+  LAYERS.forEach(([id, , c]) => push.setButton(id, c));
+
+  // Labels
+  const page = document.getElementById("page");
+  const labelEls = LABELS.map(([ids, html, side, x, y, w]) => {
+    const d = document.createElement("div");
+    d.className = "label " + side + "-side";
+    d.style.left = x + "px"; d.style.top = y + "px"; d.style.width = w + "px";
+    d.innerHTML = html;
+    page.appendChild(d);
+    return d;
+  });
+  const layersEl = document.getElementById("layers");
+  LAYERS.forEach(([id, name, c, text]) => {
+    const d = document.createElement("div");
+    d.className = "layer"; d.style.setProperty("--c", c);
+    d.innerHTML = `<h3>${name}<kbd>${KEY[id]}</kbd></h3>${text}`;
+    layersEl.appendChild(d);
+  });
+
+  // Leader lines, in page pixels
+  const leaders = document.getElementById("leaders");
+  const P = page.getBoundingClientRect();
+  const box = (el) => { const r = el.getBoundingClientRect(); return { l: r.left - P.left, t: r.top - P.top, r: r.right - P.left, b: r.bottom - P.top }; };
+  const target = (id) => box(push.groups[id]);
+  const line = (pts) => {
+    const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    p.setAttribute("d", "M" + pts.map((q) => q.map((v) => v.toFixed(1)).join(" ")).join(" L"));
+    leaders.appendChild(p);
+  };
+  const dot = (x, y) => {
+    const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    c.setAttribute("cx", x); c.setAttribute("cy", y); c.setAttribute("r", 2.2);
+    leaders.appendChild(c);
+  };
+
+  LABELS.forEach(([ids, , side, , , , o], i) => {
+    const L = box(labelEls[i]);
+    const T = ids.map(target);
+    if (side === "top") {
+      const startX = (L.l + L.r) / 2, startY = L.b + 3;
+      if (T.length > 1) {                                // a comb across the controls' tops
+        const busY = Math.min(...T.map((t) => t.t)) - 9;
+        const xs = T.map((t) => (t.l + t.r) / 2);
+        line([[startX, startY], [startX, busY]]);
+        line([[Math.min(...xs), busY], [Math.max(...xs), busY]]);
+        xs.forEach((x, k) => line([[x, busY], [x, T[k].t - 1]]));
+      } else {
+        const t = T[0], tx = (t.l + t.r) / 2;
+        line([[startX, startY], [startX, o.elbow], [tx, o.elbow], [tx, t.t - 1]]);
+      }
+      return;
+    }
+    const startY = Math.min(L.t + 7, (L.t + L.b) / 2);
+    if (side === "left") {
+      const startX = L.r + 4;
+      if (T.length > 1) {                                // a comb along the row's bottoms
+        const busY = Math.max(...T.map((t) => t.b)) + 6;
+        const xs = T.map((t) => (t.l + t.r) / 2);
+        line([[startX, startY], [o.elbow, startY], [o.elbow, busY], [Math.max(...xs), busY]]);
+        xs.forEach((x, k) => line([[x, busY], [x, T[k].b + 1]]));
+      } else {
+        const t = T[0], ty = (t.t + t.b) / 2;
+        line([[startX, startY], [o.elbow, startY], [o.elbow, ty], [t.l - 1, ty]]);
+        dot(t.l + 3, ty);
+      }
+      return;
+    }
+    // right
+    const startX = L.l - 4;
+    T.forEach((t) => {
+      const ty = t.t + (t.b - t.t) * (o.at || 0.5), tx = t.r - 4;
+      line([[startX, startY], [o.elbow, startY], [o.elbow, ty], [tx, ty]]);
+      dot(tx, ty);
+    });
+  });
+
+  // A bracket from the layer buttons down to the layer boxes
+  const sceneBoxes = LAYERS.map(([id]) => target(id));
+  const bx = Math.min(...sceneBoxes.map((t) => t.l)) - 6;
+  const top = sceneBoxes[0].t + 3, bottom = sceneBoxes[sceneBoxes.length - 1].b - 3;
+  line([[bx + 4, top], [bx, top], [bx, bottom], [bx + 4, bottom]]);
+  const head = box(document.querySelector(".layers-head"));
+  const hy = (head.t + head.b) / 2;
+  line([[bx, bottom], [bx, hy], [head.r + 8, hy]]);
+
+  document.body.dataset.ready = "1";
+})();
+</script>
+</body>
+</html>
