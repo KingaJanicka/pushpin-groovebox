@@ -297,11 +297,8 @@ class OSCDevice(PyshaMode):
         return self.pages[self.page]
 
     def get_all_controls(self):
-        try:
-            all_controls = self.pages[0] + self.pages[1]
-        except:
-            all_controls = self.pages[0]
-        return all_controls
+        """Every control on every page (it used to stop after the second)."""
+        return [control for page in self.pages for control in page]
 
 
     def turn(self, encoder_idx, increment):

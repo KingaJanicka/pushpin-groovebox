@@ -964,75 +964,57 @@ async def setVolumeByPipewireID(pipewire_id: Any, volume: Any) -> None:
         print(stderr.decode().strip())
 
 
-async def connectPipewireSourceToPipewireDest(source_id, dest_id):
-    if not source_id or not dest_id:
-        raise Exception("Invalid call to connectPipewireSourcetoPipewireDest()")
-
+async def run_pipewire_command(cmd: str, what: str) -> tuple[bytes, bytes] | None:
+    """Run a PipeWire command line and print what it says. Its (stdout,
+    stderr), or None when it couldn't be started (logged): the callers used to
+    go on to await a process that didn't exist, and raised UnboundLocalError."""
     try:
-        # print("source id:", source_id, "dest_id", dest_id)
-        cmd = f"pw-link {str(source_id)} {str(dest_id)}"
-        # print(cmd)
         proc = await asyncio.create_subprocess_shell(
             cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
         )
-    except Exception as e:
-        print("Error in connectPipewireSourceToPipewireDest")
-        traceback.print_exc()
+    except Exception:
+        logger.exception("%s: could not run %r", what, cmd)
+        return None
     stdout, stderr = await proc.communicate()
-
     if stdout:
         print(stdout.decode().strip())
-    elif stderr:
+    if stderr:
         print(stderr.decode().strip())
+    return stdout, stderr
+
+
+async def connectPipewireSourceToPipewireDest(source_id, dest_id):
+    if not source_id or not dest_id:
+        raise Exception("Invalid call to connectPipewireSourcetoPipewireDest()")
+    await run_pipewire_command(f"pw-link {source_id} {dest_id}", "connectPipewireSourceToPipewireDest")
 
 
 async def disconnectPipewireSourceFromPipewireDest(source_id, dest_id):
     if not source_id or not dest_id:
         raise Exception("Invalid call to disconnectPipewireSourceFromPipewireDest()")
-    try:
-        cmd = f"pw-link -d {str(source_id)} {str(dest_id)}"
-        # print(cmd)
-        proc = await asyncio.create_subprocess_shell(
-            cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
-        )
-    except Exception as e:
-        print("Error in disconnectPipewireSourceToPipewireDest")
-        traceback.print_exc()
-    stdout, stderr = await proc.communicate()
-
-    if stdout:
-        print(stdout.decode().strip())
-    elif stderr:
-        print(stderr.decode().strip())
+    await run_pipewire_command(f"pw-link -d {source_id} {dest_id}", "disconnectPipewireSourceFromPipewireDest")
 
 
 async def disconnectPipewireLink(link_id):
     if not link_id:
-        raise Exception("Invalid call to disconnectPipewireSourceFromPipewireDest()")
-    try:
-        cmd = f"pw-link -d {str(link_id)}"
-        # print(cmd)
-        proc = await asyncio.create_subprocess_shell(
-            cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
-        )
-    except Exception as e:
-        print("Error in disconnectPipewireSourceToPipewireDest")
-        traceback.print_exc()
-    stdout, stderr = await proc.communicate()
+        raise Exception("Invalid call to disconnectPipewireLink()")
+    await run_pipewire_command(f"pw-link -d {link_id}", "disconnectPipewireLink")
 
-    if stdout:
-        print(stdout.decode().strip())
-    if stderr:
-        print(stderr.decode().strip())
 
+# How often, and how far apart (seconds), pw-dump is asked for an engine's nodes
+PIPEWIRE_NODE_ATTEMPTS = 10
+PIPEWIRE_NODE_RETRY_SECONDS = 0.25
 
 
 # Given an engine PID, run pw-dump until the PID shows up and then return that node config
 async def getPipewireConfigForPID(pid):
+    """The engine's input and output nodes, once pw-dump lists both. Every
+    attempt that doesn't find them counts, including an empty answer (that
+    used to retry at once, forever). Only errors are caught: cancelling the
+    task cancels it."""
     if not pid:
         raise Exception("No PID provided to getPipewireConfigForPID()")
-    i = 0
-    while True:
+    for _ in range(PIPEWIRE_NODE_ATTEMPTS):
         try:
             proc = await asyncio.create_subprocess_shell(
                 "pw-dump -N Node",
@@ -1040,24 +1022,19 @@ async def getPipewireConfigForPID(pid):
                 stderr=asyncio.subprocess.PIPE,
             )
             stdout, stderr = await proc.communicate()
-            if stdout:
-                data = json.loads(stdout.decode().strip())
-                # nodes = filter(lambda x: x["info"]["n-input-ports"] == 0, data)
-                input_node, output_node = sorted(
-                    filter(
-                        lambda x: x["info"]["props"].get("application.process.id")
-                        == int(pid),
-                        data,
-                    ),
-                    key=lambda x: x["info"]["n-input-ports"],
-                    reverse=True,
-                )
+            data = json.loads(stdout.decode().strip()) if stdout else []
+            nodes = sorted(
+                (x for x in data if x["info"]["props"].get("application.process.id") == int(pid)),
+                key=lambda x: x["info"]["n-input-ports"],
+                reverse=True,
+            )
+            if len(nodes) == 2:
+                input_node, output_node = nodes
                 return {"input": input_node, "output": output_node}
-        except:
-            i += 1
-            if i >= 10:
-                raise Exception("GetPipewireConfigForPid unable to get nodes")
-            await asyncio.sleep(0.25)
+        except Exception:
+            logger.debug("pw-dump for pid %s failed", pid, exc_info=True)
+        await asyncio.sleep(PIPEWIRE_NODE_RETRY_SECONDS)
+    raise Exception("GetPipewireConfigForPid unable to get nodes")
 
 
 M2K_BINARY_ENV = "PUSHPIN_M2K_BIN"
