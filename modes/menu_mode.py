@@ -1,3 +1,4 @@
+import asyncio
 import definitions
 import push2_python
 import time
@@ -5,6 +6,11 @@ from controllers import push2_constants
 
 from definitions import PyshaMode
 from user_interface.display_utils import show_text
+
+# After a device is picked: how long Surge is given to switch the slot, then
+# to answer which device it has, before the page is refreshed (seconds)
+SLOT_SWITCH_SECONDS = 0.2
+SLOT_QUERY_SECONDS = 0.1
 
 
 class MenuMode(PyshaMode):
@@ -68,19 +74,11 @@ class MenuMode(PyshaMode):
         current_device.set_page(0)
         self.app.osc_mode.current_device_index_and_page[1] = 0
         instrument = self.app.osc_mode.get_current_instrument()
-        # print("called q slots")
-        # TODO: This needs to be revised with state rewrite
-        # old: I have no clue why the fricity frick this sleep needs to be here
-        # old: But it does and the FX switching will lag behind one selection if not
-        
-        # TODO: Still a problem and now increase of sleep does not help
-        # WELP
-        
-        time.sleep(0.2)
-        instrument.query_slots()
-        instrument.update_current_devices()
-        time.sleep(0.1)
-        current_device.query_all_controls()
+        # Surge needs a moment to switch the slot's device before it is asked
+        # which device the slot has (without the wait the FX page lagged one
+        # selection behind). Waited off the button handler, so the Push keeps
+        # responding meanwhile.
+        self.app.queue.append(self._refresh_devices(instrument, current_device))
         for button_name in (
             self.upper_row_button_names
             + self.lower_row_button_names
@@ -90,6 +88,13 @@ class MenuMode(PyshaMode):
             ]
         ):
             self.push.buttons.set_button_color(button_name, definitions.BLACK)
+
+    async def _refresh_devices(self, instrument, current_device):
+        await asyncio.sleep(SLOT_SWITCH_SECONDS)
+        instrument.query_slots()
+        instrument.update_current_devices()
+        await asyncio.sleep(SLOT_QUERY_SECONDS)
+        current_device.query_all_controls()
 
     def update_display(self, ctx, w, h):
         devices_in_current_slot = self.app.osc_mode.get_current_slot_devices()

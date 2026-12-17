@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
 from engine import child_log_dir, connectPipewireSourceToPipewireDest, spawn_logged
+from utilities.atomic_json import write_json_atomic
 
 logger = logging.getLogger("master_bus")
 
@@ -236,10 +237,8 @@ class MasterBus:
     def save(self) -> None:
         """Keep the knobs' settings for the next start."""
         try:
-            os.makedirs(os.path.dirname(self.state_path), exist_ok=True)
-            with open(self.state_path, "w") as f:
-                json.dump(self.values, f, indent=1)
-        except OSError as e:
+            write_json_atomic(self.state_path, self.values, indent=1)
+        except (OSError, TypeError, ValueError) as e:
             logger.warning("Master bus: could not save %s (%s)", self.state_path, e)
 
     async def start(self) -> None:

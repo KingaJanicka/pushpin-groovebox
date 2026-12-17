@@ -19,6 +19,7 @@ import os
 
 from engine import connectPipewireSourceToPipewireDest
 from engine import disconnectPipewireSourceFromPipewireDest
+from utilities.atomic_json import write_json_atomic
 
 log = logging.getLogger("audio_in_state")
 
@@ -55,10 +56,8 @@ def save(path, eng):
             if os.path.isfile(path):
                 os.remove(path)
             return
-        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-        with open(path, "w") as f:
-            json.dump(data, f, indent=1)
-    except OSError as e:
+        write_json_atomic(path, data, indent=1)
+    except (OSError, TypeError, ValueError) as e:
         log.warning("could not save %s: %s", path, e)
 
 

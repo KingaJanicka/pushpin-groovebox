@@ -13,6 +13,7 @@ from pathlib import Path
 from modes.instrument import Instrument
 from modes.osc_device import draw_device_tabs, light_page_buttons, page_after
 from utilities.volume_taper import step_fader
+from utilities.atomic_json import write_json_atomic
 from ratelimit import RateLimitException
 import traceback
 import numbers
@@ -164,7 +165,8 @@ class OSCMode(PyshaMode):
         try:
             print("Loading Osc_mode state")
             if os.path.exists(self.osc_mode_filename):
-                dump = json.load(open(self.osc_mode_filename))
+                with open(self.osc_mode_filename) as f:
+                    dump = json.load(f)
                 state = dump
                 self.state = dump
                 for (
@@ -255,7 +257,7 @@ class OSCMode(PyshaMode):
                     instrument_state[instrument_short_name].append(values)
                 state.update(instrument_state)
 
-            json.dump(state, open(self.osc_mode_filename, "w"))  # Save to file
+            write_json_atomic(self.osc_mode_filename, state)
             self.state = state
             # print("saved osc_mode state")
         except Exception as e:

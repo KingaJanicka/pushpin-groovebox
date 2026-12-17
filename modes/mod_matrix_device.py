@@ -14,6 +14,8 @@ logger = logging.getLogger("mod_matrix_device")
 # logger.setLevel(level=logging.DEBUG)
 
 EMPTY_STRING = " "
+# How long Surge is given to answer the mod matrix query (seconds)
+MOD_QUERY_SECONDS = 0.1
 
 
 def is_in_bounds(list, new_value):
@@ -185,8 +187,13 @@ class ModMatrixDevice(definitions.PyshaMode):
 
     def select(self):
         self.query_all_mods()
-        time.sleep(0.1)
         self.is_active = True
+        # Snap the knobs once Surge has answered the query, without holding
+        # up the button handler that opened the page
+        self.app.queue.append(self._snap_after_replies())
+
+    async def _snap_after_replies(self):
+        await asyncio.sleep(MOD_QUERY_SECONDS)
         self.snap_knobs_to_mod_matrix()
 
     def send_message(self, *args):

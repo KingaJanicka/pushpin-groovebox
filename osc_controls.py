@@ -125,6 +125,8 @@ def closest(lst: list[float], K: float) -> float:
 
 
 class OSCControl(object):
+    # Encoder turns so far: a p-lock played meanwhile mustn't undo one
+    turns: int = 0
     name = "Range"
     size = 1
 
@@ -535,6 +537,7 @@ class OSCControl(object):
         return increment * factor * normal_click(self.min, self.max)
 
     def update_value(self, increment: float, **kwargs: Any) -> None:
+        self.turns += 1   # (see SequencerMetro.play_lock)
         scaled = self.scaled_increment(increment)
         if self.value + scaled > self.max:
             self.value = self.max
@@ -608,6 +611,8 @@ class ControlSpacer(object):
         pass
 
 class OSCControlMacro(object):
+    # Encoder turns so far: a p-lock played meanwhile mustn't undo one
+    turns: int = 0
     name = "Macro"
     size = 1
 
@@ -636,6 +641,7 @@ class OSCControlMacro(object):
         self.acceleration: EncoderAcceleration = EncoderAcceleration()
 
     def update_value(self, increment: float, **kwargs: Any) -> None:
+        self.turns += 1   # (see SequencerMetro.play_lock)
         factor = self.acceleration.factor(increment)
         scaled = increment * factor * normal_click(self.min, self.max)
         if self.value + scaled > self.max:
@@ -696,6 +702,8 @@ class RecentSends(object):
 
 
 class OSCControlSwitch(object):
+    # Encoder turns so far: a p-lock played meanwhile mustn't undo one
+    turns: int = 0
     name = "Switch"
     address = None
 
@@ -781,6 +789,7 @@ class OSCControlSwitch(object):
             active_group.query()
 
     def update_value(self, increment: float, **kwargs: Any) -> None:
+        self.turns += 1   # (see SequencerMetro.play_lock)
         prev_idx = int(self.value)
         if self.clicks_per_group:
             scaled = increment / self.clicks_per_group
@@ -1130,6 +1139,8 @@ class OSCGroup(object):
 
 
 class OSCControlMenu(object):
+    # Encoder turns so far: a p-lock played meanwhile mustn't undo one
+    turns: int = 0
     name = "Menu"
     
     @property
@@ -1191,6 +1202,7 @@ class OSCControlMenu(object):
             self.send_osc_func("/q" + self.address, None)
 
     def update_value(self, increment: float, **kwargs: Any) -> None:
+        self.turns += 1   # (see SequencerMetro.play_lock)
         if self.step is not None:
             scaled = increment * self.step
         else:

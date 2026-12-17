@@ -23,6 +23,7 @@ import shutdown
 import updater
 from push_connection import PushConnection
 from button_lights import ButtonLights
+from utilities.atomic_json import write_json_atomic
 from utilities.volume_taper import DEFAULT_TRACK_FADER, fader_to_gain, step_fader
 from ratelimit import limits
 from pythonosc.udp_client import SimpleUDPClient
@@ -69,6 +70,24 @@ logger = logging.getLogger("app.py")
 # logging.getLogger().setLevel(level=logging.DEBUG)
 
 
+SETTINGS_FILENAME = "settings.json"
+
+
+def load_settings(path: str = SETTINGS_FILENAME) -> dict[str, Any]:
+    """The saved settings, or {} when there are none. A file that can't be read
+    (cut short by a power cut, say) is logged and ignored, so Pushpin still
+    starts, on its defaults."""
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path) as f:
+            settings = json.load(f)
+    except (OSError, ValueError) as e:
+        logger.warning("could not read %s, using the defaults: %s", path, e)
+        return {}
+    return settings if isinstance(settings, dict) else {}
+
+
 class PyshaApp(object):
     # global state
     instruments: dict[str, Any] = {}
@@ -99,7 +118,8 @@ class PyshaApp(object):
 
     # other state vars
     active_modes: list[Any] = []
-    previously_active_mode_for_xor_group: dict[str, Any] = {}
+    # xor group -> the mode that was active in it before (set in __init__)
+    previously_active_mode_for_xor_group: dict[str, Any]
     pads_need_update = True
     buttons_need_update = True
     timeline_needs_reset = False
@@ -152,10 +172,8 @@ class PyshaApp(object):
     m2k_reverb: M2KReverb | None = None
     
     def __init__(self, show_startup_screen=False):
-        if os.path.exists("settings.json"):
-            settings = json.load(open("settings.json"))
-        else:
-            settings = {}
+        self.previously_active_mode_for_xor_group = {}
+        settings = load_settings()
 
         # Setup stuff for the volume node osc client
         dispatcher = Dispatcher()
@@ -309,9 +327,6 @@ class PyshaApp(object):
             self.settings_mode.activate()
 
     def toggle_menu_mode(self):
-        # print("toggle menu mode")
-        previous_mode = self.previously_active_mode_for_xor_group
-        # print("modes:",previous_mode)
         # instrument = self.osc_mode.get_current_instrument()
         # instrument.query_slots()
         if self.is_mode_active(self.menu_mode):
@@ -327,9 +342,6 @@ class PyshaApp(object):
             self.menu_mode.deactivate()
         else:
             # Activate (replace midi cc and instrument selection mode by ddrm tone selector mode)
-            # print(self.active_modes)
-            self.previously_active_mode_for_xor_group = self.active_modes[-1]
-            
             new_active_modes = []
             for mode in self.active_modes:
                 if mode != self.preset_selection_mode:
@@ -371,8 +383,7 @@ class PyshaApp(object):
         self.buttons_need_update = True
 
     def toggle_preset_selection_mode(self):
-        
-        previous_mode = self.previously_active_mode_for_xor_group
+
         if self.is_mode_active(self.preset_selection_mode):
             # Deactivate (replace ddrm tone selector mode by midi cc and instrument selection mode)
             new_active_modes = []
@@ -402,8 +413,7 @@ class PyshaApp(object):
             # print(self.active_modes, "active modes")
             
     def toggle_clip_selection_mode(self):
-        
-        previous_mode = self.previously_active_mode_for_xor_group
+
         if self.is_mode_active(self.clip_selection_mode):
             # Deactivate (replace ddrm tone selector mode by midi cc and instrument selection mode)
             new_active_modes = []
@@ -433,37 +443,6 @@ class PyshaApp(object):
             # print(self.active_modes, "active modes")
 
 
-    def toggle_ddrm_tone_selector_mode(self):
-        previous_mode = self.previously_active_mode_for_xor_group
-        if self.is_mode_active(self.ddrm_tone_selector_mode):
-            # Deactivate (replace ddrm tone selector mode by midi cc and instrument selection mode)
-            new_active_modes = []
-            for mode in self.active_modes:
-                if mode != self.ddrm_tone_selector_mode:
-                    new_active_modes.append(mode)
-                else:
-                    new_active_modes.append(self.instrument_selection_mode)
-                    new_active_modes.append(self.osc_mode)
-            self.active_modes = new_active_modes
-            new_active_modes.append(previous_mode)
-            self.ddrm_tone_selector_mode.deactivate()
-            self.osc_mode.activate()
-            self.instrument_selection_mode.activate()
-        else:
-            # Activate (replace midi cc and instrument selection mode by ddrm tone selector mode)
-            self.previously_active_mode_for_xor_group = self.active_modes[-1]
-            new_active_modes = []
-            for mode in self.active_modes:
-                if mode != self.instrument_selection_mode and mode != self.osc_mode:
-                    new_active_modes.append(mode)
-                elif mode == self.osc_mode:
-                    new_active_modes.append(self.ddrm_tone_selector_mode)
-            self.active_modes = new_active_modes
-            self.osc_mode.deactivate()
-            self.metro_sequencer_mode.deactivate()
-            self.instrument_selection_mode.deactivate()
-            self.ddrm_tone_selector_mode.activate()
-
     def set_mode_for_xor_group(self, mode_to_set):
         """This activates the mode_to_set, but makes sure that if any other modes are currently activated
         for the same xor_group, these other modes get deactivated. This also stores a reference to the
@@ -473,19 +452,13 @@ class PyshaApp(object):
             # First deactivate all existing modes for that xor group
             new_active_modes = []
             for mode in self.active_modes:
-                try:
-                    if (
-                        mode.xor_group is not None
-                        and mode.xor_group == mode_to_set.xor_group
-                    ):
-                        mode.deactivate()
-                        self.previously_active_mode_for_xor_group[mode.xor_group] = (
-                            mode  # Store last mode that was active for the group
-                        )
-                    else:
-                        new_active_modes.append(mode)
-                except:
-                    pass
+                xor_group = getattr(mode, "xor_group", None)
+                if xor_group is not None and xor_group == mode_to_set.xor_group:
+                    mode.deactivate()
+                    # Store last mode that was active for the group
+                    self.previously_active_mode_for_xor_group[xor_group] = mode
+                else:
+                    new_active_modes.append(mode)
             self.active_modes = new_active_modes
 
             # Now add the mode to set to the active modes list and activate it
@@ -580,7 +553,10 @@ class PyshaApp(object):
             mode_settings = mode.get_settings_to_save()
             if mode_settings:
                 settings.update(mode_settings)
-        json.dump(settings, open("settings.json", "w"))
+        try:
+            write_json_atomic(SETTINGS_FILENAME, settings)
+        except (OSError, TypeError, ValueError) as e:
+            logger.warning("could not save %s: %s", SETTINGS_FILENAME, e)
 
     def init_midi_in(self, device_name=None):
         print("Configuring MIDI in to {}...".format(device_name))
@@ -1120,15 +1096,11 @@ class PyshaApp(object):
     async def run_loop(self):
         print("Loading State ...")
         self.metro_sequencer_mode.load_state()
-        self.preset_selection_mode.init_surge_preset_state()
         # Tracks playing mono2k: their current slot's saved sound
         self.preset_selection_mode.restore_m2k_slots()
-        
-        for idx, instrument_shortname in enumerate(self.instruments):
-            instrument = self.instruments[instrument_shortname]
-                
-            self.queue.append(self.preset_selection_mode.load_init_state(instrument_shortname=instrument_shortname))
-            # instrument.update_current_devices()
+        # Surge tracks: their slot states (made first where missing), off the
+        # loop so the Push draws meanwhile
+        self.queue.append(self.restore_surge_slots())
 
 
         # self.osc_mode.load_state()
@@ -1171,6 +1143,14 @@ class PyshaApp(object):
                 await asyncio.sleep(sleep_time)
             else:
                 await asyncio.sleep(0)
+
+    async def restore_surge_slots(self):
+        """Make any missing Surge slot state, then load each track's first slot."""
+        await self.preset_selection_mode.init_surge_preset_state()
+        for instrument_shortname in self.instruments:
+            self.queue.append(
+                self.preset_selection_mode.load_init_state(instrument_shortname=instrument_shortname)
+            )
 
     def on_midi_push_connection_established(self):
         # Do initial configuration of Push

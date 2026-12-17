@@ -29,6 +29,8 @@ import re
 from dataclasses import dataclass, field
 from glob import glob
 from pathlib import Path
+
+from utilities.atomic_json import write_json_atomic
 from typing import Any
 
 logger = logging.getLogger("m2k_state")
@@ -142,11 +144,7 @@ class M2KSounds:
             return None
 
     def write(self, path: str, sound: Sound) -> None:
-        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-        tmp = f"{path}.tmp"
-        with open(tmp, "w") as f:
-            json.dump(sound.to_json(self), f, indent=1)
-        os.replace(tmp, path)               # (a power cut mid-save leaves the old file)
+        write_json_atomic(path, sound.to_json(self), indent=1)
 
     # -------------------------------------------------------- the browser tree
 
