@@ -645,6 +645,138 @@
             "page_right": "The slot's next page, as on a synth's pages (MNM Reverb has two; the other slots have one).",
             "right": "Does nothing here: on a synth's pages it goes to the second row of devices, and the mixer has one row."
           }
+        },
+        {
+          "name": "Master Comp",
+          "display": {
+            "title": "Mixer: Master Comp",
+            "labels": [
+              "Pressure",
+              "Speed",
+              "Mewiness",
+              "PawClaw",
+              "Output",
+              "Mix",
+              "",
+              ""
+            ]
+          },
+          "controls": {
+            "mix": "Closes the mixer.",
+            "note": "Closes the mixer and switches the pads, as anywhere else.",
+            "browse": "Closes the mixer and opens Presets.",
+            "session": "Closes the mixer and opens Clips.",
+            "mute": "Closes the mixer and opens Mutes.",
+            "setup": "Closes the mixer and opens Settings.",
+            "add_track": "Closes the mixer and opens the engine menu.",
+            "add_device": "Closes the mixer and opens the device menu.",
+            "device": "Closes the mixer, back to the synth's device pages.",
+            "upper_row_1": "Synth: encoders 1-8 turn each track's synth volume.",
+            "enc_1": "Turns Pressure: the compressor every track goes through (Airwindows Pressure5).",
+            "enc_2": "Turns Speed: the compressor every track goes through (Airwindows Pressure5).",
+            "enc_3": "Turns Mewiness: the compressor every track goes through (Airwindows Pressure5).",
+            "enc_4": "Turns PawClaw: the compressor every track goes through (Airwindows Pressure5).",
+            "enc_5": "Turns Output: the compressor every track goes through (Airwindows Pressure5).",
+            "enc_6": "Turns Mix: the compressor every track goes through (Airwindows Pressure5).",
+            "enc_7": "Not used on this slot.",
+            "enc_8": "Not used on this slot.",
+            "upper_row_2": "Post-fader: encoders 1-8 turn each track's post-fader volume, in dB.",
+            "upper_row_3": "Master Comp: the compressor every track goes through.",
+            "upper_row_4": "Master Drive: the saturation after it.",
+            "upper_row_5": "MNM Reverb: the Monomachine tracks' shared reverb. Press again for its second page. Decay, Damping, Size, Pre-delay, Low Cut, Modulation, Shimmer and Return; then Width, Duck, Crunch and Freeze.",
+            "page_left": "Master Comp has one page: dark, does nothing.",
+            "left": "Does nothing here: on a synth's pages it goes to the first row of devices, and the mixer has one row.",
+            "page_right": "Master Comp has one page: dark, does nothing.",
+            "right": "Does nothing here: on a synth's pages it goes to the second row of devices, and the mixer has one row."
+          }
+        },
+        {
+          "name": "Master Drive",
+          "display": {
+            "title": "Mixer: Master Drive",
+            "labels": [
+              "Drive",
+              "Curve",
+              "Mix",
+              "",
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          "controls": {
+            "mix": "Closes the mixer.",
+            "note": "Closes the mixer and switches the pads, as anywhere else.",
+            "browse": "Closes the mixer and opens Presets.",
+            "session": "Closes the mixer and opens Clips.",
+            "mute": "Closes the mixer and opens Mutes.",
+            "setup": "Closes the mixer and opens Settings.",
+            "add_track": "Closes the mixer and opens the engine menu.",
+            "add_device": "Closes the mixer and opens the device menu.",
+            "device": "Closes the mixer, back to the synth's device pages.",
+            "upper_row_1": "Synth: encoders 1-8 turn each track's synth volume.",
+            "enc_1": "Turns Drive: the saturation after the compressor (Airwindows Inflamer).",
+            "enc_2": "Turns Curve: the saturation after the compressor (Airwindows Inflamer).",
+            "enc_3": "Turns Mix: the saturation after the compressor (Airwindows Inflamer).",
+            "enc_4": "Not used on this slot.",
+            "enc_5": "Not used on this slot.",
+            "enc_6": "Not used on this slot.",
+            "enc_7": "Not used on this slot.",
+            "enc_8": "Not used on this slot.",
+            "upper_row_2": "Post-fader: encoders 1-8 turn each track's post-fader volume, in dB.",
+            "upper_row_3": "Master Comp: the compressor every track goes through.",
+            "upper_row_4": "Master Drive: the saturation after it.",
+            "upper_row_5": "MNM Reverb: the Monomachine tracks' shared reverb. Press again for its second page. Decay, Damping, Size, Pre-delay, Low Cut, Modulation, Shimmer and Return; then Width, Duck, Crunch and Freeze.",
+            "page_left": "Master Drive has one page: dark, does nothing.",
+            "left": "Does nothing here: on a synth's pages it goes to the first row of devices, and the mixer has one row.",
+            "page_right": "Master Drive has one page: dark, does nothing.",
+            "right": "Does nothing here: on a synth's pages it goes to the second row of devices, and the mixer has one row."
+          }
+        },
+        {
+          "name": "MNM Reverb",
+          "display": {
+            "title": "Mixer: MNM Reverb",
+            "labels": [
+              "Decay",
+              "Damping",
+              "Size",
+              "Pre-delay",
+              "Low Cut",
+              "Modulation",
+              "Shimmer",
+              "Return"
+            ]
+          },
+          "controls": {
+            "mix": "Closes the mixer.",
+            "note": "Closes the mixer and switches the pads, as anywhere else.",
+            "browse": "Closes the mixer and opens Presets.",
+            "session": "Closes the mixer and opens Clips.",
+            "mute": "Closes the mixer and opens Mutes.",
+            "setup": "Closes the mixer and opens Settings.",
+            "add_track": "Closes the mixer and opens the engine menu.",
+            "add_device": "Closes the mixer and opens the device menu.",
+            "device": "Closes the mixer, back to the synth's device pages.",
+            "upper_row_1": "Synth: encoders 1-8 turn each track's synth volume.",
+            "enc_1": "Turns Decay (or, on its second page, Width): the Monomachine tracks' shared reverb.",
+            "enc_2": "Turns Damping (or, on its second page, Duck): the Monomachine tracks' shared reverb.",
+            "enc_3": "Turns Size (or, on its second page, Crunch): the Monomachine tracks' shared reverb.",
+            "enc_4": "Turns Pre-delay (or, on its second page, Freeze): the Monomachine tracks' shared reverb.",
+            "enc_5": "Turns Low Cut: the Monomachine tracks' shared reverb.",
+            "enc_6": "Turns Modulation: the Monomachine tracks' shared reverb.",
+            "enc_7": "Turns Shimmer: the Monomachine tracks' shared reverb.",
+            "enc_8": "Turns Return: the Monomachine tracks' shared reverb.",
+            "upper_row_2": "Post-fader: encoders 1-8 turn each track's post-fader volume, in dB.",
+            "upper_row_3": "Master Comp: the compressor every track goes through.",
+            "upper_row_4": "Master Drive: the saturation after it.",
+            "upper_row_5": "MNM Reverb: the Monomachine tracks' shared reverb. Press again for its second page. Decay, Damping, Size, Pre-delay, Low Cut, Modulation, Shimmer and Return; then Width, Duck, Crunch and Freeze.",
+            "page_left": "MNM Reverb's other page (it has two).",
+            "left": "Does nothing here: on a synth's pages it goes to the first row of devices, and the mixer has one row.",
+            "page_right": "MNM Reverb's other page (it has two).",
+            "right": "Does nothing here: on a synth's pages it goes to the second row of devices, and the mixer has one row."
+          }
         }
       ],
       "screen": "mixer"
