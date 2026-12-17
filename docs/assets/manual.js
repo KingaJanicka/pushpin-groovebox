@@ -378,7 +378,9 @@
         const text = ctl.t === "range" ? valueText(ctl, val) : ctl.t === "menu" ? itemLabel(ctl, Math.floor(val)) : (ctl.groups[Math.floor(val)] || {}).label;
         return `${devices.devices[key].label} › ${ctl.label || "Mode"} ${text}`;
       });
-      lines.push(`Parameter locks on this stage (white): ${named.join(", ")}. They play at ${pct(f.lockScale)} (Lock amount layer).`);
+      const short = L !== "gate" && layerLength(sq, L) < 8;
+      lines.push(`Parameter locks on this stage (${short ? "blinking gray" : "blinking white"}): ${named.join(", ")}. They play at ${pct(f.lockScale)} (Lock amount layer).`);
+      if (short) lines.push("They're gray because this layer is shorter than the gate layer: locks play on the gate layer's stages, so this column's locks play when the gate layer reaches it, not this layer's playhead.");
       if (heldStage() !== c) lines.push("Hold the pad to see them on the screen.");
     }
     if (f.skipped && L !== "skips" && !(L === "gate" && (v === true || v === "Tie"))) lines.push("This stage is skipped (Skip layer): the playhead jumps over it.");
@@ -993,7 +995,12 @@
   function hoverPad(r, c) { state.hover = { r: r, c: c }; renderInfo(); }
 
   // ---- Rendering ----------------------------------------------------------
+  // Pads that blink, "r,c" -> the colour they alternate with (set by padColors)
+  let padBlinks = {};
+  // MetroSequencerMode.LOCKED_STEP_ANIMATION: ANIMATION_BLINKING_HALF
+  const LOCKED_STEP_BLINK = { kind: "blink", seconds: 1 };
   function padColors() {
+    padBlinks = {};
     const g = [];
     for (let r = 0; r < 8; r++) g.push(new Array(8).fill(color("gray_dark")));
     const set = (r, c, col) => { g[r][c] = col; };
@@ -1011,7 +1018,9 @@
       for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
         const v = g[r][c];
         let col = color("gray_dark");
-        if (v === true) col = hasLocks(c) ? color("white") : color(LAYER_COLOR[L]);
+        if (v === true) col = hasLocks(c) ? (length < 8 ? GRAY_MID : color("white")) : color(LAYER_COLOR[L]);   // locks dimmer on a shorter layer
+        // a locked step blinks its white (gray) over the layer's colour
+        if (v === true && hasLocks(c)) padBlinks[r + "," + c] = { lock: col, alt: color(LAYER_COLOR[L]) };
         if (L !== "gate" && c === shown) col = color("pink");     // the layer's playhead stage
         if (v === "Off") col = color("gray_dark");
         if (v === "Tie") col = color("green");
@@ -1046,7 +1055,12 @@
   function renderPads() {
     const g = padColors();
     // black is an unlit pad (push-drawing.js draws it near black, apart from gray_dark)
-    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) push.setPad(r, c, g[r][c] === "#000000" ? null : g[r][c]);
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+      const col = g[r][c], b = padBlinks[r + "," + c];
+      // a blink only while the pad is still the lock's colour (not the playhead)
+      const blink = b && col === b.lock ? { anim: LOCKED_STEP_BLINK, alt: b.alt } : undefined;
+      push.setPad(r, c, col === "#000000" ? null : col, blink);
+    }
   }
 
   function buttonLights() {

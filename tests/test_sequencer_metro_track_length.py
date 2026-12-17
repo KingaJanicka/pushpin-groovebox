@@ -15,6 +15,7 @@ import pytest
 
 import definitions
 from definitions import TRACK_NAMES_METRO
+from modes import metro_sequencer_mode
 from modes.metro_sequencer_mode import MetroSequencerMode
 from sequencer import sequencer_metro
 from sequencer.sequencer_metro import (
@@ -348,3 +349,93 @@ def test_the_playhead_shows_the_shortened_tracks_own_stage(metro, seq, push):
     bottom_row = pad_colors(push)[7]                 # lit pads show the playhead
     assert bottom_row[1] == definitions.PINK
     assert bottom_row[4] != definitions.PINK
+
+
+def lock_stage(seq, column):
+    for pulse in range(8):
+        seq.locks[column * 8 + pulse][0][0] = 0.5
+
+
+@pytest.mark.parametrize("track", [GATE, OCTAVE])
+def test_full_length_pages_mark_locked_stages_white(metro, seq, push, track):
+    metro.selected_track = track
+    lock_stage(seq, 2)
+    metro.update_pads()
+    assert pad_colors(push)[7][2] == definitions.WHITE
+    assert pad_colors(push)[7][3] != definitions.WHITE
+
+
+def test_a_shorter_layer_marks_locked_stages_dimmer(metro, seq, push):
+    # Locks play on the gate's stages; this layer's playhead drifts from them
+    metro.selected_track = OCTAVE
+    seq.set_track_length(OCTAVE, 5)
+    lock_stage(seq, 2)
+    lock_stage(seq, 6)
+    metro.update_pads()
+    bottom_row = pad_colors(push)[7]
+    assert bottom_row[2] == definitions.GRAY_MID
+    assert bottom_row[3] == metro_sequencer_mode.TRACK_COLORS[OCTAVE]   # no locks: its own colour
+    assert bottom_row[6] == definitions.GRAY_DARK        # past the length: not played here
+    assert definitions.WHITE not in [c for row in pad_colors(push) for c in row]
+
+
+def pad_animations(push):
+    return push.pads.set_pads_color.call_args[0][1]
+
+
+def test_a_locked_gate_step_blinks_white_over_its_own_colour(metro, seq, push):
+    metro.selected_track = GATE
+    lock_stage(seq, 2)
+    metro.update_pads()
+    assert pad_colors(push)[7][2] == definitions.WHITE
+    assert pad_animations(push)[7][2] == (
+        metro_sequencer_mode.LOCKED_STEP_ANIMATION,
+        metro_sequencer_mode.TRACK_COLORS[GATE],
+    )
+    assert metro_sequencer_mode.LOCKED_STEP_ANIMATION == (
+        push2_python.constants.ANIMATION_BLINKING_HALF
+    )
+
+
+def test_unlocked_steps_and_the_playhead_dont_blink(metro, seq, push):
+    metro.selected_track = GATE
+    lock_stage(seq, 0)                               # the playhead's stage
+    metro.update_pads()
+    static = push2_python.constants.ANIMATION_STATIC
+    assert pad_colors(push)[7][0] == definitions.PINK
+    assert pad_animations(push)[7][0] == static
+    blinking = [a for row in pad_animations(push) for a in row if a != static]
+    colours = [c for row in pad_colors(push) for c in row]
+    assert len(blinking) == colours.count(definitions.WHITE)
+
+
+@pytest.mark.parametrize("length, lock_color", [
+    (STAGES, definitions.WHITE),
+    (5, metro_sequencer_mode.SHORT_LAYER_LOCK_COLOR),
+])
+def test_other_pages_blink_locks_over_the_layers_colour(metro, seq, push, length, lock_color):
+    metro.selected_track = OCTAVE
+    seq.set_track_length(OCTAVE, length)
+    lock_stage(seq, 2)
+    metro.update_pads()
+    assert pad_colors(push)[7][2] == lock_color
+    assert pad_animations(push)[7][2] == (
+        metro_sequencer_mode.LOCKED_STEP_ANIMATION,
+        metro_sequencer_mode.TRACK_COLORS[OCTAVE],
+    )
+    assert pad_animations(push)[7][3] == push2_python.constants.ANIMATION_STATIC
+
+
+def test_switching_pages_resends_a_blink_against_the_new_colour(metro, seq, push):
+    # push2_python skips a pad sent with the same colour and animation; the
+    # colour the blink alternates with isn't part of that check
+    push.pads.pad_ij_to_pad_n = lambda i, j: 36 + (7 - i) * 8 + j
+    lock_stage(seq, 2)
+    metro.selected_track = GATE
+    metro.update_pads()
+    sent = {36 + 2: "the gate page's blink", 36 + 3: "an unchanged pad"}
+    push.pads.current_pads_state = sent
+    metro.selected_track = OCTAVE
+    metro.update_pads()
+    assert 36 + 2 not in sent                        # forgotten: resent
+    assert 36 + 3 in sent
