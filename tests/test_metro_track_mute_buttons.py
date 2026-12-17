@@ -152,7 +152,7 @@ def test_unmuting_the_shown_page_lights_its_full_colour(metro, push):
     shift_press(metro, button_for(PITCH))
     shift_press(metro, button_for(PITCH))
     pitch = last_color(push, button_for(PITCH))
-    assert pitch.args[1] == TRACK_COLORS[PITCH]
+    assert pitch.args[1] == TRACK_COLORS[PITCH] + "_bright"
     assert "animation" not in pitch.kwargs
 
 
@@ -190,3 +190,24 @@ def test_the_push_palette_fits():
     # app.on_midi_push_connection_established numbers the palette from 0;
     # the Push has 128 entries
     assert len(definitions.COLORS_NAMES) <= 128
+
+
+def test_the_shown_page_is_at_full_brightness(metro, push):
+    metro.active_track_button_on()
+    assert last_color(push, button_for(PITCH)).args[1] == TRACK_COLORS[PITCH] + "_bright"
+
+
+@pytest.mark.parametrize("track", TRACK_NAMES_METRO[:6])
+def test_every_page_has_a_full_brightness_colour_on_the_push(track):
+    bright = TRACK_COLORS[track] + "_bright"
+    assert bright in definitions.COLORS_NAMES
+    rgb = definitions.get_color_rgb(bright)
+    assert max(rgb) == 255
+    # Same hue: every channel scaled by the same amount (within rounding)
+    original = definitions.get_color_rgb(TRACK_COLORS[track])
+    scale = 255 / max(original)
+    assert all(abs(b - o * scale) <= 0.5 for b, o in zip(rgb, original))
+
+
+def test_black_has_no_brighter_version():
+    assert definitions.get_color_rgb(definitions.BLACK + "_bright") == [0, 0, 0]

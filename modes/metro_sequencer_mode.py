@@ -45,6 +45,12 @@ UNMUTED_TRACK_COLOR = definitions.GRAY_MID
 MUTED_TRACK_COLOR = definitions.GRAY_DARK
 
 
+def shown_track_color(track_name):
+    """The page shown: its colour at full brightness, so it stands out from
+    the gray of the other pages."""
+    return TRACK_COLORS[track_name] + "_bright"
+
+
 def muted_shown_track_color(track_name):
     """The page shown when its track is muted: a dimmed version of its colour."""
     return TRACK_COLORS[track_name] + "_darker1"
@@ -486,8 +492,8 @@ class MetroSequencerMode(MelodicMode):
         self.push.buttons.set_button_color(push2_constants.BUTTON_DELETE, color)
         
     def active_track_button_on(self):
-        """The page buttons: the page shown in its track's colour (dimmed when
-        the track is muted); the others mid gray, or dark gray when their track
+        """The page buttons: the page shown in its track's colour at full
+        brightness (dimmed when the track is muted); the others mid gray, or dark gray when their track
         is muted."""
         for idx, track_button in enumerate(track_button_names):
             track_name = TRACK_NAMES_METRO[idx]
@@ -496,7 +502,7 @@ class MetroSequencerMode(MelodicMode):
                 color = UNMUTED_TRACK_COLOR if active else MUTED_TRACK_COLOR
                 self.push.buttons.set_button_color(track_button, color)
             elif active:
-                self.push.buttons.set_button_color(track_button, TRACK_COLORS[track_name])
+                self.push.buttons.set_button_color(track_button, shown_track_color(track_name))
             else:
                 self.push.buttons.set_button_color(track_button, muted_shown_track_color(track_name))
 

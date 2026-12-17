@@ -82,7 +82,7 @@ def get_color_rgb_float(color_name: str) -> list[float]:
     return [x / 255 for x in get_color_rgb(color_name)]
 
 
-# Create darker1 and darker2 versions of each color in COLOR_NAMES, add new colors back to COLOR_NAMES
+# Create darker1, darker2 and bright versions of each color in COLOR_NAMES, add new colors back to COLOR_NAMES
 to_add_in_color_names = []
 for name in COLORS_NAMES:
 
@@ -107,6 +107,16 @@ for name in COLORS_NAMES:
         to_add_in_color_names.append(new_color_name)
     new_color_rgb_name = f"{name}_darker2_rgb"
     globals()[new_color_rgb_name.upper()] = list([c * 255 for c in darker_color])
+
+    # Create bright: the same hue at the LEDs' full brightness (its strongest
+    # channel at 255); a colour already at full brightness, or black, is unchanged
+    rgb = get_color_rgb(name)
+    scale = 255 / max(rgb) if max(rgb) > 0 else 1
+    new_color_name = f"{name}_bright"
+    globals()[new_color_name.upper()] = new_color_name
+    if new_color_name not in COLORS_NAMES:
+        to_add_in_color_names.append(new_color_name)
+    globals()[f"{name}_bright_rgb".upper()] = [round(v * scale) for v in rgb]
 
 COLORS_NAMES += to_add_in_color_names  # Update list of color names with darkified versiond of existing colors
 
