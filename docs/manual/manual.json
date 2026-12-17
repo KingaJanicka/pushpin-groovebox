@@ -101,7 +101,7 @@
     "seq": {
       "name": "Sequencer",
       "enter": "Press NOTE until the pads show steps. The buttons right of the pads pick the layer you edit.",
-      "summary": "Each track has an eight-stage sequencer, edited one layer at a time. Each column of pads is a stage. Pink is the playhead: the pulse it's on in the gate layer, its stage's lit pads in the others. Lit pads turn white on stages with parameter locks. Hold a pad (or Alt/Option-click to keep it held) to see its stage's locks on the screen; turn an encoder meanwhile to lock that control there, or press DELETE to clear them. Hold SHIFT and press a layer's button to mute that layer of the track shown. The layer buttons show it: the layer shown in its colour (dimmed when muted), the others light gray, or dark gray when muted.",
+      "summary": "Each track has an eight-stage sequencer, edited one layer at a time. Each column of pads is a stage. Pink is the playhead: the pulse it's on in the gate layer, its stage's lit pads in the others. Lit pads blink white on stages with parameter locks, so the step still shows (gray on a layer shorter than the gate layer, since locks play on the gate layer's stages). Hold a pad (or Alt/Option-click to keep it held) to see its stage's locks on the screen; turn an encoder meanwhile to lock that control there, or press DELETE to clear them. Hold SHIFT and press a layer's button to mute that layer of the track shown. The layer buttons show it: the layer shown in its colour (dimmed when muted), the others light gray, or dark gray when muted.",
       "display": {
         "title": "Device controls",
         "labels": [

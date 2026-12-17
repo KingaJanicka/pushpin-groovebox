@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="stylesheet" href="assets/site.css?v=17">
-  <link rel="stylesheet" href="assets/push.css?v=2">
+  <link rel="stylesheet" href="assets/push.css?v=3">
 </head>
 
 <body>
@@ -205,7 +205,8 @@
       </p>
       <p><strong>Parameter locks.</strong> Hold a pad and turn an encoder: that control takes a different value on that
         stage only. Stages
-        with locks light white. Hold the pad and press <kbd>Delete</kbd> to clear them.</p>
+        with locks blink white over the layer's colour, so you can still see the step. On a layer shorter than the
+        gate layer they blink gray instead: locks play on the gate layer's stages, not the shorter layer's. Hold the pad and press <kbd>Delete</kbd> to clear them.</p>
       <p><strong>Layer lengths.</strong> Every layer but the gate can be shorter than the track's eight stages. On
         that layer, hold <kbd>Shift</kbd> and tap a pad: the layer plays up to that column, then loops back to its first
         stage, and the columns past it go dim. Say the octave layer is three stages long against eight stages of gates:
@@ -370,8 +371,8 @@ python -m pytest --cov --cov-report=term-missing</code></pre>
       intended to imply any association with the aforementioned trademark holders.</p>
   </footer>
 
-  <script src="assets/push-drawing.js?v=2" defer></script>
-  <script src="assets/manual.js?v=27" defer></script>
+  <script src="assets/push-drawing.js?v=3" defer></script>
+  <script src="assets/manual.js?v=30" defer></script>
 </body>
 
 </html>
