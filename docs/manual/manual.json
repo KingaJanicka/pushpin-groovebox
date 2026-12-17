@@ -101,7 +101,7 @@
     "seq": {
       "name": "Sequencer",
       "enter": "Press NOTE until the pads show steps. The buttons right of the pads pick the layer you edit.",
-      "summary": "Each track has an eight-stage sequencer, edited one layer at a time. Each column of pads is a stage. Pink is the playhead: the pulse it's on in the gate layer, its stage's lit pads in the others. Lit pads turn white on stages with parameter locks. Hold a pad (or Alt/Option-click to keep it held) to see its stage's locks on the screen; turn an encoder meanwhile to lock that control there, or press DELETE to clear them.",
+      "summary": "Each track has an eight-stage sequencer, edited one layer at a time. Each column of pads is a stage. Pink is the playhead: the pulse it's on in the gate layer, its stage's lit pads in the others. Lit pads turn white on stages with parameter locks. Hold a pad (or Alt/Option-click to keep it held) to see its stage's locks on the screen; turn an encoder meanwhile to lock that control there, or press DELETE to clear them. Hold SHIFT and press a layer's button to mute that layer of the track shown. The layer buttons show it: the layer shown in its colour (dimmed when muted), the others light gray, or dark gray when muted.",
       "display": {
         "title": "Device controls",
         "labels": [
@@ -116,12 +116,12 @@
         ]
       },
       "controls": {
-        "1_32t": "Pitch layer: the note each stage plays.",
-        "1_32": "Octave layer: each stage's octave.",
-        "1_16t": "Velocity layer: how hard each stage plays.",
-        "1_16": "Gate layer: how many pulses each stage has and which of them play.",
-        "1_8t": "Skip layer: skip a stage, or give it a chance of playing.",
-        "1_8": "Lock amount layer: how much of each stage's parameter locks it plays.",
+        "1_32t": "Pitch layer: the note each stage plays. Hold SHIFT and press it to mute or unmute the layer instead, staying on this one.",
+        "1_32": "Octave layer: each stage's octave. Hold SHIFT and press it to mute or unmute the layer instead, staying on this one.",
+        "1_16t": "Velocity layer: how hard each stage plays. Hold SHIFT and press it to mute or unmute the layer instead, staying on this one.",
+        "1_16": "Gate layer: how many pulses each stage has and which of them play. Hold SHIFT and press it to mute or unmute the layer instead, staying on this one.",
+        "1_8t": "Skip layer: skip a stage, or give it a chance of playing. Hold SHIFT and press it to mute or unmute the layer instead, staying on this one.",
+        "1_8": "Lock amount layer: how much of each stage's parameter locks it plays. Hold SHIFT and press it to mute or unmute the layer instead, staying on this one.",
         "scale": "Opens the track's timing page: gate length on encoder 1; the sequencer's time scale and length on 5 and 6; the main clock's time scale and length on 7 and 8. Press again to close.",
         "delete": "While you hold a step: clears all of its stage's parameter locks.",
         "enc_1": "Turns the first control on the display. While you hold a step, records a parameter lock on that step instead.",
@@ -137,7 +137,7 @@
         "pitch": {
           "button": "1_32t",
           "name": "Pitch",
-          "pads": "Tap a pad to set the stage's note from the major scale: the bottom row is the root, the top row its octave. Hold two neighbouring pads in a column for the semitone between them. Hold a pad and turn an encoder to lock a control on that stage.",
+          "pads": "Tap a pad to set the stage's note from the major scale: the bottom row is the root, the top row its octave. Hold two neighbouring pads in a column for the semitone between them. Hold a pad and turn an encoder to lock a control on that stage. Hold SHIFT and tap a column to make the layer that many stages long: it loops on its own, so it drifts against the gate layer until the pattern resets. Columns past its length are dim.",
           "rows": [
             "Octave",
             "7th",
@@ -147,12 +147,15 @@
             "3rd",
             "2nd",
             "Root"
-          ]
+          ],
+          "controls": {
+            "shift": "Hold and tap a pad: the layer plays up to that column, then loops (the last column puts it back to all 8). Hold and press a layer button to mute that layer."
+          }
         },
         "octave": {
           "button": "1_32",
           "name": "Octave",
-          "pads": "The pad's height sets the stage's octave, lowest at the bottom.",
+          "pads": "The pad's height sets the stage's octave, lowest at the bottom. Hold SHIFT and tap a column to make the layer that many stages long: it loops on its own, so it drifts against the gate layer until the pattern resets. Columns past its length are dim.",
           "rows": [
             "+7",
             "+6",
@@ -162,12 +165,15 @@
             "+2",
             "+1",
             "0"
-          ]
+          ],
+          "controls": {
+            "shift": "Hold and tap a pad: the layer plays up to that column, then loops (the last column puts it back to all 8). Hold and press a layer button to mute that layer."
+          }
         },
         "velocity": {
           "button": "1_16t",
           "name": "Velocity",
-          "pads": "The pad's height sets the stage's velocity: the bottom row is softest, the top row loudest.",
+          "pads": "The pad's height sets the stage's velocity: the bottom row is softest, the top row loudest. Hold SHIFT and tap a column to make the layer that many stages long: it loops on its own, so it drifts against the gate layer until the pattern resets. Columns past its length are dim.",
           "rows": [
             "Loudest",
             "",
@@ -177,7 +183,10 @@
             "",
             "",
             "Softest"
-          ]
+          ],
+          "controls": {
+            "shift": "Hold and tap a pad: the layer plays up to that column, then loops (the last column puts it back to all 8). Hold and press a layer button to mute that layer."
+          }
         },
         "gate": {
           "button": "1_16",
@@ -194,14 +203,14 @@
             "Pulse 1"
           ],
           "controls": {
-            "shift": "Hold and tap a pulse to tie it to the next (green).",
+            "shift": "Hold and tap a pulse to tie it to the next (green). Hold and press a layer button to mute that layer.",
             "select": "Hold and tap a pad to set the stage's length: that many pulses, counted from the bottom."
           }
         },
         "skips": {
           "button": "1_8t",
           "name": "Skip",
-          "pads": "The bottom pad skips the stage. The other pads set the chance that the stage plays: second from the bottom never plays, the top pad always does.",
+          "pads": "The bottom pad skips the stage. The other pads set the chance that the stage plays: second from the bottom never plays, the top pad always does. Hold SHIFT and tap a column to make the layer that many stages long: it loops on its own, so it drifts against the gate layer until the pattern resets. Columns past its length are dim.",
           "rows": [
             "Always",
             "",
@@ -211,12 +220,15 @@
             "",
             "Never",
             "Skip"
-          ]
+          ],
+          "controls": {
+            "shift": "Hold and tap a pad: the layer plays up to that column, then loops (the last column puts it back to all 8). Hold and press a layer button to mute that layer."
+          }
         },
         "lock_scale": {
           "button": "1_8",
           "name": "Lock amount",
-          "pads": "The pad's height scales the stage's parameter locks: the bottom row mutes them, the top row plays them at full value.",
+          "pads": "The pad's height scales the stage's parameter locks: the bottom row mutes them, the top row plays them at full value. Hold SHIFT and tap a column to make the layer that many stages long: it loops on its own, so it drifts against the gate layer until the pattern resets. Columns past its length are dim.",
           "rows": [
             "Full",
             "",
@@ -226,7 +238,10 @@
             "",
             "",
             "None"
-          ]
+          ],
+          "controls": {
+            "shift": "Hold and tap a pad: the layer plays up to that column, then loops (the last column puts it back to all 8). Hold and press a layer button to mute that layer."
+          }
         }
       },
       "screen": "device",
@@ -273,7 +288,7 @@
     "mutes": {
       "name": "Mutes",
       "enter": "Press MUTE.",
-      "summary": "Switch any sequencer layer of any track on or off while it plays.",
+      "summary": "Switch any sequencer layer of any track on or off while it plays. In the Sequencer, SHIFT and a layer button does the same for the track shown.",
       "display": {
         "title": "Device controls",
         "labels": [
