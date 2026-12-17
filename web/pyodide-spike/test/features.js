@@ -248,6 +248,26 @@ p.add_display_notification = _notify
     expect((was === "T") !== (now === "T"), `tie ${was} -> ${now}`);
     await H.press("1_32t", 100);
   });
+  await check("Shift + pad sets a layer's length (not the gate's)", async () => {
+    const len = (layer) => H.json(`m.instrument_sequencers['Pushpin 0'].get_track_length('${layer}')`);
+    await H.press("1_32", 100);                                       // octave
+    const before = H.json("grid('Pushpin 0', 'octave')");
+    await H.down("shift"); await H.hit(5, 2); await H.up("shift"); await H.sleep(150);
+    expect(len("octave") === 3, `octave length ${len("octave")}`);
+    expect(eq(H.json("grid('Pushpin 0', 'octave')"), before), "the pad edited a step");
+    expect(len("pitch") === 8 && len("gate") === 8, "another layer changed");
+    await H.down("shift"); await H.hit(5, 7); await H.up("shift"); await H.sleep(150);
+    expect(len("octave") === 8, `back to full: ${len("octave")}`);
+    await H.press("1_32t", 100);
+  });
+  await check("Shift + a layer button mutes that layer and stays on the page", async () => {
+    await H.press("1_32t", 100);                                      // pitch shown
+    await H.down("shift"); await H.press("1_16t", 100); await H.up("shift"); await H.sleep(100);
+    expect(H.json("mutes('Pushpin 0')")[2] === false, "velocity not muted");
+    expect(H.py("m.selected_track") === "pitch", `page changed to ${H.py("m.selected_track")}`);
+    await H.down("shift"); await H.press("1_16t", 100); await H.up("shift"); await H.sleep(100);
+    expect(H.json("mutes('Pushpin 0')")[2] === true, "velocity not back");
+  });
   await check("Timing page: Scale shows it, the encoders change it", async () => {
     await H.press("scale", 120);
     const t = () => H.json("[float(getattr(c, 'value', 0) or 0) for c in m.instrument_scale_edit_controls['Pushpin 0']]");
