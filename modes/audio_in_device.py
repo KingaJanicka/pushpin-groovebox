@@ -495,9 +495,6 @@ class AudioInDevice(PyshaMode):
     def set_page(self, page):
         self.page = page
         
-        # self.query_visible_controls()
-        # print("PAGE: ", self.page)
-        # print(*self.pages[self.page], sep="\n")
 
     def query_visible_controls(self):
         visible_controls = self.get_visible_controls()
@@ -577,11 +574,6 @@ class AudioInDevice(PyshaMode):
                 push2_python.constants.ENCODER_TRACK8_ENCODER,
             ].index(encoder_name)
             if self.page == 1:
-                # try:
-                #     self.connect_ports_duplex("Dummy", "dummy")
-                # except Exception as e:
-                #     print(e)
-                # print("after connect")
                 pass
         
         except ValueError:

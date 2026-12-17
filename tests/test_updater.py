@@ -177,13 +177,13 @@ def test_every_file_the_app_saves_in_the_checkout_is_known():
     from modes.metro_sequencer_mode import MetroSequencerMode
     from modes.osc_mode import OSCMode
     from modes.preset_selection_mode import PresetSelectionMode
-    from modes.trig_edit_mode import TrigEditMode
     for name in (TRACK_ENGINES_FILENAME, MetroSequencerMode.scale_menu_filename, OSCMode.osc_mode_filename,
                  PresetSelectionMode.presets_filename, PresetSelectionMode.m2k_presets_filename,
-                 TrigEditMode.trig_edit_filename, "settings.json", "seq_metro_Pushpin 0_0.json",
+                 "trig_edit.json",  # (no longer written; older Pis may still have one)
+                 "settings.json", "seq_metro_Pushpin 0_0.json",
                  "surge_state/Pushpin 0_0.fxp", "surge_state/Pushpin 0_0.audio_in.json"):
         assert updater.is_user_file(name), name
-    for name in ("app.py", "init_state.json", "definitions/instrument_listing.json", "sequencer/sequencer.py"):
+    for name in ("app.py", "init_state.json", "definitions/instrument_listing.json", "sequencer/sequencer_metro.py"):
         assert not updater.is_user_file(name), name
 
 

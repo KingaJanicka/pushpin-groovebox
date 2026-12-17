@@ -634,10 +634,6 @@ class SettingsMode(definitions.PyshaMode):
 
             elif encoder_name == push2_python.constants.ENCODER_TRACK5_ENCODER:
                 pass
-                # self.app.instrument_selection_mode.set_pyramidi_channel(
-                #     self.app.instrument_selection_mode.pyramidi_channel + increment,
-                #     wrap=False,
-                # )
 
             elif encoder_name == push2_python.constants.ENCODER_TRACK6_ENCODER:
                 if self.app.notes_midi_in_tmp_device_idx is None:
@@ -738,9 +734,6 @@ class SettingsMode(definitions.PyshaMode):
                 return True
 
             elif button_name == push2_python.constants.BUTTON_UPPER_ROW_5:
-                # self.app.instrument_selection_mode.set_pyramidi_channel(
-                #     self.app.instrument_selection_mode.pyramidi_channel + 1, wrap=False
-                # )
                 return True
 
             elif button_name == push2_python.constants.BUTTON_UPPER_ROW_6:

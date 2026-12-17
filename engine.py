@@ -293,64 +293,12 @@ class Engine(ABC):
                             ):
                                 self.pw_ports["input"].append(port)
 
-                        # elif "output" in port.get("info", []).get("props", []).get(
-                        #     "port.name", "None"
-                        # ):
-                        #     self.pw_ports["output"].append(port)
 
-                        # elif "input" in port.get("info", []).get("props", []).get(
-                        #     "port.name", "None"
-                        # ):
-                        #     self.pw_ports["input"].append(port)
 
 
     def stop(self) -> None:
         if self.process is not None:
             self.process.kill()
-
-    def setVolume(self, volume: Any) -> None:
-        setVolumeByPipewireID(pipewire_id=self.pipewireID, volume=volume)  # type: ignore[unused-coroutine]
-
-    def connectNodes(self, source_node_id: Any, dest_node_id: Any) -> None:
-        connectPipewireSourceToPipewireDest(  # type: ignore[unused-coroutine]
-            source_id=source_node_id, dest_id=dest_node_id
-        )
-
-    def connectEngineToNode(self, dest_node_id: Any) -> None:
-        if not self.pipewireID:
-            raise Exception("Pipewire not instantiated")
-
-        source_node_id = self.pipewireID  # TODO does this actually take a PWID?
-        connectPipewireSourceToPipewireDest(  # type: ignore[unused-coroutine]
-            source_id=source_node_id, dest_id=dest_node_id
-        )
-
-    def connectNodeToEngine(self, source_node_id: Any) -> None:
-        if not self.pipewireID:
-            raise Exception("Pipewire not instantiated")
-
-        dest_node_id = self.pipewireID  # TODO does this actually take a PWID?
-        connectPipewireSourceToPipewireDest(  # type: ignore[unused-coroutine]
-            source_id=source_node_id, dest_id=dest_node_id
-        )
-
-    def disconnectEngineToNode(self, dest_node_id: Any) -> None:
-        if not self.pipewireID:
-            raise Exception("Pipewire not instantiated")
-
-        source_node_id = self.pipewireID  # TODO does this actually take a PWID?
-        disconnectPipewireSourceFromPipewireDest(  # type: ignore[unused-coroutine]
-            source_id=source_node_id, dest_id=dest_node_id
-        )
-
-    def disconnectNodeToEngine(self, source_node_id: Any) -> None:
-        if not self.pipewireID:
-            raise Exception("Pipewire not instantiated")
-
-        dest_node_id = self.pipewireID  # TODO does this actually take a PWID?
-        disconnectPipewireSourceFromPipewireDest(  # type: ignore[unused-coroutine]
-            source_id=source_node_id, dest_id=dest_node_id
-        )
 
     async def get_instrument_nodes(self):
         clients = filter(
@@ -946,15 +894,6 @@ class SurgeXTEngine(Engine):
         if pwConfig:
             self.pipewire = pwConfig
             self.pipewireID = pwConfig["id"]
-
-
-async def setVolumeByPipewireID(pipewire_id: Any, volume: Any) -> None:
-    # (the same arguments the shell used to make of
-    # pw-cli s ID "Props '{mute: false, volume:V}'")
-    await run_pipewire_command(
-        ["pw-cli", "s", str(pipewire_id), f"Props '{{mute: false, volume:{volume}}}'"],
-        "setVolumeByPipewireID",
-    )
 
 
 async def run_pipewire_command(args: list[str], what: str) -> tuple[bytes, bytes] | None:

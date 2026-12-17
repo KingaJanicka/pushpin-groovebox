@@ -545,10 +545,6 @@ class OSCControl(object):
             self.value = self.min
         else:
             self.value = round(self.value + scaled, FINE_DECIMAL_PLACES)
-        # print("update value: adress", self.address, "value", self.value)
-        # Send cc message, subtract 1 to number because MIDO works from 0 - 127
-        # msg = mido.Message('control_change', control=self.address, value=self.value)
-        # msg=f'control_change {self.address} {self.value}'
         self.send_osc_func(self.address, float(self.value))
 
 
@@ -650,10 +646,6 @@ class OSCControlMacro(object):
             self.value = self.min
         else:
             self.value = round(self.value + scaled, FINE_DECIMAL_PLACES)
-        # print("update value: adress", self.address, "value", self.value)
-        # Send cc message, subtract 1 to number because MIDO works from 0 - 127
-        # msg = mido.Message('control_change', control=self.address, value=self.value)
-        # msg=f'control_change {self.address} {self.value}'
 
         for param in self.params:
             self.send_osc_func(param["address"], float(self.value))

@@ -47,11 +47,9 @@ modes/
   settings_mode.py          App settings panel
   menu_mode.py              Contextual overlay menu
   midi_cc_mode.py           MIDI CC control mode
-  trig_edit_mode.py         Step sequencer trigger editing
   mod_matrix_device.py      Modulation matrix OSCDevice subclass
   audio_in_device.py        Audio input routing device
   external_instrument.py    Non-Surge external instrument (e.g. Overwitch)
-  ddrm_tone_selector_mode.py  DDRM synth tone selector
 user_interface/
   display_utils.py          Cairo text/graphics helpers (show_text, show_notification)
   display_process.py        Subprocess that renders frames without blocking the GIL
@@ -223,7 +221,7 @@ the same xor group first. Direct `active_modes` manipulation (as in
 `toggle_preset_selection_mode`) deactivates modes explicitly.
 
 The Toggle functions (`toggle_preset_selection_mode`, `toggle_clip_selection_mode`,
-`toggle_menu_mode`, `toggle_ddrm_tone_selector_mode`) are the correct entry
+`toggle_menu_mode`) are the correct entry
 points for mode switching — do not manipulate `active_modes` directly from
 mode code.
 
@@ -728,8 +726,7 @@ scripts/diagnostics/diagnose.sh run <cmd>  # one command on the Pi, as pushpin
 These are real issues. Fix them properly rather than patching over symptoms:
 
 1. **Class-level mutable state shared across instances** — `MelodicMode.notes_being_played`,
-   `MuteMode.tracks_active`, `TrigEditMode.controls/state`,
-   `InstrumentSelectionMode.instruments_info`, and `instrument_sequencers` dicts
+   `MuteMode.tracks_active`, `InstrumentSelectionMode.instruments_info`, and `instrument_sequencers` dicts
    are class attributes that accumulate across instances. Should be instance
    attributes set in `initialize()`.
 

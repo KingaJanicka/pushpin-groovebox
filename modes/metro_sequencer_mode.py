@@ -1309,9 +1309,6 @@ class MetroSequencerMode(MelodicMode):
 
                     self.scale_state_dirty = True  # autosaved by the app loop
                     self.update_pads()
-                # elif len(self.app.steps_held) == 0 and self.show_scale_menu == False:
-                #     current_device = self.app.instrument_selection_mode.get_current_instrument_device()
-                #     current_device.on_encoder_rotated(encoder_name, increment)
             except Exception as e:
                 print(e)
                 traceback.print_exc()

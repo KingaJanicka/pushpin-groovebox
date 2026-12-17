@@ -47,12 +47,11 @@ python -m pytest                     # run the suite
 python -m pytest --cov --cov-report=term-missing
 ```
 
-Importing any mode pulls in `cairo` via `user_interface/display_utils.py`, and
-importing `app.py` (`test_plocks.py`, `test_track_volume.py`) pulls in `jack`,
-so those system libs must be present (`brew install cairo pkg-config libusb jack`).
-`tests/conftest.py` points the library search at `/opt/homebrew/lib` so libjack
-is found on Apple Silicon. The tests never actually render or touch hardware,
-but the imports must succeed.
+Importing any mode pulls in `cairo` via `user_interface/display_utils.py`, so
+that system lib must be present (`brew install cairo pkg-config libusb`).
+`tests/conftest.py` points the library search at `/opt/homebrew/lib` so the
+libraries are found on Apple Silicon. The tests never actually render or touch
+hardware, but the imports must succeed.
 
 ## Test suite layout
 
@@ -73,13 +72,13 @@ Config: `pytest.ini` (`pythonpath = .`, `testpaths = tests`,
 Key testing patterns (see `tests/README.md` for the full map):
 
 - Modes whose `initialize()` does disk I/O or builds heavy objects
-  (`OSCMode`, `SequencerMode`, `MetroSequencerMode`, `PresetSelectionMode`,
-  `ClipSelectionMode`, `TrigEditMode`, `InstrumentSelectionMode`) have
+  (`OSCMode`, `MetroSequencerMode`, `PresetSelectionMode`,
+  `ClipSelectionMode`, `InstrumentSelectionMode`) have
   `initialize`/`create_instruments` patched out; tests then set the minimal
   state each method needs.
 - Many modes keep **mutable state at class scope**, so per-test fixtures reset
   those class attributes before constructing the mode.
-- All 16 mode classes from `init_modes()` have coverage, plus the pre-existing
+- Every mode class from `init_modes()` has coverage, plus the pre-existing
   `test_osc_controls.py` and `test_osc_device.py`.
 
 ## Known bugs / quirks found while writing tests
@@ -90,7 +89,7 @@ updating the corresponding test.
 
 1. **Class-level mutable state shared across instances.** e.g.
    `MelodicMode.notes_being_played`, `MuteMode.tracks_active`,
-   `TrigEditMode.controls`/`state`, `InstrumentSelectionMode.instruments_info`,
+   `InstrumentSelectionMode.instruments_info`,
    and the `instrument_sequencers` dicts. These accumulate across
    instances/re-inits. Likely should be instance attributes set in
    `initialize()`.

@@ -46,13 +46,10 @@ minimal state each method needs.
 | SettingsMode | test_settings_mode.py |
 | InstrumentSelectionMode | test_instrument_selection_mode.py |
 | MuteMode | test_mute_mode.py |
-| DDRMToneSelectorMode | test_ddrm_tone_selector_mode.py |
-| TrigEditMode | test_trig_edit_mode.py |
 | PresetSelectionMode | test_preset_selection_mode.py |
 | ClipSelectionMode | test_clip_selection_mode.py |
 | MIDICCMode | test_midi_cc_mode.py |
 | OSCMode | test_osc_mode.py |
-| SequencerMode | test_sequencer_mode.py |
 | MetroSequencerMode | test_metro_sequencer_mode.py |
 | Saving sequences (per clip) and the SCALE page | test_seq_state_saving.py |
 | Saving on SIGTERM (systemd stop) | test_shutdown.py |
@@ -91,7 +88,7 @@ These look like real discrepancies worth a follow-up (candidates for the
 
 1. **Class-level mutable state.** Several modes declare mutable containers at
    class scope (`MelodicMode.notes_being_played`, `MuteMode.tracks_active`,
-   `TrigEditMode.controls/state`, `InstrumentSelectionMode.instruments_info`,
+   `InstrumentSelectionMode.instruments_info`,
    etc.). These are shared across instances and accumulate on re-init — a latent
    bug the tests work around by resetting them.
 2. **Substring `in` checks on button names**, e.g.

@@ -120,16 +120,7 @@ class ModMatrixDevice(definitions.PyshaMode):
             {"values": self.mod_sources_internal, "label": "Internal"},
             {"values": self.mod_sources_lfos, "label": "LFOs"},
         ]
-        # self.mod_matrix_mappings = (
-        #     self.mod_sources_macros + self.mod_sources_internal + self.mod_sources_lfos
-        # )
         get_color = kwargs.get("get_color")
-        # # Configure controls
-        # for i in range(9):
-        #     control = OSCControlMenu(
-        #         {"$type": "control-menu"}, get_color, self.send_message
-        #     )
-        #     self.controls.append(control)
 
         self.map_dispatchers()
 

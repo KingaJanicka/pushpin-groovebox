@@ -1,14 +1,7 @@
 import definitions
 import push2_python
 import os
-import json
-import traceback
-from glob import glob
-from user_interface.display_utils import show_text
-from pathlib import Path
 import logging
-import time
-import asyncio
 
 log = logging.getLogger("clip_selection_mode")
 from controllers import push2_constants
@@ -47,25 +40,6 @@ class ClipSelectionMode(definitions.PyshaMode):
             self.get_all_distinct_instrument_short_names_helper()
         ):
             self.last_pad_in_column_pressed[instrument_short_name] = (0, idx)
-
-    def save_pad_to_state(self):
-        return
-        instrument_shortname = (
-            self.app.instrument_selection_mode.get_current_instrument_short_name()
-        )
-        instrument_index = (
-            self.app.instrument_selection_mode.get_current_instrument_info()[
-                "instrument_index"
-            ]
-        )
-        preset_index = self.last_pad_in_column_pressed[instrument_shortname][0]
-        preset_name = f"{instrument_shortname}_{preset_index}"
-        preset_path = f"{definitions.SURGE_STATE_FOLDER}/{preset_name}"
-        print(preset_path)
-        self.send_osc(
-            "/patch/save", preset_path, instrument_shortname=instrument_shortname
-        )
-
 
     def create_dict_from_paths(self, arr):
         d = dict()
@@ -248,16 +222,6 @@ class ClipSelectionMode(definitions.PyshaMode):
                 ):
                     cell_color = base_color
 
-                # if (
-                #     not hasattr(self.clips, instrument_short_name)
-                #     or not self.clips[instrument_short_name][j]
-                # ):
-                #     cell_color = f"{cell_color}_darker1"  # If preset not in favourites, use a darker version of the instrument color
-                # elif (
-                #     i == self.last_pad_in_column_pressed[instrument_short_name][0]
-                #     and j == self.last_pad_in_column_pressed[instrument_short_name][1]
-                # ):
-                #     cell_color = definitions.WHITE
                 row_colors.append(cell_color)
             color_matrix.append(row_colors)
         self.push.pads.set_pads_color(color_matrix)
@@ -300,16 +264,6 @@ class ClipSelectionMode(definitions.PyshaMode):
                 self.next_page()
             return True
 
-
-        elif button_name == push2_python.constants.BUTTON_UPPER_ROW_7:
-            return
-            instrument_short_name = (
-                self.app.instrument_selection_mode.get_current_instrument_short_name()
-            )
-            preset_number = self.last_pad_in_column_pressed[instrument_short_name][0]
-            self.presets[instrument_short_name][preset_number] = self.current_address
-            self.save_presets()
-            self.app.metro_sequencer_mode.save_state()
 
         elif button_name == push2_python.constants.BUTTON_PLAY:
             metro = self.app.metro_sequencer_mode
