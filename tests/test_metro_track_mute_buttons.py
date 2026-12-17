@@ -12,6 +12,7 @@ import definitions
 from definitions import TRACK_NAMES_METRO
 from modes.metro_sequencer_mode import (
     MetroSequencerMode,
+    MUTED_TRACK_ANIMATION,
     TRACK_COLORS,
     track_button_names,
 )
@@ -111,7 +112,7 @@ def test_a_muted_track_s_button_pulses_gray(metro, push):
     shift_press(metro, button_for(OCTAVE))
     call = last_color(push, button_for(OCTAVE))
     assert call.args[1] == definitions.GRAY_DARK
-    assert call.kwargs.get("animation") == definitions.DEFAULT_ANIMATION
+    assert call.kwargs.get("animation") == MUTED_TRACK_ANIMATION
     velocity = last_color(push, button_for(VELOCITY))           # not muted: steady
     assert velocity.args[1] == definitions.GRAY_DARK
     assert "animation" not in velocity.kwargs
@@ -121,7 +122,7 @@ def test_the_shown_page_s_button_pulses_when_muted(metro, push):
     shift_press(metro, button_for(PITCH))
     call = last_color(push, button_for(PITCH))
     assert call.args[1] == TRACK_COLORS[PITCH]
-    assert call.kwargs.get("animation") == definitions.DEFAULT_ANIMATION
+    assert call.kwargs.get("animation") == MUTED_TRACK_ANIMATION
 
 
 def test_unmuting_stops_the_pulse(metro, push):
@@ -152,3 +153,8 @@ def test_an_instrument_the_mute_page_has_not_seen_starts_unmuted(metro, app):
     shift_press(metro, button_for(OCTAVE))
     assert app.mute_mode.tracks_active["INST3"][OCTAVE] is False
     assert app.mute_mode.tracks_active["INST3"][PITCH] is True
+
+
+def test_muted_buttons_pulse_slower_than_the_default():
+    assert MUTED_TRACK_ANIMATION == push2_python.constants.ANIMATION_PULSING_HALF
+    assert MUTED_TRACK_ANIMATION != definitions.DEFAULT_ANIMATION

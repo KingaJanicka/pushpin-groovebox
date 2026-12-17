@@ -39,6 +39,10 @@ TRACK_COLORS = {
     TRACK_NAMES_METRO[7]: definitions.CYAN,
 }
 
+# A muted track's page button pulses this slowly: the Push's slowest pulse
+# (a half note at 120 BPM), calmer than DEFAULT_ANIMATION's quarter notes
+MUTED_TRACK_ANIMATION = push2_python.constants.ANIMATION_PULSING_HALF
+
 track_button_names = [
     push2_python.constants.BUTTON_1_32T,
     push2_python.constants.BUTTON_1_32,
@@ -484,7 +488,7 @@ class MetroSequencerMode(MelodicMode):
             if not self.track_is_active(track_name):
                 color = TRACK_COLORS[track_name] if selected else definitions.GRAY_DARK
                 self.push.buttons.set_button_color(
-                    track_button, color, animation=definitions.DEFAULT_ANIMATION,
+                    track_button, color, animation=MUTED_TRACK_ANIMATION,
                 )
             elif selected:
                 self.push.buttons.set_button_color(track_button, TRACK_COLORS[track_name])
