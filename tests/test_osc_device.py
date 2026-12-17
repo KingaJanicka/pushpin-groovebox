@@ -603,3 +603,30 @@ def test_macro_control_listens_on_each_of_its_addresses():
     macro.update_value(127)
     client.send_message.assert_any_call("/param/a/osc/1/param1", 1.0)
     client.send_message.assert_any_call("/param/a/osc/1/param2", 1.0)
+
+
+def test_query_all_controls_reaches_every_page():
+    """Issue 196: get_all_controls stopped after the second page, so a device's
+    controls on page 3 on were never refreshed after a preset load."""
+    sent = []
+    osc = {"client": MagicMock(send_message=lambda *a: sent.append(a)), "server": None, "dispatcher": Dispatcher()}
+    config = {
+        "name": "Long",
+        "controls": [
+            {"$type": "control-range", "label": f"C{i}", "address": f"/cc/{i}", "min": 0, "max": 127}
+            for i in range(20)
+        ],
+    }
+    device = OSCDevice(config, osc, app=MagicMock(name="app"), osc_in_port=9000, osc_out_port=9001)
+    assert len(device.pages) == 3
+    assert len(device.get_all_controls()) == 20
+    device.query_all_controls()
+    assert sorted(address for address, _ in sent) == sorted(f"/q/cc/{i}" for i in range(20))
+
+
+def test_audio_in_device_lists_every_page_too():
+    from types import SimpleNamespace
+    from modes.audio_in_device import AudioInDevice
+    fake = SimpleNamespace(pages=[["a", "b"], ["c"], ["d", "e"]])
+    assert AudioInDevice.get_all_controls(fake) == ["a", "b", "c", "d", "e"]
+    assert OSCDevice.get_all_controls(SimpleNamespace(pages=[["a"]])) == ["a"]

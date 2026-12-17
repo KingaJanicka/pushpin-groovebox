@@ -1138,14 +1138,15 @@ class PresetSelectionMode(definitions.PyshaMode):
             return True
 
         elif button_name == push2_python.constants.BUTTON_UPPER_ROW_1:
+            # "Save to Current": the track's sound saved as the slot's state,
+            # named after the browsed preset when the browser is open
             instrument_short_name = (
                 self.app.instrument_selection_mode.get_current_instrument_short_name()
             )
-            preset_number = self.last_pad_in_column_pressed[instrument_short_name][0]
-            self.presets[instrument_short_name][preset_number] = self.current_address
+            self.name_slot_after_browsed_preset(instrument_short_name)
             if len(self.app.steps_held) != 0:
                 self.save_pad_to_state()
-            # self.app.metro_sequencer_mode.save_state()
+            return True
             
             
         elif button_name == push2_python.constants.BUTTON_UPPER_ROW_3:
@@ -1163,12 +1164,10 @@ class PresetSelectionMode(definitions.PyshaMode):
             return True
 
         elif button_name == push2_python.constants.BUTTON_UPPER_ROW_7:
-            instrument_short_name = (
+            self.name_slot_after_browsed_preset(
                 self.app.instrument_selection_mode.get_current_instrument_short_name()
             )
-            preset_number = self.last_pad_in_column_pressed[instrument_short_name][0]
-            self.presets[instrument_short_name][preset_number] = self.current_address
-            self.save_presets()
+            return True
         
         elif button_name == push2_python.constants.BUTTON_PLAY:
             metro = self.app.metro_sequencer_mode
@@ -1179,6 +1178,18 @@ class PresetSelectionMode(definitions.PyshaMode):
             elif metro.sequencer_is_playing == True:
                 metro.stop_timeline()
                 metro.sequencer_is_playing = False
+            return True
+
+    def name_slot_after_browsed_preset(self, instrument_short_name):
+        """Give the track's current Surge slot the browsed preset's name, and
+        save presets.json. Only while the browser is open on a preset:
+        current_address otherwise still holds whatever was browsed last (or
+        None), and the slot was renamed after that."""
+        if not (self.browser_active and self.current_address):
+            return False
+        self.presets[instrument_short_name][self.current_slot(instrument_short_name)] = self.current_address
+        self.save_presets()
+        return True
 
     def on_button_released(self, button_name):
         if button_name == push2_python.constants.BUTTON_SELECT:

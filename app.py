@@ -71,6 +71,9 @@ logger = logging.getLogger("app.py")
 
 
 SETTINGS_FILENAME = "settings.json"
+# Waiting for PipeWire at startup: how many pw-dump attempts, how far apart (s)
+PIPEWIRE_DUMP_ATTEMPTS = 30
+PIPEWIRE_DUMP_RETRY_SECONDS = 2
 
 
 def load_settings(path: str = SETTINGS_FILENAME) -> dict[str, Any]:
@@ -1174,24 +1177,30 @@ class PyshaApp(object):
         self.button_lights.forget_shown()
 
     async def get_pipewire_config(self):
-        try:
-            proc = await asyncio.create_subprocess_shell(
-                f"pw-dump -N",
-                stdin=asyncio.subprocess.PIPE,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-            stdout, stderr = await proc.communicate()
-
-            if stdout:
-                self.pipewire = json.loads(stdout.decode().strip())
-            if stderr:
-                print(stderr)
-        except Exception as e:
-            traceback.print_exc()
-            print("Waiting 2 seconds for device to become available and trying again...")
-            await asyncio.sleep(2)
-            await self.get_pipewire_config()
+        """Read PipeWire's whole graph into self.pipewire. Retries while
+        PipeWire isn't up yet, at most PIPEWIRE_DUMP_ATTEMPTS times (it used to
+        retry forever, by calling itself); then self.pipewire is left as it was."""
+        for attempt in range(1, PIPEWIRE_DUMP_ATTEMPTS + 1):
+            try:
+                proc = await asyncio.create_subprocess_shell(
+                    "pw-dump -N",
+                    stdin=asyncio.subprocess.PIPE,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                )
+                stdout, stderr = await proc.communicate()
+                if stdout:
+                    self.pipewire = json.loads(stdout.decode().strip())
+                if stderr:
+                    print(stderr)
+                return
+            except Exception:
+                logger.warning("pw-dump failed (attempt %d of %d), trying again in %s s",
+                               attempt, PIPEWIRE_DUMP_ATTEMPTS, PIPEWIRE_DUMP_RETRY_SECONDS,
+                               exc_info=True)
+                if attempt < PIPEWIRE_DUMP_ATTEMPTS:
+                    await asyncio.sleep(PIPEWIRE_DUMP_RETRY_SECONDS)
+        logger.error("pw-dump kept failing: PipeWire's graph wasn't read")
 
 
 

@@ -554,11 +554,8 @@ class AudioInDevice(PyshaMode):
 
 
     def get_all_controls(self):
-        try:
-            all_controls = self.pages[0] + self.pages[1]
-        except:
-            all_controls = self.pages[0]
-        return all_controls
+        """Every control on every page (it used to stop after the second)."""
+        return [control for page in self.pages for control in page]
 
     def on_encoder_rotated(self, encoder_name, increment):
         #This if statement is for setting post-synth volume levels
