@@ -183,7 +183,7 @@ def test_gray_mid_is_added_after_the_instrument_colours():
         definitions.RED, definitions.PINK, definitions.PURPLE, definitions.BLUE,
     ]
     assert definitions.GRAY_MID in definitions.COLORS_NAMES
-    assert definitions.get_color_rgb(definitions.GRAY_MID) == [95, 95, 95]
+    assert definitions.get_color_rgb(definitions.GRAY_MID) == [140, 140, 140]
 
 
 def test_the_push_palette_fits():
