@@ -1002,8 +1002,10 @@ class PyshaApp(object):
         # happens here, only font-metric shadow calls (microseconds of GIL time).
         recording = RecordingContext()
         for mode in self.active_modes:
-            mode.update_display(recording, w, h)
-        # Metro sequencer sub-menus always draw on top of other modes.
+            if mode is not self.metro_sequencer_mode:
+                mode.update_display(recording, w, h)
+        # Metro sequencer sub-menus always draw on top of other modes (once:
+        # when it is the pads mode it is in active_modes too)
         self.metro_sequencer_mode.update_display(recording, w, h)
 
         if self.notification_text is not None:
@@ -1182,8 +1184,8 @@ class PyshaApp(object):
         retry forever, by calling itself); then self.pipewire is left as it was."""
         for attempt in range(1, PIPEWIRE_DUMP_ATTEMPTS + 1):
             try:
-                proc = await asyncio.create_subprocess_shell(
-                    "pw-dump -N",
+                proc = await asyncio.create_subprocess_exec(
+                    "pw-dump", "-N",
                     stdin=asyncio.subprocess.PIPE,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,

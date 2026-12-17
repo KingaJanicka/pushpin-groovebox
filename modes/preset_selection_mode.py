@@ -62,7 +62,6 @@ class PresetSelectionMode(definitions.PyshaMode):
     surge_state_folder = definitions.SURGE_STATE_FOLDER
     _m2k_saved = {}
     _m2k_autosave_at = 0.0
-    _browsing_m2k = False
 
     def initialize(self, settings=None):
         for idx, instrument_short_name in enumerate(
@@ -914,13 +913,6 @@ class PresetSelectionMode(definitions.PyshaMode):
             )
 
             if isinstance(val, str) and idx - 2 <= self.state[level] <= idx + 2:
-                if idx == int(self.state[level]):
-                    if self._browsing_m2k:
-                        self.current_address = val          # a mono2k sound id
-                    else:
-                        self.current_address = os.path.splitext(self.get_preset_path(val))[
-                            0
-                        ]
                 show_text(
                     ctx,
                     level,
@@ -963,7 +955,6 @@ class PresetSelectionMode(definitions.PyshaMode):
 
     def update_display(self, ctx, w, h):
         if self.browser_active and len(self.app.steps_held) != 0:
-            self._browsing_m2k = self.m2k_instrument(self.get_current_instrument_short_name_helper()) is not None
             self.nested_draw(ctx, self.browser_tree(), level=0, max_height=h)
             show_text(
                 ctx,
@@ -1046,6 +1037,34 @@ class PresetSelectionMode(definitions.PyshaMode):
                     
             
     def set_knob_postions(self):
+        """Point the browser's knobs at the current slot's preset, and select it."""
+        self._point_knobs_at_slot()
+        self.current_address = self.selected_address()
+
+    def selected_address(self):
+        """The preset the browser's knobs point at, walking the tree down the
+        selected entry of each level: a mono2k sound id, or a Surge patch path
+        without .fxp. None when the selection ends on a folder.
+
+        Worked out when the knobs move, not while drawing: the address used to
+        be set by update_display, so a button or pad release right after a
+        turn used the address from before it (and none with the display off)."""
+        browsing_m2k = self.m2k_instrument(self.get_current_instrument_short_name_helper()) is not None
+        level = self.browser_tree()
+        for depth in range(len(self.state)):
+            if not isinstance(level, dict):
+                return None
+            entries = list(level.values())
+            idx = int(self.state[depth])
+            if not 0 <= idx < len(entries):
+                return None
+            entry = entries[idx]
+            if isinstance(entry, str):
+                return entry if browsing_m2k else os.path.splitext(self.get_preset_path(entry))[0]
+            level = entry
+        return None
+
+    def _point_knobs_at_slot(self):
         instrument_short_name = (
             self.app.instrument_selection_mode.get_current_instrument_short_name()
         )
@@ -1231,6 +1250,7 @@ class PresetSelectionMode(definitions.PyshaMode):
                         self.state[idx] = 0
 
                 self.state[encoder_idx] += increment * 0.1
+                self.current_address = self.selected_address()
 
         except ValueError:
             pass  # Encoder not in list

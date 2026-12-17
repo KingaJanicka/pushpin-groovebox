@@ -284,10 +284,16 @@ class MetroSequencerMode(MelodicMode):
                 main_pattern_len=_menu_int(7, 64),
             )
 
-    def update_pads_to_seq_state(self):
-        for (
-            instrument_short_name
-        ) in self.get_all_distinct_instrument_short_names_helper():
+    def update_pads_to_seq_state(self, instrument_short_name=None):
+        """Rebuild the pad states from the sequence: every track's, or only
+        ``instrument_short_name``'s. The pads are drawn once, by the main loop
+        (pads_need_update); drawing them here for each track sent the whole
+        grid to the Push 8 times a call."""
+        names = (
+            [instrument_short_name] if instrument_short_name is not None
+            else self.get_all_distinct_instrument_short_names_helper()
+        )
+        for instrument_short_name in names:
             seq = self.instrument_sequencers[instrument_short_name]
             
             # this updates all the pitch tracks
@@ -375,10 +381,8 @@ class MetroSequencerMode(MelodicMode):
                         lock_scale_pad_state[7 - y][idx] = True
                     else:
                         lock_scale_pad_state[7 - y][idx] = False
-            
-                
-            self.update_pads()
-            self.app.pads_need_update = True
+
+        self.app.pads_need_update = True
     
     def current_clip(self, instrument_short_name):
         """The clip the track is playing (the last pad pressed in its column on

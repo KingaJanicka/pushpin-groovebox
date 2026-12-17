@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import copy
-import isobar as iso
 import random
 import json
 import os
@@ -116,7 +115,6 @@ class SequencerMetro(object):
     note_track: Any = None
     midi_out_device: Any = None
     midi_in_name: str | None = None
-    midi_in_device: Any = None
     index: Any = None
     # The pitch, octave and velocity of the last note played, and the last
     # p-lock scaling used: what a muted track holds them at.
@@ -164,6 +162,8 @@ class SequencerMetro(object):
         self.scale_count = 1
         self.controls_to_reset = []
         self.name = instrument.name
+        # Not used for playback (note_for_step reads pitch, octave and velocity);
+        # kept as loaded so clip files keep the shape they always had
         self.note = [None] * default_number_of_steps
         self.pitch = [False] * default_number_of_steps
         self.octave = [False] * default_number_of_steps
@@ -178,11 +178,6 @@ class SequencerMetro(object):
         self.playhead = playhead
         self.send_osc_func = send_osc_func
         self.timeline = global_timeline
-        for item in iso.io.midi.get_midi_input_names():
-            if item.startswith(self.name) == True:
-                self.midi_in_name = item
-
-        self.midi_in_device = instrument.midi_out_device
         self.midi_in_name = instrument.midi_in_name
         self.midi_out_device = instrument.midi_out_device
 
@@ -241,7 +236,7 @@ class SequencerMetro(object):
             for name, length in (dump.get("track_lengths") or {}).items():
                 self.set_track_length(name, length)
 
-            self.app.metro_sequencer_mode.update_pads_to_seq_state()
+            self.app.metro_sequencer_mode.update_pads_to_seq_state(self.name)
         except Exception as e:
             print("Exception in seq load_state")
             traceback.print_exc()
@@ -621,14 +616,6 @@ class SequencerMetro(object):
         self.held_lock_scale = 0 if scale == 0 else scale / 7
         return self.held_lock_scale
 
-    def update_notes(self):
-        for idx, note in enumerate(self.note):
-            if self.pitch[idx] == True:
-                self.note[idx] = 64
-
-            if self.pitch[idx] == False:
-                self.note[idx] = None
-
     def get_track(self, lane):
         if lane == TRACK_NAMES_METRO[0]:
             return self.pitch
@@ -655,10 +642,6 @@ class SequencerMetro(object):
             self.set_state(lane, index, value)
 
     def set_state(self, lane, index, value):
-        # print(f"lane: {lane} index: {index} value: {value}")s
-        
-        # print(device.label, device.slot)
-        self.update_notes()
         lane = lane[0]
         if lane == TRACK_NAMES_METRO[0]:
             self.pitch[index] = value
