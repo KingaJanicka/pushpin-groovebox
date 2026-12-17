@@ -12,7 +12,6 @@ import definitions
 from definitions import TRACK_NAMES_METRO
 from modes.metro_sequencer_mode import (
     MetroSequencerMode,
-    MUTED_TRACK_ANIMATION,
     MUTED_TRACK_COLOR,
     TRACK_COLORS,
     UNMUTED_TRACK_COLOR,
@@ -120,20 +119,27 @@ def test_a_muted_track_s_button_is_dark_gray_and_steady(metro, push):
     assert "animation" not in velocity.kwargs
 
 
-def test_unmuted_pages_are_lighter_than_muted_ones():
-    assert UNMUTED_TRACK_COLOR == "gray_light_darker1"
+def test_unmuted_pages_are_brighter_than_muted_ones():
+    assert UNMUTED_TRACK_COLOR == definitions.GRAY_MID
     unmuted = definitions.get_color_rgb(UNMUTED_TRACK_COLOR)
     muted = definitions.get_color_rgb(MUTED_TRACK_COLOR)
-    assert sum(unmuted) > sum(muted)
+    lighter_dimmed = definitions.get_color_rgb(definitions.GRAY_LIGHT + "_darker1")
+    # Brighter than the gray it replaced, and than the muted gray
+    assert sum(unmuted) > sum(lighter_dimmed) > sum(muted)
     # On the Push: its palette is set up from COLORS_NAMES
     assert UNMUTED_TRACK_COLOR in definitions.COLORS_NAMES
 
 
-def test_the_shown_page_s_button_pulses_when_muted(metro, push):
+def test_the_shown_page_s_button_is_its_dimmed_colour_when_muted(metro, push):
     shift_press(metro, button_for(PITCH))
     call = last_color(push, button_for(PITCH))
-    assert call.args[1] == TRACK_COLORS[PITCH]
-    assert call.kwargs.get("animation") == MUTED_TRACK_ANIMATION
+    assert call.args[1] == TRACK_COLORS[PITCH] + "_darker1"
+    assert "animation" not in call.kwargs
+
+
+@pytest.mark.parametrize("track", TRACK_NAMES_METRO[:6])
+def test_every_page_has_a_dimmed_colour_on_the_push(track):
+    assert TRACK_COLORS[track] + "_darker1" in definitions.COLORS_NAMES
 
 
 def test_unmuting_lights_the_button_mid_gray_again(metro, push):
@@ -142,7 +148,7 @@ def test_unmuting_lights_the_button_mid_gray_again(metro, push):
     assert last_color(push, button_for(OCTAVE)).args[1] == UNMUTED_TRACK_COLOR
 
 
-def test_unmuting_the_shown_page_stops_its_pulse(metro, push):
+def test_unmuting_the_shown_page_lights_its_full_colour(metro, push):
     shift_press(metro, button_for(PITCH))
     shift_press(metro, button_for(PITCH))
     pitch = last_color(push, button_for(PITCH))
@@ -169,6 +175,18 @@ def test_an_instrument_the_mute_page_has_not_seen_starts_unmuted(metro, app):
     assert app.mute_mode.tracks_active["INST3"][PITCH] is True
 
 
-def test_muted_buttons_pulse_slower_than_the_default():
-    assert MUTED_TRACK_ANIMATION == push2_python.constants.ANIMATION_PULSING_HALF
-    assert MUTED_TRACK_ANIMATION != definitions.DEFAULT_ANIMATION
+
+def test_gray_mid_is_added_after_the_instrument_colours():
+    # Instruments take COLORS_NAMES[i % 8]: a new colour mustn't shift them
+    assert definitions.COLORS_NAMES[:8] == [
+        definitions.ORANGE, definitions.YELLOW, definitions.TURQUOISE, definitions.LIME,
+        definitions.RED, definitions.PINK, definitions.PURPLE, definitions.BLUE,
+    ]
+    assert definitions.GRAY_MID in definitions.COLORS_NAMES
+    assert definitions.get_color_rgb(definitions.GRAY_MID) == [95, 95, 95]
+
+
+def test_the_push_palette_fits():
+    # app.on_midi_push_connection_established numbers the palette from 0;
+    # the Push has 128 entries
+    assert len(definitions.COLORS_NAMES) <= 128

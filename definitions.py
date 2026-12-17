@@ -25,6 +25,7 @@ VOLUME_READOUT_AFTER_TURN = 1.5
 BLACK_RGB = [0, 0, 0]
 GRAY_DARK_RGB = [30, 30, 30]
 GRAY_LIGHT_RGB = [180, 180, 180]
+GRAY_MID_RGB = [95, 95, 95]
 WHITE_RGB = [255, 255, 255]
 YELLOW_RGB = [255, 241, 0]
 ORANGE_RGB = [255, 140, 0]
@@ -40,6 +41,7 @@ LIME_RGB = [186, 216, 10]
 BLACK = "black"
 GRAY_DARK = "gray_dark"
 GRAY_LIGHT = "gray_light"
+GRAY_MID = "gray_mid"
 WHITE = "white"
 YELLOW = "yellow"
 ORANGE = "orange"
@@ -67,6 +69,8 @@ COLORS_NAMES = [
     GRAY_DARK,
     GRAY_LIGHT,
     WHITE,
+    # Last: instrument colours are picked by position in the first 8
+    GRAY_MID,
 ]
 
 
