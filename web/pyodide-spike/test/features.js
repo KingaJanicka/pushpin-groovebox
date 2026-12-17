@@ -268,6 +268,28 @@ p.add_display_notification = _notify
     await H.down("shift"); await H.press("1_16t", 100); await H.up("shift"); await H.sleep(100);
     expect(H.json("mutes('Pushpin 0')")[2] === true, "velocity not back");
   });
+  await check("Locked steps blink over the layer's colour, on every page", async () => {
+    const seq = "m.instrument_sequencers['Pushpin 0']";
+    const lockStage5 = (value) => H.py(`
+for _s in range(32, 40):
+    ${seq}.locks[_s][0][0] = ${value}
+p.pads_need_update = True`);
+    const blinking = () => [...document.querySelectorAll(".pad.led-blink-alt")]
+      .map((p) => p.getAttribute("aria-label")).filter((l) => l.endsWith("column 5"));
+    if (H.py(`${seq}.step_has_locks(32)`)) throw new Error("stage 5 already has locks");
+    try {
+      lockStage5("0.25");
+      for (const layer of ["1_32t", "1_16", "1_32"]) {                // pitch, gate, octave
+        await H.press(layer, 100); await H.sleep(150);
+        expect(blinking().length > 0, `${layer}: no locked pad in column 5 blinks`);
+      }
+    } finally {
+      lockStage5("None");
+      await H.press("1_32t", 100);
+    }
+    await H.sleep(150);
+    expect(blinking().length === 0, `still blinking: ${blinking()}`);
+  });
   await check("Timing page: Scale shows it, the encoders change it", async () => {
     await H.press("scale", 120);
     const t = () => H.json("[float(getattr(c, 'value', 0) or 0) for c in m.instrument_scale_edit_controls['Pushpin 0']]");

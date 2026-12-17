@@ -237,9 +237,13 @@
     // Scene buttons, 1/32t at the top
     SCENE.forEach((id, r) => button(s, id, SCENE_LABEL[id], 651, PAD_Y + r * ROW, 42, PAD_H, "chevron"));
 
-    function animate(node, anim) {
+    // alt: the colour a blink alternates with (the Push's animation start
+    // colour); without one a blink or pulse fades the LED towards off
+    function animate(node, anim, alt) {
       node.classList.toggle("led-pulse", !!anim && anim.kind === "pulse");
-      node.classList.toggle("led-blink", !!anim && anim.kind === "blink");
+      node.classList.toggle("led-blink", !!anim && anim.kind === "blink" && !alt);
+      node.classList.toggle("led-blink-alt", !!anim && anim.kind === "blink" && !!alt);
+      node.style.setProperty("--led-alt", alt || "");
       node.style.animationDuration = anim ? anim.seconds + "s" : "";
     }
 
@@ -258,11 +262,11 @@
           animate(labels[id], color && opts.anim);
         }
       },
-      /** A pad's LED: a CSS colour, or null/"" for off. opts: {anim} */
+      /** A pad's LED: a CSS colour, or null/"" for off. opts: {anim, alt} */
       setPad(r, c, color, opts) {
         const p = pads[r][c];
         p.style.fill = color || PAD_OFF;
-        animate(p, color && opts && opts.anim);
+        animate(p, color && opts && opts.anim, color && opts && opts.alt);
       },
       /** Outline a control (or a pad, given as [r, c]) as held down. */
       setHeld(id, held) {

@@ -384,7 +384,13 @@ export class Panel {
     const anim = PD.animation(status & 0x0f);
     if (type === 0x90 && d1 >= 36 && d1 <= 99) {
       const r = 7 - Math.floor((d1 - 36) / 8), c = (d1 - 36) % 8;
-      this.push.setPad(r, c, this._padColor(d2), { anim });
+      const css = this._padColor(d2);
+      // An animation's start colour is the static note sent just before it:
+      // a blink alternates between the two
+      this.padStatic = this.padStatic || new Map();
+      if (!anim) this.padStatic.set(d1, css);
+      const alt = anim && anim.kind === "blink" ? this.padStatic.get(d1) : undefined;
+      this.push.setPad(r, c, css, { anim, alt: alt && alt !== css ? alt : undefined });
     } else if (type === 0xb0) {
       const name = this.midi.buttonsByCc.get(d1)?.name;
       const id = name && ID_BY_NAME.get(name);

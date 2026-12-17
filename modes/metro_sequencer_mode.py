@@ -43,6 +43,12 @@ TRACK_COLORS = {
 # usual dark gray when it's muted
 UNMUTED_TRACK_COLOR = definitions.GRAY_MID
 MUTED_TRACK_COLOR = definitions.GRAY_DARK
+# A lit pad whose stage has p-locks, on a layer shorter than the gate's 8
+# stages: the locks follow the gate's stages, not this layer's playhead
+SHORT_LAYER_LOCK_COLOR = definitions.GRAY_MID
+# A locked step: white (or the shorter layer's gray) and the step's own colour in turn,
+# the slowest blink (a half note at 120 BPM)
+LOCKED_STEP_ANIMATION = push2_python.constants.ANIMATION_BLINKING_HALF
 
 
 def shown_track_color(track_name):
@@ -635,6 +641,9 @@ class MetroSequencerMode(MelodicMode):
                 pad_state = self.metro_seq_pad_state[instrument_name]
                 seq_pad_state = pad_state[self.selected_track]
                 button_colors = [definitions.OFF_BTN_COLOR] * 64
+                # Static, or (animation, the colour it alternates with)
+                pad_animations = [push2_python.constants.ANIMATION_STATIC] * 64
+                lock_colors = [None] * 64     # the colour each locked step blinks
                 selected_scale_controls = self.instrument_scale_edit_controls[
                     instrument_name
                 ]
@@ -669,11 +678,22 @@ class MetroSequencerMode(MelodicMode):
 
                         # Set pad colours for on/off states of the seq
                         if seq_pad_state[i][j] is True:
-                            # A step in the selected track's colour, white with p-locks
+                            # A step in the selected track's colour; with p-locks it
+                            # blinks white over that colour, so the step still shows.
+                            # Locks play on the gate's stages, so on a shorter layer,
+                            # whose own stages drift from the gate's, the white is dimmer.
                             if draw_lock == False:
                                 button_colors[idx] = TRACK_COLORS[self.selected_track]
                             else:
-                                button_colors[idx] = definitions.WHITE
+                                button_colors[idx] = (
+                                    SHORT_LAYER_LOCK_COLOR if track_len < STAGES
+                                    else definitions.WHITE
+                                )
+                                pad_animations[idx] = (
+                                    LOCKED_STEP_ANIMATION,
+                                    TRACK_COLORS[self.selected_track],
+                                )
+                                lock_colors[idx] = button_colors[idx]
 
                         if self.selected_track != TRACK_NAMES_METRO[3] and (idx % 8) == gate_idx_x:
                             button_colors[idx] = definitions.PINK
@@ -698,14 +718,17 @@ class MetroSequencerMode(MelodicMode):
                 if self.selected_track == TRACK_NAMES_METRO[3]:
                     # Draw the playhead
                     button_colors[gate_idx_y * 8 + gate_idx_x] = definitions.PINK
-                # makes the values into a multi-dimensional array
-                button_colors_array = []
+                # Anything drawn over a locked step after it (the playhead,
+                # Off, a tie) is static
+                for idx, color in enumerate(button_colors):
+                    if color != lock_colors[idx]:
+                        pad_animations[idx] = push2_python.constants.ANIMATION_STATIC
+                # makes the values into multi-dimensional arrays
+                button_colors_array = [button_colors[r * 8:r * 8 + 8] for r in range(8)]
+                pad_animations_array = [pad_animations[r * 8:r * 8 + 8] for r in range(8)]
 
-                while button_colors:
-                    chunk, button_colors = button_colors[:8], button_colors[8:]
-                    button_colors_array.append(chunk)
-
-                self.push.pads.set_pads_color(button_colors_array)
+                self.forget_changed_blinks(pad_animations)
+                self.push.pads.set_pads_color(button_colors_array, pad_animations_array)
             except Exception as exception:
                 exception_message = str(exception)
                 exception_type, exception_object, exception_traceback = sys.exc_info()
@@ -714,6 +737,25 @@ class MetroSequencerMode(MelodicMode):
                 print(
                     f"{exception_message} {exception_type} {filename}, Line {exception_traceback.tb_lineno}"
                 )
+
+    # The colour each pad last blinked against (index -> colour or None)
+    pad_blink_alts: dict = {}
+
+    def forget_changed_blinks(self, pad_animations):
+        """push2_python skips a pad whose colour and animation it already sent,
+        though the colour a blink alternates with may have changed (another
+        page's colour, the same white). Forget those pads so they're resent."""
+        alts = {
+            idx: anim[1] if isinstance(anim, tuple) else None
+            for idx, anim in enumerate(pad_animations)
+        }
+        sent = getattr(self.push.pads, "current_pads_state", None)
+        if isinstance(sent, dict):
+            for idx, alt in alts.items():
+                if alt != self.pad_blink_alts.get(idx):
+                    i, j = idx // 8, idx % 8     # the rows set_pads_color gets, top first
+                    sent.pop(self.push.pads.pad_ij_to_pad_n(i, j), None)
+        self.pad_blink_alts = alts
 
     def on_pad_pressed(self, pad_n, pad_ij, velocity):
         # Shift + a pad on any page but the gate page (where Shift ties steps):

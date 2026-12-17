@@ -43,3 +43,6 @@
 .push .led-blink { animation: push-led-blink 1s steps(1, end) infinite; }
 @keyframes push-led-pulse { to { opacity: 0.2; } }
 @keyframes push-led-blink { 50% { opacity: 0.15; } }
+/* A blink between two colours: the LED's own and --led-alt */
+.push .pad.led-blink-alt { animation: push-led-blink-alt 1s steps(1, end) infinite; }
+@keyframes push-led-blink-alt { 50% { fill: var(--led-alt); } }
