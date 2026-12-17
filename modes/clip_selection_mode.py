@@ -12,6 +12,7 @@ import asyncio
 
 log = logging.getLogger("clip_selection_mode")
 from controllers import push2_constants
+from sequencer.sequencer_metro import clip_filename
 
 # log.setLevel(level=logging.DEBUG)
 
@@ -164,31 +165,15 @@ class ClipSelectionMode(definitions.PyshaMode):
         )
 
     def list_clips(self):
-        self.clips = [
-            [False, False, False, False, False, False, False, False],
-            [False, False, False, False, False, False, False, False],
-            [False, False, False, False, False, False, False, False],
-            [False, False, False, False, False, False, False, False],
-            [False, False, False, False, False, False, False, False],
-            [False, False, False, False, False, False, False, False],
-            [False, False, False, False, False, False, False, False],
-            [False, False, False, False, False, False, False, False],
-        ]
-        
-        try:
-            files = glob("seq_metro_*_*.json")
-            for filename in files:
-                [inst, clip] = (
-                    os.path.basename(filename)
-                    .replace("seq_metro_", "")
-                    .replace(".json", "")
-                    .split("_")
-                )
-                inst_number = inst[-1]
-                # print(inst, inst_number, clip)
-                self.clips[int(clip)][int(inst_number)] = True
-        except Exception as e:
-            print(e)
+        """Which clips have a saved file: clips[clip][column]. Asks for each
+        track's own clip files instead of parsing every seq_metro_*.json name,
+        where one unexpected file (a clip past 7, a name with "_") raised and
+        hid every clip after it."""
+        self.clips = [[False] * 8 for _ in range(8)]
+        names = self.get_all_distinct_instrument_short_names_helper()
+        for column, instrument_short_name in enumerate(list(names)[:8]):
+            for clip in range(8):
+                self.clips[clip][column] = os.path.exists(clip_filename(instrument_short_name, clip))
 
     def activate(self):
         # Every track's sequence into its clip first, so the grid shows it

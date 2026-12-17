@@ -64,6 +64,11 @@ def lock_message(control, value):
     return control.address, value
 
 
+def clip_filename(instrument_short_name, clip):
+    """The file a track's clip is saved in."""
+    return f"seq_metro_{instrument_short_name}_{clip}.json"
+
+
 default_number_of_steps = 64
 LOCKS_PER_DEVICE = 18          # the length of each device's list in self.locks
 
@@ -204,7 +209,7 @@ class SequencerMetro(object):
             return self.aux_3
         
     def get_state_filename(self, clip=0):
-        return f"seq_metro_{self.name}_{clip}.json"
+        return clip_filename(self.name, clip)
         
         
     def load_state(self, clip=0):
@@ -727,11 +732,12 @@ class SequencerMetro(object):
                     device_locks[parameter_idx] = None
 
     def clear_all_locks_for_step(self, index):
-        device = self.app.osc_mode.get_current_instrument_device()
-        for x in range(8):
-            for device_idx in range(17):
-                for parameter_idx in range(16):
-                    self.locks[index * 8 + x][device_idx][parameter_idx] = None
+        """Every p-lock on stage ``index`` (its 8 steps), on every device and
+        every lockable parameter (all LOCKS_PER_DEVICE of them: clearing only
+        the first 16 left the last two locked)."""
+        for step in range(index * STEPS_PER_STAGE, (index + 1) * STEPS_PER_STAGE):
+            for device_locks in self.locks[step]:
+                device_locks[:] = [None] * len(device_locks)
             
 
     

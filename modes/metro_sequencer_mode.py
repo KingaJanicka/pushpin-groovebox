@@ -773,11 +773,32 @@ class MetroSequencerMode(MelodicMode):
         self.app.steps_held.append(self.index_to_pad_ij(idx_n)[1])
         self.disable_controls = True
         self.update_delete_button()
-        # TODO: VERY RUDE but IG it works???
-        self.app.queue.append(self.async_pad_pressed(pad_n=pad_n))
+        # The step edit runs on the main loop. It gets what it needs as it is
+        # now (when the pad went down, which pads were held): by the time it
+        # runs the release may already have been noted.
+        self.app.queue.append(self.async_pad_pressed(
+            pad_n=pad_n, pressed_at=time.time(), held=list(self.steps_held)))
 
     async def async_set_track_length(self, track_name, length):
         self.set_track_length(track_name, length)
+
+    def pitch_for_pad_rows(self, rows):
+        """(pitch, pad rows to light) for pads pressed together in a pitch
+        column, the latest last (rows count from the top, 0..7).
+
+        One pad: its note of the scale. Two neighbours: the sharp of the lower
+        one, both lit; where the scale has no sharp between them (E-F, B-C)
+        that is the upper note, lit on its own. Two pads further apart: the
+        latest, as if pressed alone. What's lit is what
+        update_pads_to_seq_state shows for the pitch after a reload."""
+        if len(rows) == 2 and abs(rows[0] - rows[1]) == 1:
+            lower = max(rows)                      # (the higher row is the lower note)
+            pitch = self.major_scale[7 - lower] + 1
+            if pitch in self.major_scale:
+                return pitch, [7 - self.major_scale.index(pitch)]
+            return pitch, sorted(rows)
+        latest = rows[-1]
+        return self.major_scale[7 - latest], [latest]
 
     def set_track_length(self, track_name, length):
         """Set the current instrument's ``track_name`` to play ``length``
@@ -791,7 +812,11 @@ class MetroSequencerMode(MelodicMode):
         pad still held, or None."""
         return self.app.steps_held[0] if self.app.steps_held else None
 
-    async def async_pad_pressed(self, pad_n):
+    async def async_pad_pressed(self, pad_n, pressed_at=None, held=None):
+        """The step edit for a pad pressed at ``pressed_at`` with the pads in
+        ``held`` (pad indexes, this one last) down."""
+        pressed_at = time.time() if pressed_at is None else pressed_at
+        held = list(self.steps_held) if held is None else held
         try:
             pad_state = self.metro_seq_pad_state[
                 self.get_current_instrument_short_name_helper()
@@ -807,92 +832,24 @@ class MetroSequencerMode(MelodicMode):
         # Pitch track
         if self.selected_track == TRACK_NAMES_METRO[0]:
             try:
-                pitch_value = None
-                if len(self.steps_held) == 2:
-                    step_0_ij = self.index_to_pad_ij(self.steps_held[-1])
-                    step_1_ij = self.index_to_pad_ij(self.steps_held[-2])
-                # Two pads, this is so the if only activates when
-                # the two pads are in the same column
-                # for all other cases see else statement
-                if len(self.steps_held) == 2 and step_0_ij[1] == step_1_ij[1]:
-                    # print("two pads")
-                    step_a_idx = self.steps_held[-1]
-                    step_a_ij = self.index_to_pad_ij(step_a_idx)
-                    step_a_i = step_a_ij[0]
-                    step_a_j = step_a_ij[1]
-
-                    step_b_idx = self.steps_held[-2]
-                    step_b_ij = self.index_to_pad_ij(step_b_idx)
-                    step_b_i = step_b_ij[0]
-                    step_b_j = step_b_ij[1]
-                    
-                    # For both take the value of the lower step and sharpen it
-                    pitch_value = self.major_scale[min(7-step_a_i, 7-step_b_i)] + 1
-                    
-                    # check pad_i for both to see if they're adjecent
-                    if abs(step_a_i - step_b_i) == 1:
-
-                        # If either pad if off turn both on
-                        if (
-                            seq_pad_state[step_a_i][step_a_j] == True
-                            or seq_pad_state[step_b_i][step_b_j] == True
-                        ):
-
-                            # Turn off all other pads in the column
-                            for x in range(8):
-                                seq_pad_state[x][idx_j] = False
-
-                            # Turn on target pads
-                            seq_pad_state[step_a_i][step_a_j] = True
-                            seq_pad_state[step_b_i][step_b_j] = True
-
-                        # if both are on save time and cont in on_pad_released
-                        elif (
-                            seq_pad_state[step_a_i][step_a_j] == True
-                            and seq_pad_state[step_b_i][step_b_j] == True
-                        ):
-                            self.pads_press_time[step_a_idx] = time.time()
-                            self.pads_press_time[step_b_idx] = time.time()
-
-                    # if they're not adjecent turn on just the latest one
-                    if abs(step_a_i - step_b_i) > 1:
-
-                        if seq_pad_state[step_a_i][step_a_j] == False:
-                            # Turn off all other pads in the column
-                            for x in range(8):
-                                seq_pad_state[x][idx_j] = False
-
-                            # Turn on target pads
-                            seq_pad_state[step_a_i][step_a_j] = True
-
-                        # If it's on save time and cont in on_pad_released
-                        elif seq_pad_state[step_a_i][step_a_j] == False:
-                            self.pads_press_time[step_a_idx] = time.time()
-                    self.app.pads_need_update = True
-                
+                # Two pads down in this column: they make one note together
+                pair = [self.index_to_pad_ij(step) for step in held[-2:]]
+                if len(held) == 2 and pair[0][1] == pair[1][1] == idx_j:
+                    rows = [pair[0][0], pair[1][0]]
                 else:
-                    # print("Single pad")
-                    # Turn off all other pads in the column
-                    for x in range(8):
-                        seq_pad_state[x][idx_j] = False
-                    # If a pad is off, turn it on
-                    seq_pad_state[idx_i][idx_j] = True
-                    
-                    # Set pitch step according to scale
-                    idx = 7 - idx_i
-                    pitch_value = self.major_scale[idx]
-                    
-                    # If it's on, save the time and cont in on_pad_released
-                    if seq_pad_state[idx_i][idx_j] == True:
-                        self.pads_press_time[idx_n] = time.time()
-                        #TODO: call func to show lock here
+                    rows = [idx_i]
+                pitch_value, lit_rows = self.pitch_for_pad_rows(rows)
+                for x in range(8):
+                    seq_pad_state[x][idx_j] = x in lit_rows
+                self.pads_press_time[idx_n] = pressed_at
+                self.app.pads_need_update = True
 
                 # Set the pitches
                 for x in range(8):
                     seq.set_state([TRACK_NAMES_METRO[0]], idx_j*8 + x, pitch_value)
             except Exception as e:
                 print("Exception in on_pad_pressed, pitch", e)
-        
+
         # Octaves track
         elif self.selected_track == TRACK_NAMES_METRO[1]:
             try:
@@ -905,7 +862,7 @@ class MetroSequencerMode(MelodicMode):
 
                 # If it's on, save the time and cont in on_pad_released
                 elif seq_pad_state[idx_i][idx_j] == True:
-                    self.pads_press_time[idx_n] = time.time()
+                    self.pads_press_time[idx_n] = pressed_at
                     #TODO: call func to show lock here
                 # Set the oct values
                 for x in range(8):
@@ -924,7 +881,7 @@ class MetroSequencerMode(MelodicMode):
 
                 # If it's on, save the time and cont in on_pad_released
                 elif seq_pad_state[idx_i][idx_j] == True:
-                    self.pads_press_time[idx_n] = time.time()
+                    self.pads_press_time[idx_n] = pressed_at
                     #TODO: call func to show lock here
                 # Set the oct values
                 for x in range(8):
@@ -961,7 +918,7 @@ class MetroSequencerMode(MelodicMode):
                     if self.button_tie_pressed == True and seq_pad_state[idx_i][idx_j] != "Tie":
                         seq_pad_state[idx_i][idx_j] = "Tie"
                     else:                        
-                        self.pads_press_time[idx_n] = time.time()
+                        self.pads_press_time[idx_n] = pressed_at
                         return
                     #TODO: call func to show lock here
 
@@ -1008,7 +965,7 @@ class MetroSequencerMode(MelodicMode):
                         seq_pad_state[idx_i][idx_j] = True
                 # If it's on, save the time and cont in on_pad_released
                 elif seq_pad_state[idx_i][idx_j] == True:
-                    self.pads_press_time[idx_n] = time.time()
+                    self.pads_press_time[idx_n] = pressed_at
                     #TODO: call func to show lock here
             except Exception as e:
                 print("Exception in on_pad_pressed, skips", e)
@@ -1025,7 +982,7 @@ class MetroSequencerMode(MelodicMode):
 
                 # If it's on, save the time and cont in on_pad_released
                 elif seq_pad_state[idx_i][idx_j] == True:
-                    self.pads_press_time[idx_n] = time.time()
+                    self.pads_press_time[idx_n] = pressed_at
                     #TODO: call func to show lock here
                 # Set the oct values
                 for x in range(8):
@@ -1043,7 +1000,7 @@ class MetroSequencerMode(MelodicMode):
 
             # If it's on, save the time and cont in on_pad_released
             elif seq_pad_state[idx_i][idx_j] == True:
-                self.pads_press_time[idx_n] = time.time()
+                self.pads_press_time[idx_n] = pressed_at
                 #TODO: call func to show lock here
         # self.update_pads()
         self.app.pads_need_update = True
@@ -1054,16 +1011,8 @@ class MetroSequencerMode(MelodicMode):
         if pad_n - 36 in self.length_pads_held:
             self.length_pads_held = self.length_pads_held - {pad_n - 36}
             return
-        pad_state = self.metro_seq_pad_state[
-            self.get_current_instrument_short_name_helper()
-        ]
-        seq_pad_state = pad_state[self.selected_track]
-        idx_i = pad_ij[0]
         idx_j = pad_ij[1]
         idx_n = pad_n - 36
-        epoch_time = time.time()
-        press_time = epoch_time - self.pads_press_time[idx_n]
-        seq = self.instrument_sequencers[self.get_current_instrument_short_name_helper()]
         # Not there if the mode was switched while the pad was down (that clears
         # the held steps); removing it then raised and skipped the rest.
         if idx_j in self.app.steps_held:
@@ -1071,8 +1020,23 @@ class MetroSequencerMode(MelodicMode):
         if idx_n in self.steps_held:
             self.steps_held.remove(idx_n)
         self.update_delete_button()
-
         self.disable_controls = len(self.app.steps_held) != 0
+        # The tap/long-press edit goes after the press's queued edit: run here
+        # at once, a quick tap's release could come first and be ignored
+        self.app.queue.append(self.async_pad_released(pad_n, pad_ij, released_at=time.time()))
+
+    async def async_pad_released(self, pad_n, pad_ij, released_at):
+        """The step edit for a pad released at ``released_at``: a quick tap
+        on a step that was already on turns it off."""
+        pad_state = self.metro_seq_pad_state[
+            self.get_current_instrument_short_name_helper()
+        ]
+        seq_pad_state = pad_state[self.selected_track]
+        idx_i = pad_ij[0]
+        idx_j = pad_ij[1]
+        idx_n = pad_n - 36
+        press_time = released_at - self.pads_press_time[idx_n]
+        seq = self.instrument_sequencers[self.get_current_instrument_short_name_helper()]
         if self.selected_track == TRACK_NAMES_METRO[0] or self.selected_track == TRACK_NAMES_METRO[1] or self.selected_track == TRACK_NAMES_METRO[2] or self.selected_track == TRACK_NAMES_METRO[5]:
             pass
 
