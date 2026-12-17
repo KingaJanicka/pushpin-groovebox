@@ -56,7 +56,8 @@ def page_after(button_name, device, page):
 def build_pages(controls):
     """Lay ``controls`` out on pages of 8 encoders: a control that won't fit
     on the current page starts the next (the rest filled with spacers), and a
-    switch is followed by its active group's controls."""
+    switch is followed by its active group's controls, padded with spacers to
+    the switch's full width (its biggest group)."""
     pages = [[]]
     for control in controls:
         current_page = pages[-1]
@@ -70,8 +71,13 @@ def build_pages(controls):
         current_page.append(control)
         if isinstance(control, OSCControlSwitch):
             active_group = control.get_active_group()
-            if active_group is not None:
-                current_page.extend(active_group.controls)
+            group_controls = active_group.controls if active_group is not None else []
+            current_page.extend(group_controls)
+            # Every group takes the same room: a family with fewer controls (a
+            # filter's Allpass or S&H) used to pull every knob after it one
+            # place left, and with them the p-locks recorded by position
+            used = sum(c.size for c in group_controls)
+            current_page.extend(ControlSpacer() for _ in range(control.size - 1 - used))
     return pages
 
 

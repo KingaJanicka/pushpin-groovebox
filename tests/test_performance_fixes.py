@@ -227,8 +227,8 @@ def test_reading_pages_again_reuses_the_layout(device):
 def test_a_switch_on_another_group_lays_the_page_out_again(device):
     from modes.osc_device import cached_pages
     cached_pages(device)
-    device.switch.value = 1.0
-    assert labels(cached_pages(device))[1] == ["G1", "C100", "C9"]
+    device.switch.value = 1.0                          # (a group of 1: padded to 3, see below)
+    assert labels(cached_pages(device))[1] == ["G1", "C100", "-", "-", "C9"]
     device.switch.value = 0.0                          # (and back: the first layout again)
     assert labels(cached_pages(device))[1] == ["G0", "C0", "C1", "C2", "C9"]
 
