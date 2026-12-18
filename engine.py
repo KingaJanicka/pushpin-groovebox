@@ -515,6 +515,9 @@ class SurgeXTEngine(Engine):
         # linked themselves to its ports)
         interface_L_port = self.sink_port_of(init_links, surge_L['id'])
         interface_R_port = self.sink_port_of(init_links, surge_R['id'])
+        # Which sound card output it plays through: in the journal, to check
+        logger.info("%s plays through %s", self.instrument.get("instrument_name", "a track"),
+                    self.output_label(interface_L_port))
 
         # Through the master bus (compressor, saturation) when it's
         # running, else straight there. ("is True": a test's MagicMock app
@@ -545,6 +548,17 @@ class SurgeXTEngine(Engine):
             if info['output-port-id'] == output_port_id and info['input-node-id'] in sinks:
                 return info['input-port-id']
         raise LookupError(f"port {output_port_id} isn't linked to a hardware output")
+
+    def output_label(self, port_id) -> str:
+        """The name of the hardware output (sink node) a port belongs to, as
+        PipeWire describes it (e.g. "Built-in Audio Stereo")."""
+        nodes = {obj["id"]: obj for obj in self.app.pipewire if obj.get("type") == "PipeWire:Interface:Node"}
+        for obj in self.app.pipewire:
+            if obj.get("type") == "PipeWire:Interface:Port" and obj.get("id") == port_id:
+                node = nodes.get((obj.get("info") or {}).get("props", {}).get("node.id"))
+                props = ((node or {}).get("info") or {}).get("props", {})
+                return props.get("node.description") or props.get("node.name") or f"output port {port_id}"
+        return f"output port {port_id}"
 
     def port_is(self, port, names) -> bool:
         """Whether a PipeWire port is one of this engine's JACK ports called ``names``.

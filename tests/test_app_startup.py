@@ -1,5 +1,6 @@
 """app.py's main(): the order things start in, and what a failure does."""
 import asyncio
+import logging
 import os
 import subprocess
 import sys
@@ -75,14 +76,23 @@ def test_master_bus_starts_after_every_synth_and_before_the_routing(pysha):
         assert bus < pysha.log.index(f"{name} route")
 
 
-def test_a_track_that_cannot_be_routed_does_not_stop_the_app_starting(pysha, caplog):
+def test_a_track_with_no_sound_card_output_does_not_stop_the_app_starting(pysha, caplog):
+    caplog.set_level(logging.WARNING)       # (push2_python sets the root logger to ERROR)
     pysha.instruments["T1"].configure_pipewire = AsyncMock(
         side_effect=LookupError("port 40 isn't linked to a hardware output"))
     with pytest.raises(Started):
         asyncio.run(app_module.main())
     assert "T2 route" in pysha.log
-    assert "Could not route T1's audio" in caplog.text
+    assert "T1 has no sound card output to play through" in caplog.text
     assert "isn't linked to a hardware output" in caplog.text
+
+
+def test_a_track_that_cannot_be_routed_does_not_stop_the_app_starting(pysha, caplog):
+    pysha.instruments["T1"].configure_pipewire = AsyncMock(side_effect=RuntimeError("no volume node"))
+    with pytest.raises(Started):
+        asyncio.run(app_module.main())
+    assert "T2 route" in pysha.log
+    assert "Could not route T1's audio" in caplog.text
 
 
 def test_waits_for_the_master_bus_to_appear(pysha):

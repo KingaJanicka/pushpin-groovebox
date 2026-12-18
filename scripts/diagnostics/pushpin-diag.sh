@@ -215,6 +215,8 @@ full_report() {
     section "USB AND AUDIO DEVICES"
     run lsusb
     run aplay -l
+    # What PipeWire uses: the outputs it has, the default marked with *
+    run wpctl status
     run ls -l /etc/udev/rules.d/ /usr/lib/udev/rules.d/ /usr/local/lib/udev/rules.d/
 
     section "NETWORK PORTS (OSC 1030-1057)"
