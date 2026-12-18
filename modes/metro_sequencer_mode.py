@@ -1,7 +1,7 @@
 import definitions
 from controllers import push2_constants
 import push2_python
-from sequencer.sequencer_metro import SequencerMetro, LENGTH_TRACKS, STAGES
+from sequencer.sequencer_metro import Gate, SequencerMetro, LENGTH_TRACKS, STAGES
 from sequencer.sequencer_params import INF_STEPS
 from utilities.atomic_json import write_json_atomic
 from modes.melodic_mode import MelodicMode
@@ -628,20 +628,20 @@ class MetroSequencerMode(MelodicMode):
                         if self.selected_track != TRACK_NAMES_METRO[3] and (idx % 8) == gate_idx_x:
                             button_colors[idx] = definitions.PINK
                         
-                        if seq_pad_state[i][j] == "Off":
+                        if seq_pad_state[i][j] == Gate.OFF:
                             button_colors[idx] = definitions.OFF_BTN_COLOR
 
-                        if seq_pad_state[i][j] == "Tie":
+                        if seq_pad_state[i][j] == Gate.TIE:
                             button_colors[idx] = definitions.GREEN_RGB
 
-                        if seq_pad_state[i][j] is False:
+                        if seq_pad_state[i][j] is Gate.NONE:
                             button_colors[idx] = definitions.BLACK
 
                         if j >= track_len:
                             # Past the track's length: not played
                             button_colors[idx] = (
                                 definitions.GRAY_DARK
-                                if seq_pad_state[i][j] is True
+                                if seq_pad_state[i][j] is Gate.ON
                                 else definitions.BLACK
                             )
                         
@@ -835,28 +835,28 @@ class MetroSequencerMode(MelodicMode):
                 self.app.pads_need_update = True
 
                 # SELECT held: the pad sets the height of the stage's stack
-                if (self.button_gate_stack == True):
+                if self.button_gate_stack:
 
                     # Turn all pads above step black, below grey
                     for x in range(8):
                         if x < idx_i:
-                            seq_pad_state[x][idx_j] = False
+                            seq_pad_state[x][idx_j] = Gate.NONE
                         if x == idx_i:
-                            seq_pad_state[x][idx_j] = True
+                            seq_pad_state[x][idx_j] = Gate.ON
                         if x > idx_i:
                             # Makes sure we always have pads in off state
                             # While not overriding current state
-                            if seq_pad_state[x][idx_j] == False:
-                                seq_pad_state[x][idx_j] = "Off"
+                            if seq_pad_state[x][idx_j] == Gate.NONE:
+                                seq_pad_state[x][idx_j] = Gate.OFF
                             else:
                                 pass
                 # If it's on, save the time and cont in on_pad_released
                 elif (
-                    seq_pad_state[idx_i][idx_j] == True
-                    or seq_pad_state[idx_i][idx_j] == "Tie"
+                    seq_pad_state[idx_i][idx_j] == Gate.ON
+                    or seq_pad_state[idx_i][idx_j] == Gate.TIE
                 ):
-                    if self.button_tie_pressed == True and seq_pad_state[idx_i][idx_j] != "Tie":
-                        seq_pad_state[idx_i][idx_j] = "Tie"
+                    if self.button_tie_pressed and seq_pad_state[idx_i][idx_j] != Gate.TIE:
+                        seq_pad_state[idx_i][idx_j] = Gate.TIE
                     else:                        
                         self.pads_press_time[idx_n] = pressed_at
                         return
@@ -865,17 +865,17 @@ class MetroSequencerMode(MelodicMode):
 
                 # For normal step edit
                 if (
-                    seq_pad_state[idx_i][idx_j] != True
+                    seq_pad_state[idx_i][idx_j] != Gate.ON
                 ):
 
                     # Turn pad on
-                    if seq_pad_state[idx_i][idx_j] != False:
+                    if seq_pad_state[idx_i][idx_j] != Gate.NONE:
                         # for inputing a tie (green pad)
-                        if self.button_tie_pressed == True:
-                            seq_pad_state[idx_i][idx_j] = "Tie"
+                        if self.button_tie_pressed:
+                            seq_pad_state[idx_i][idx_j] = Gate.TIE
                         # Normal step
                         else:
-                            seq_pad_state[idx_i][idx_j] = True
+                            seq_pad_state[idx_i][idx_j] = Gate.ON
                             
 
 
@@ -950,7 +950,7 @@ class MetroSequencerMode(MelodicMode):
             pass  # a long press (held for p-locks), or a pad that was off
         elif self.selected_track == TRACK_NAMES_METRO[3]:
             # A quick tap on a gate turns it off
-            seq_pad_state[idx_i][idx_j] = "Off"
+            seq_pad_state[idx_i][idx_j] = Gate.OFF
             self.pads_press_time[idx_n] = False
             self._write_gate_pads(seq, seq_pad_state)
         elif self.selected_track == TRACK_NAMES_METRO[4]:

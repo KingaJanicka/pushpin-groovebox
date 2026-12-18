@@ -66,6 +66,19 @@ def lock_message(control, value):
     return control.address, value
 
 
+class Gate:
+    """What a gate pad, and the gate track's step under it, holds.
+
+    Named values, not an Enum: clip files store them as they are (false,
+    true, "Off", "Tie"), and the other tracks' pads are plain booleans, so
+    the values themselves stay what they always were."""
+
+    NONE = False   # no pad: above the stage's stack, the playhead skips it
+    ON = True      # a note
+    OFF = "Off"    # in the stack, but silent (a rest)
+    TIE = "Tie"    # a note tied into the next one
+
+
 def clip_filename(instrument_short_name, clip):
     """The file a track's clip is saved in."""
     return f"seq_metro_{instrument_short_name}_{clip}.json"
@@ -223,8 +236,8 @@ class SequencerMetro(object):
             # Every stage has at least its bottom pad, and step 1 always plays
             # (reset_index). Clips made from the old init state have a blank
             # first stage: it sounded, but its pads were dark and did nothing.
-            if self.gate[0] is False:
-                self.gate[0] = True
+            if self.gate[0] is Gate.NONE:
+                self.gate[0] = Gate.ON
             self.track_lengths = {}
             for name, length in (dump.get("track_lengths") or {}).items():
                 self.set_track_length(name, length)
@@ -384,7 +397,7 @@ class SequencerMetro(object):
     def step_is_playable(self, index):
         """Whether the playhead can land on step ``index``: it has a gate pad
         (on, off or tied) and isn't skipped."""
-        return self.gate[index] != False and not self.step_is_skipped(index)
+        return self.gate[index] != Gate.NONE and not self.step_is_skipped(index)
 
     def find_playable_step(self, index, direction=1):
         """The first playable step after ``index`` going forward (direction 1)
@@ -435,7 +448,7 @@ class SequencerMetro(object):
 
             instrument = self.app.instruments[self.name]
 
-            if self.gate[self.step_index] != "Off" and gate_track_active:
+            if self.gate[self.step_index] != Gate.OFF and gate_track_active:
                 gate = 1
                 pitch, octave, velocity = self.note_for_step(params)
                 pitch_and_octave = pitch + octave * 12
@@ -447,7 +460,7 @@ class SequencerMetro(object):
 
                 next_step_index = self.next_step_index
                 
-                if self.gate[next_step_index] == "Tie":
+                if self.gate[next_step_index] == Gate.TIE:
                     gate = 0.3
                 else:
                     gate = 0.25 * gate_len
