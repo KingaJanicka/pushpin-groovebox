@@ -82,6 +82,11 @@ def get_color_rgb_float(color_name: str) -> list[float]:
     return [x / 255 for x in get_color_rgb(color_name)]
 
 
+# Dimmed colours that aren't just their colour scaled down. The Push's LEDs lean
+# green when dim: orange at 0.35 keeps its red:green ratio on paper, (89, 49, 0),
+# but lights up green (issue 233), so it has less green.
+DARKER1_RGB = {ORANGE: [89, 28, 0]}
+
 # Create darker1, darker2 and bright versions of each color in COLOR_NAMES, add new colors back to COLOR_NAMES
 to_add_in_color_names = []
 for name in COLORS_NAMES:
@@ -95,7 +100,7 @@ for name in COLORS_NAMES:
     if new_color_name not in COLORS_NAMES:
         to_add_in_color_names.append(new_color_name)
     new_color_rgb_name = f"{name}_darker1_rgb"
-    globals()[new_color_rgb_name.upper()] = list([c * 255 for c in darker_color])
+    globals()[new_color_rgb_name.upper()] = DARKER1_RGB.get(name, [c * 255 for c in darker_color])
 
     # Create darker 2
     color_mod = 0.05  # < 1 means make colour darker, > 1 means make colour brighter
