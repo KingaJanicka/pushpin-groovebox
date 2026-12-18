@@ -1,7 +1,7 @@
 import definitions
 from controllers import push2_constants
 import push2_python
-from sequencer.sequencer_metro import SequencerMetro, LENGTH_TRACKS, STAGES
+from sequencer.sequencer_metro import Gate, SequencerMetro, LENGTH_TRACKS, STAGES
 from sequencer.sequencer_params import INF_STEPS
 from utilities.atomic_json import write_json_atomic
 from modes.melodic_mode import MelodicMode
@@ -62,6 +62,9 @@ def muted_shown_track_color(track_name):
     """The page shown when its track is muted: a dimmed version of its colour."""
     return TRACK_COLORS[track_name] + "_darker1"
 
+
+# The note the bottom-left pad sends; pad_n - FIRST_PAD_NOTE is the pad's index
+FIRST_PAD_NOTE = 36
 
 # Gate and mutes/skips have a pad per step; every other track holds one value
 # per stage (pad column)
@@ -185,7 +188,7 @@ class MetroSequencerMode(MelodicMode):
         range(36, 44),
     ]
     pad_quick_press_time = 0.400
-    encoder_short_press_time = 400000000
+    encoder_short_press_ns = 400_000_000      # 0.4 s: shorter is a tap
     major_scale = [0, 2, 4, 5, 7, 9, 11, 12]
     scale_menu_filename = "scale_menu_metro.json"
     # SCALE page changed since it was last saved; when it was last autosaved
@@ -625,20 +628,20 @@ class MetroSequencerMode(MelodicMode):
                         if self.selected_track != TRACK_NAMES_METRO[3] and (idx % 8) == gate_idx_x:
                             button_colors[idx] = definitions.PINK
                         
-                        if seq_pad_state[i][j] == "Off":
+                        if seq_pad_state[i][j] == Gate.OFF:
                             button_colors[idx] = definitions.OFF_BTN_COLOR
 
-                        if seq_pad_state[i][j] == "Tie":
+                        if seq_pad_state[i][j] == Gate.TIE:
                             button_colors[idx] = definitions.GREEN_RGB
 
-                        if seq_pad_state[i][j] is False:
+                        if seq_pad_state[i][j] is Gate.NONE:
                             button_colors[idx] = definitions.BLACK
 
                         if j >= track_len:
                             # Past the track's length: not played
                             button_colors[idx] = (
                                 definitions.GRAY_DARK
-                                if seq_pad_state[i][j] is True
+                                if seq_pad_state[i][j] is Gate.ON
                                 else definitions.BLACK
                             )
                         
@@ -661,9 +664,7 @@ class MetroSequencerMode(MelodicMode):
                 exception_type, exception_object, exception_traceback = sys.exc_info()
                 filename = os.path.split(exception_traceback.tb_frame.f_code.co_filename)[1]
 
-                print(
-                    f"{exception_message} {exception_type} {filename}, Line {exception_traceback.tb_lineno}"
-                )
+                log.warning(f"{exception_message} {exception_type} {filename}, Line {exception_traceback.tb_lineno}")
 
     # The colour each pad last blinked against (index -> colour or None)
     pad_blink_alts: dict = {}
@@ -688,7 +689,7 @@ class MetroSequencerMode(MelodicMode):
         # Shift + a pad on any page but the gate page (where Shift ties steps):
         # the track plays up to that pad's column, then loops
         if getattr(self, "button_tie_pressed", False) and self.selected_track in LENGTH_TRACKS:
-            self.length_pads_held = self.length_pads_held | {pad_n - 36}
+            self.length_pads_held = self.length_pads_held | {pad_n - FIRST_PAD_NOTE}
             self.app.queue.append(
                 self.async_set_track_length(self.selected_track, pad_ij[1] + 1)
             )
@@ -697,7 +698,7 @@ class MetroSequencerMode(MelodicMode):
         # this thread straight away, and a quick tap could otherwise be released
         # before its press ran. Its step then stayed "held" for good, and every
         # later p-lock went to that step instead of the one under the finger.
-        idx_n = pad_n - 36
+        idx_n = pad_n - FIRST_PAD_NOTE
         self.steps_held.append(idx_n)
         self.app.steps_held.append(self.index_to_pad_ij(idx_n)[1])
         self.disable_controls = True
@@ -743,16 +744,16 @@ class MetroSequencerMode(MelodicMode):
                 # press is held for p-locks
                 self.pads_press_time[idx_n] = pressed_at
             for x in range(8):
-                seq.set_state([self.selected_track], idx_j * 8 + x, 7 - idx_i)
+                seq.set_state(self.selected_track, idx_j * 8 + x, 7 - idx_i)
         except Exception as e:
-            print(f"Exception in on_pad_pressed, {self.selected_track}", e)
+            log.warning('%s %s', f"Exception in on_pad_pressed, {self.selected_track}", e)
 
     def _write_gate_pads(self, seq, seq_pad_state):
         """Every gate pad's state into the gate track (pad row 7 is a stage's
         first step)."""
         for row, row_states in enumerate(seq_pad_state):
             for column, state in enumerate(row_states):
-                seq.set_state([TRACK_NAMES_METRO[3]], column * 8 + 7 - row, state)
+                seq.set_state(TRACK_NAMES_METRO[3], column * 8 + 7 - row, state)
 
     def _quick_tap(self, idx_n, released_at):
         """Whether the pad being released was a quick tap on a pad that was
@@ -799,14 +800,14 @@ class MetroSequencerMode(MelodicMode):
             pad_state = self.metro_seq_pad_state[
                 self.get_current_instrument_short_name_helper()
             ]
-            idx_n = pad_n - 36
+            idx_n = pad_n - FIRST_PAD_NOTE
             seq = self.instrument_sequencers[self.get_current_instrument_short_name_helper()]
             seq_pad_state = pad_state[self.selected_track]
             idx_ij = self.index_to_pad_ij(idx_n)
             idx_i = idx_ij[0]
             idx_j = idx_ij[1]
         except Exception as e:
-            print("Exception on_pad_pressed, init", e)
+            log.warning('Exception on_pad_pressed, init %s', e)
         # Pitch track
         if self.selected_track == TRACK_NAMES_METRO[0]:
             try:
@@ -824,9 +825,9 @@ class MetroSequencerMode(MelodicMode):
 
                 # Set the pitches
                 for x in range(8):
-                    seq.set_state([TRACK_NAMES_METRO[0]], idx_j*8 + x, pitch_value)
+                    seq.set_state(TRACK_NAMES_METRO[0], idx_j*8 + x, pitch_value)
             except Exception as e:
-                print("Exception in on_pad_pressed, pitch", e)
+                log.warning('Exception in on_pad_pressed, pitch %s', e)
 
         # Gates track
         elif self.selected_track == TRACK_NAMES_METRO[3]:
@@ -834,28 +835,28 @@ class MetroSequencerMode(MelodicMode):
                 self.app.pads_need_update = True
 
                 # SELECT held: the pad sets the height of the stage's stack
-                if (self.button_gate_stack == True):
+                if self.button_gate_stack:
 
                     # Turn all pads above step black, below grey
                     for x in range(8):
                         if x < idx_i:
-                            seq_pad_state[x][idx_j] = False
+                            seq_pad_state[x][idx_j] = Gate.NONE
                         if x == idx_i:
-                            seq_pad_state[x][idx_j] = True
+                            seq_pad_state[x][idx_j] = Gate.ON
                         if x > idx_i:
                             # Makes sure we always have pads in off state
                             # While not overriding current state
-                            if seq_pad_state[x][idx_j] == False:
-                                seq_pad_state[x][idx_j] = "Off"
+                            if seq_pad_state[x][idx_j] == Gate.NONE:
+                                seq_pad_state[x][idx_j] = Gate.OFF
                             else:
                                 pass
                 # If it's on, save the time and cont in on_pad_released
                 elif (
-                    seq_pad_state[idx_i][idx_j] == True
-                    or seq_pad_state[idx_i][idx_j] == "Tie"
+                    seq_pad_state[idx_i][idx_j] == Gate.ON
+                    or seq_pad_state[idx_i][idx_j] == Gate.TIE
                 ):
-                    if self.button_tie_pressed == True and seq_pad_state[idx_i][idx_j] != "Tie":
-                        seq_pad_state[idx_i][idx_j] = "Tie"
+                    if self.button_tie_pressed and seq_pad_state[idx_i][idx_j] != Gate.TIE:
+                        seq_pad_state[idx_i][idx_j] = Gate.TIE
                     else:                        
                         self.pads_press_time[idx_n] = pressed_at
                         return
@@ -864,23 +865,23 @@ class MetroSequencerMode(MelodicMode):
 
                 # For normal step edit
                 if (
-                    seq_pad_state[idx_i][idx_j] != True
+                    seq_pad_state[idx_i][idx_j] != Gate.ON
                 ):
 
                     # Turn pad on
-                    if seq_pad_state[idx_i][idx_j] != False:
+                    if seq_pad_state[idx_i][idx_j] != Gate.NONE:
                         # for inputing a tie (green pad)
-                        if self.button_tie_pressed == True:
-                            seq_pad_state[idx_i][idx_j] = "Tie"
+                        if self.button_tie_pressed:
+                            seq_pad_state[idx_i][idx_j] = Gate.TIE
                         # Normal step
                         else:
-                            seq_pad_state[idx_i][idx_j] = True
+                            seq_pad_state[idx_i][idx_j] = Gate.ON
                             
 
 
                 self._write_gate_pads(seq, seq_pad_state)
             except Exception as e:
-                print("Exception in on_pad_pressed, gate", e)
+                log.warning('Exception in on_pad_pressed, gate %s', e)
         # Skips track 
         elif self.selected_track == TRACK_NAMES_METRO[4]:
             try:
@@ -889,22 +890,22 @@ class MetroSequencerMode(MelodicMode):
                     
                     # for skips
                     if idx_i == 7: 
-                        seq.set_state([TRACK_NAMES_METRO[4]], idx_j*8 + 7- idx_i, True)
+                        seq.set_state(TRACK_NAMES_METRO[4], idx_j*8 + 7- idx_i, True)
                         seq_pad_state[idx_i][idx_j] = True
                     # for probability
                     else:
                         for x in range(7):
-                            seq.set_state([TRACK_NAMES_METRO[4]], idx_j*8 + 7- x, False)
+                            seq.set_state(TRACK_NAMES_METRO[4], idx_j*8 + 7- x, False)
                             seq_pad_state[x][idx_j] = False
                         
-                        seq.set_state([TRACK_NAMES_METRO[4]], idx_j*8 + 7- idx_i, True)
+                        seq.set_state(TRACK_NAMES_METRO[4], idx_j*8 + 7- idx_i, True)
                         seq_pad_state[idx_i][idx_j] = True
                 # If it's on, save the time and cont in on_pad_released
                 elif seq_pad_state[idx_i][idx_j] == True:
                     self.pads_press_time[idx_n] = pressed_at
                     #TODO: call func to show lock here
             except Exception as e:
-                print("Exception in on_pad_pressed, skips", e)
+                log.warning('Exception in on_pad_pressed, skips %s', e)
         
         # One value per stage: octave, velocity, lock scale and the aux
         # tracks (the mute page selects those; their pads used to write into
@@ -917,11 +918,11 @@ class MetroSequencerMode(MelodicMode):
 
     def on_pad_released(self, pad_n, pad_ij, velocity):
         # A pad that set a track's length isn't a step: nothing to release
-        if pad_n - 36 in self.length_pads_held:
-            self.length_pads_held = self.length_pads_held - {pad_n - 36}
+        if pad_n - FIRST_PAD_NOTE in self.length_pads_held:
+            self.length_pads_held = self.length_pads_held - {pad_n - FIRST_PAD_NOTE}
             return
         idx_j = pad_ij[1]
-        idx_n = pad_n - 36
+        idx_n = pad_n - FIRST_PAD_NOTE
         # Not there if the mode was switched while the pad was down (that clears
         # the held steps); removing it then raised and skipped the rest.
         if idx_j in self.app.steps_held:
@@ -943,13 +944,13 @@ class MetroSequencerMode(MelodicMode):
         seq_pad_state = pad_state[self.selected_track]
         idx_i = pad_ij[0]
         idx_j = pad_ij[1]
-        idx_n = pad_n - 36
+        idx_n = pad_n - FIRST_PAD_NOTE
         seq = self.instrument_sequencers[self.get_current_instrument_short_name_helper()]
         if not self._quick_tap(idx_n, released_at):
             pass  # a long press (held for p-locks), or a pad that was off
         elif self.selected_track == TRACK_NAMES_METRO[3]:
             # A quick tap on a gate turns it off
-            seq_pad_state[idx_i][idx_j] = "Off"
+            seq_pad_state[idx_i][idx_j] = Gate.OFF
             self.pads_press_time[idx_n] = False
             self._write_gate_pads(seq, seq_pad_state)
         elif self.selected_track == TRACK_NAMES_METRO[4]:
@@ -958,7 +959,7 @@ class MetroSequencerMode(MelodicMode):
             self.pads_press_time[idx_n] = False
             if idx_i == 7:
                 seq_pad_state[idx_i][idx_j] = False
-                seq.set_state([TRACK_NAMES_METRO[4]], idx_j * 8, False)
+                seq.set_state(TRACK_NAMES_METRO[4], idx_j * 8, False)
         # (a one-value-per-stage track keeps the pad its press lit)
         self.app.osc_mode.update_buttons()
         self.app.pads_need_update = True
@@ -997,7 +998,7 @@ class MetroSequencerMode(MelodicMode):
             try:
                 self.all_track_buttons_off()
             except Exception as e:
-                print(e)
+                log.warning('%s', e)
             self.active_track_button_on()
             self.app.buttons_need_update = True
             self.app.pads_need_update = True
@@ -1044,7 +1045,7 @@ class MetroSequencerMode(MelodicMode):
                     self.show_scale_menu = False
                     self.push.buttons.set_button_color(push2_constants.BUTTON_SCALE, definitions.GRAY_DARK)
             except Exception as e:
-                print("Error in on_button_pressed, metro", e)
+                log.warning('Error in on_button_pressed, metro %s', e)
         else:
             # For the other buttons, refer to the base class
             super().on_button_pressed(button_name)
@@ -1098,18 +1099,18 @@ class MetroSequencerMode(MelodicMode):
                     if not hasattr(control, "value"):
                         return                                  # a spacer
                     if hasattr(control, "groups"):
-                        min, max = 0, len(control.groups) - 1
+                        low, high = 0, len(control.groups) - 1
                     elif hasattr(control, "items"):
-                        min, max = 0, len(control.items)
+                        low, high = 0, len(control.items)
                     else:
-                        min, max = control.min, control.max
+                        low, high = control.min, control.max
                     lock_value = seq.get_lock_state(idx, encoder_idx + page_offset)
                     if lock_value is None:
                         lock_value = control.value              # start from the sound's value
                     # Move on the first click too: it used to only copy the value,
                     # so the first turn of a new lock did nothing you could hear.
-                    incr = increment * (max - min) / 100
-                    value = lock_value + incr if min <= lock_value + incr <= max else lock_value
+                    incr = increment * (high - low) / 100
+                    value = lock_value + incr if low <= lock_value + incr <= high else lock_value
                     seq.set_lock_state(idx, encoder_idx + page_offset, value)
                     return
                 if self.show_scale_menu == True:
@@ -1121,16 +1122,16 @@ class MetroSequencerMode(MelodicMode):
                             controls = self.instrument_scale_edit_controls[instrument_name]
                             control = controls[encoder_idx]
                             current_control = self.instrument_scale_edit_controls[instrument_name][encoder_idx]
-                            min = control.min if hasattr(control, "min") else 0
-                            max = control.max if hasattr(control, "max") else len(control.items) - 1
-                            range = max - min
-                            incr = increment * range / 100
-                            if min < control.value + incr < max:
+                            low = control.min if hasattr(control, "min") else 0
+                            high = control.max if hasattr(control, "max") else len(control.items) - 1
+                            span = high - low
+                            incr = increment * span / 100
+                            if low < control.value + incr < high:
                                 control.value = current_control.value + incr
-                            if min >= (control.value + incr):
-                                control.value = min
-                            if max < (control.value + incr):
-                                control.value = max
+                            if low >= (control.value + incr):
+                                control.value = low
+                            if high < (control.value + incr):
+                                control.value = high
 
                     
                     
@@ -1139,29 +1140,28 @@ class MetroSequencerMode(MelodicMode):
                         controls = self.instrument_scale_edit_controls[instrument_name]
                         control = controls[encoder_idx]
                         control_final = control
-                        min = control.min if hasattr(control, "min") else 0
-                        max = control.max if hasattr(control, "max") else len(control.items) - 0.1
-                        range = max - min
+                        low = control.min if hasattr(control, "min") else 0
+                        high = control.max if hasattr(control, "max") else len(control.items) - 0.1
+                        span = high - low
                
                         # if control.name == "Menu":
                             # x = control.get_active_menu_item()
                
-                        incr = increment * range / 100
-                        if min < control.value + incr < max:
+                        incr = increment * span / 100
+                        if low < control.value + incr < high:
                             control.value = control.value + incr
-                        if min >= (control.value + incr):
-                            control.value = min
-                        if max < (control.value + incr):
-                            control.value = max
+                        if low >= (control.value + incr):
+                            control.value = low
+                        if high < (control.value + incr):
+                            control.value = high
 
                     self.scale_state_dirty = True  # autosaved by the app loop
                     self.update_pads()
             except Exception as e:
-                print(e)
-                traceback.print_exc()
+                log.exception('%s', e)
 
         except Exception as e:
-            traceback.print_exc()
+            log.exception("on_encoder_rotated failed")
             
     def on_encoder_touched(self, encoder_name):
         try:
@@ -1173,7 +1173,7 @@ class MetroSequencerMode(MelodicMode):
     def on_encoder_released(self, encoder_name):
         try:
             encoder_idx = push2_constants.TRACK_ENCODERS.index(encoder_name)
-            if time.time_ns() - self.encoders_held[encoder_idx] < self.encoder_short_press_time:
+            if time.time_ns() - self.encoders_held[encoder_idx] < self.encoder_short_press_ns:
                 if len(self.app.steps_held) != 0 and self.encoder_incr_since_held[encoder_idx] != True:
                     for step in self.app.steps_held:
                         seq = self.instrument_sequencers[

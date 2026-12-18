@@ -346,26 +346,25 @@ class Engine(ABC):
         nodes = filter(
             lambda x: x["type"] == "PipeWire:Interface:Node", self.app.pipewire.copy()
         )
-        client_id = [None]
+        own_client_ids = [None]
         try:
             for client in clients:
                 if client and self.is_own_client(client):
-                    client_id.append(client["id"])
+                    own_client_ids.append(client["id"])
 
             instrument_nodes = []
             for node in nodes:
-                for id in client_id:
+                for own_client_id in own_client_ids:
                     if (
                         node
-                        and id != None
+                        and own_client_id != None
                         and node.get("info", {}).get("props", {}).get("client.id", None)
-                        == (id)
+                        == (own_client_id)
                     ):
                         instrument_nodes.append(node)
             return instrument_nodes
         except Exception as e:
-            print("Exception in get_instrument_nodes in engine.py")
-            traceback.print_exc()
+            logger.exception('Exception in get_instrument_nodes in engine.py')
 
     async def get_instrument_duplex_node(self):
         nodes = filter(
@@ -382,7 +381,7 @@ class Engine(ABC):
                 return node
 
     async def get_instrument_duplex_ports(self):
-        print("get duplex ports called")
+        logger.debug('get duplex ports called')
         ports = filter(
             lambda x: x["type"] == "PipeWire:Interface:Port", self.app.pipewire
         )
@@ -643,7 +642,7 @@ class SurgeXTEngine(Engine):
             await self.app.get_pipewire_config()
             await self.configure_duplex_node()
         except Exception as e:
-            print("error in start_pd_node", e)
+            logger.warning('error in start_pd_node %s', e)
             return
         # Route and level the new node as the track's current slot was saved
         try:
@@ -669,12 +668,12 @@ class SurgeXTEngine(Engine):
             if item["type"] == "PipeWire:Interface:Client":
                 # print(item.get("info", {}).get("props", {}).get("application.process.id",None), self.puredata_process_id)
                 try:
-                    id = item.get("info", {}).get("props", {}).get("application.process.id",None)
-                    if id == self.puredata_process_id:
+                    pid = item.get("info", {}).get("props", {}).get("application.process.id",None)
+                    if pid == self.puredata_process_id:
                         self.duplex_client = item
                         self.puredata_client_id = self.duplex_client.get("id", None)
-                except:
-                    pass
+                except AttributeError:
+                    pass  # (pw-dump gives some objects a null info or props)
         
         return self.duplex_client
 
@@ -683,11 +682,11 @@ class SurgeXTEngine(Engine):
         for node in self.app.pipewire:
             if node["type"] == "PipeWire:Interface:Node":
                 try:
-                    id = node.get("info", {}).get("props", {}).get("client.id",None)
-                    if id == self.puredata_client_id:
+                    client_id = node.get("info", {}).get("props", {}).get("client.id",None)
+                    if client_id == self.puredata_client_id:
                         self.duplex_node = node
-                except:
-                    pass
+                except AttributeError:
+                    pass  # (pw-dump gives some objects a null info or props)
         return self.duplex_node
         
         
@@ -780,9 +779,9 @@ async def run_pipewire_command(args: list[str], what: str) -> tuple[bytes, bytes
         return None
     stdout, stderr = await proc.communicate()
     if stdout:
-        print(stdout.decode().strip())
+        logger.info('%s', stdout.decode().strip())
     if stderr:
-        print(stderr.decode().strip())
+        logger.info('%s', stderr.decode().strip())
     return stdout, stderr
 
 
@@ -1080,8 +1079,8 @@ class ExternalEngine(Engine):
 
     async def start(self):
 
-        print("________External Engine Start Called________")
-        print("________You shoudln't be doing this_________")
+        logger.info('________External Engine Start Called________')
+        logger.info("________You shoudln't be doing this_________")
         # await asyncio.sleep(1)
         # self.process = await asyncio.create_subprocess_exec(
         #     "pw-jack",

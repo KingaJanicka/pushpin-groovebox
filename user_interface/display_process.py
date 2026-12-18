@@ -31,6 +31,7 @@ Data flow
 
 from __future__ import annotations
 
+import logging
 import multiprocessing
 import multiprocessing.shared_memory as _shm_mod
 import queue as _queue
@@ -38,6 +39,8 @@ import traceback
 from typing import Optional
 
 import numpy
+
+logger = logging.getLogger(__name__)
 
 # Display dimensions are Push 2 hardware constants — importing only
 # push2_python.constants avoids triggering USB/MIDI device initialisation.
@@ -133,7 +136,7 @@ def _worker(
                 pass
 
     except Exception:
-        traceback.print_exc()
+        logger.exception("_worker failed")
     finally:
         shm.close()
 

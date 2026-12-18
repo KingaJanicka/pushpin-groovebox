@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import definitions
 import mido
 import push2_python
@@ -11,6 +12,8 @@ from typing import Any, Callable
 from definitions import PyshaMode
 from user_interface.display_utils import show_text
 from controllers import push2_constants
+
+logger = logging.getLogger(__name__)
 
 
 class MIDICCControl(object):
@@ -158,12 +161,7 @@ class MIDICCMode(PyshaMode):
                         self.instrument_midi_control_ccs[instrument_short_name].append(
                             control
                         )
-                print(
-                    "Loaded {0} MIDI cc mappings for instrument {1}".format(
-                        len(self.instrument_midi_control_ccs[instrument_short_name]),
-                        instrument_short_name,
-                    )
-                )
+                logger.info('Loaded %s MIDI cc mappings for instrument %s', len(self.instrument_midi_control_ccs[instrument_short_name]), instrument_short_name)
             else:
                 # No definition file for instrument exists, or no midi CC were defined for that instrument
                 self.instrument_midi_control_ccs[instrument_short_name] = []
@@ -180,11 +178,7 @@ class MIDICCMode(PyshaMode):
                     self.instrument_midi_control_ccs[instrument_short_name].append(
                         control
                     )
-                print(
-                    "Loaded default MIDI cc mappings for instrument {0}".format(
-                        instrument_short_name
-                    )
-                )
+                logger.info('Loaded default MIDI cc mappings for instrument %s', instrument_short_name)
 
         # Fill in current page and section variables
         for instrument_short_name in self.instrument_midi_control_ccs:
@@ -222,7 +216,7 @@ class MIDICCMode(PyshaMode):
         all_section_controls = (
             self.get_midi_cc_controls_for_current_instrument_and_section()
         )
-        print(all_section_controls)
+        logger.debug('%s', all_section_controls)
         _, page = self.get_currently_selected_midi_cc_section_and_page()
         try:
             return all_section_controls[page * 8 : (page + 1) * 8]

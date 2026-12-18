@@ -11,10 +11,9 @@ to the right interpreter and invoke tools via `python -m` so the run does not
 depend on a `pip`/`pytest` shim being on PATH:
 
 ```bash
-cd ~/Projects/pushpin-groovebox
-pyenv local 3.11.14                          # the env that can import the app deps
-python -m pip install pytest pytest-mock pytest-cov
-python -m pytest                             # run the suite
+cd pushpin-groovebox                         # the repo
+pyenv local pushpin                          # the env that can import the app deps
+python -m pytest                             # run the suite (requirements.txt has the test deps)
 python -m pytest --cov --cov-report=term-missing
 python -m pytest --cov --cov-report=html     # HTML report in htmlcov/
 ```
@@ -91,6 +90,3 @@ These look like real discrepancies worth a follow-up (candidates for the
    `InstrumentSelectionMode.instruments_info`,
    etc.). These are shared across instances and accumulate on re-init — a latent
    bug the tests work around by resetting them.
-2. **Substring `in` checks on button names**, e.g.
-   `elif button_name in push2_python.constants.BUTTON_UPPER_ROW_7:` in
-   preset/clip modes does a string-substring match rather than equality.

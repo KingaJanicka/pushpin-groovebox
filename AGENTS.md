@@ -132,7 +132,7 @@ This repo uses **pyenv**. The correct virtualenv is `pushpin` (Python 3.11).
 
 ```bash
 pyenv local pushpin          # pin the directory, or:
-pyenv activate pushpin
+pyenv activate pushpin       # (or prefix one command: PYENV_VERSION=pushpin python -m pytest)
 
 python -m pytest             # run the test suite
 python -m pytest --cov --cov-report=term-missing
@@ -734,23 +734,19 @@ These are real issues. Fix them properly rather than patching over symptoms:
    in `osc_controls.py` conflates the initial OSC value with the menu selection
    index. A menu with a non-zero `onselect.value` starts on the wrong item.
 
-3. **Substring `in` checks on button names** — `button_name in push2_python.constants.BUTTON_UPPER_ROW_7`
-   is a string substring test, not equality. It works by coincidence for current
-   button name strings. Should be `==`.
-
-4. **Control value is fractional/twitchy** — `update_value(increment)` advances
+3. **Control value is fractional/twitchy** — `update_value(increment)` advances
    by `increment / 127 × range`. Reaching an integer index on a switch/menu
    requires a large encoder movement. Intentional but worth revisiting for UX.
 
-5. **`query_all_params()` on Instrument is broken** — marked TODO in `instrument.py`.
-   Do not rely on it. Use `query_all_controls()` on individual devices instead.
+4. **`query_all_params()` on Instrument is unreliable** — it only sends one
+   `/q/all_params` to the instrument's client. Do not rely on it. Use `query_all_controls()` on individual devices instead.
 
-6. **`init_devices_sync()` on Instrument** — `app.py` line 1359 appends this
+5. **`init_devices_sync()` on Instrument** — `main()` in `app.py` appends this
    as a coroutine to `app.queue`, but `init_devices_sync` is synchronous, not
    async. This is a latent type error that happens not to crash because the
    queue iteration silently drops non-awaitable objects. Watch out for it.
 
-7. **`SURGE_STATE_FOLDER` path** — currently hardcoded to
+6. **`SURGE_STATE_FOLDER` path** — currently hardcoded to
    `~/s/music_devices/pushpin-groovebox/surge_state`. This is a developer-local
    path and needs to become configurable for other setups.
 

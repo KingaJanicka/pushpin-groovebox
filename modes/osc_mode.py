@@ -117,12 +117,10 @@ class OSCMode(PyshaMode):
         for (
             instrument_short_name
         ) in self.get_all_distinct_instrument_short_names_helper():
-            print(
-                os.path.join(
+            logger.info('%s', os.path.join(
                     definitions.INSTRUMENT_DEFINITION_FOLDER,
                     "{}.json".format(instrument_short_name),
-                )
-            )
+                ))
             instrument_definition = json.load(
                 open(
                     os.path.join(
@@ -176,8 +174,7 @@ class OSCMode(PyshaMode):
             self.state = state
             # print("saved osc_mode state")
         except Exception as e:
-            print("Exception in osc_mode save_state")
-            traceback.print_exc()
+            logger.exception('Exception in osc_mode save_state')
 
 
 
@@ -313,11 +310,7 @@ class OSCMode(PyshaMode):
         pad_state = self.app.metro_sequencer_mode.metro_seq_pad_state[instrument_name]
         seq_pad_state = pad_state[self.app.metro_sequencer_mode.selected_track]
         seq = self.app.metro_sequencer_mode.instrument_sequencers[self.get_current_instrument_short_name_helper()]
-        index = None
-        try:
-            index = self.app.steps_held[0]
-        except:
-            pass
+        index = self.app.steps_held[0] if self.app.steps_held else None
         # Each upper-row button picks a device on the page shown; while a step
         # is held it lights white if that device has a lock on the step. Locks
         # are stored by the device's slot, not by its place on the page.
@@ -449,9 +442,8 @@ class OSCMode(PyshaMode):
                 metro.on_encoder_rotated(encoder_name, increment)
         except RateLimitException:
             pass
-        except Exception as err:
-            print("Exception as err in OscMode")
-            print(traceback.format_exc())
+        except Exception:
+            logger.exception("OSCMode.on_encoder_rotated failed")
 
         return True  # Always return True because encoder should not be used in any other mode if this is first active
 
@@ -466,8 +458,7 @@ class OSCMode(PyshaMode):
                 pass
                 # current_device.on_encoder_rotated(encoder_name)
         except Exception as err:
-            print("Exception in on_encoder_touched in osc_mode")
-            traceback.print_exc()
+            logger.exception('Exception in on_encoder_touched in osc_mode')
             pass  # Encoder not in list
     def on_encoder_released(self, encoder_name):
         try:
@@ -480,6 +471,5 @@ class OSCMode(PyshaMode):
                 pass
                 # current_device.on_encoder_rotated(encoder_name)
         except Exception as err:
-            print("Exception in on_encoder_touched in osc_mode")
-            traceback.print_exc()
+            logger.exception('Exception in on_encoder_touched in osc_mode')
             pass  # Encoder not in list

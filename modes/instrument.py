@@ -119,7 +119,7 @@ class Instrument(PyshaMode):
             True
         )
 
-        print("MIDI", midi_out_idx, mido.get_input_names()[midi_out_idx])  # type: ignore[attr-defined]
+        logger.debug('MIDI %s %s', midi_out_idx, mido.get_input_names()[midi_out_idx])  # type: ignore[attr-defined]
 
         self.voices: dict[str, Voice] = {}
         surge_engine = engine.SurgeXTEngine(
@@ -142,11 +142,7 @@ class Instrument(PyshaMode):
 
         self.current_devices = []
         for voice in self.voices.values():
-            print(
-                "Loaded {0} {1} devices for instrument {2}".format(
-                    sum([len(slot) for slot in voice.devices]), voice.label, self.name,
-                )
-            )
+            logger.info('Loaded %s %s devices for instrument %s', sum([len(slot) for slot in voice.devices]), voice.label, self.name)
         self.update_current_devices()
 
     # ------------------------------------------------------------------ voices

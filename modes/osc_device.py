@@ -54,6 +54,14 @@ def page_after(button_name, device, page):
     return page - 1 if show_prev else page + 1 if show_next else 0
 
 
+def log_draw_failure_once(device, what):
+    """Log a drawing error once per device: drawing runs every frame, so
+    logging each time would flood the journal (it used to be swallowed)."""
+    if not getattr(device, "_draw_failure_logged", False):
+        device._draw_failure_logged = True
+        logger.exception("%s: drawing %s failed (logged once)", getattr(device, "label", device), what)
+
+
 def build_pages(controls):
     """Lay ``controls`` out on pages of 8 encoders: a control that won't fit
     on the current page starts the next (the rest filled with spacers), and a
@@ -272,19 +280,20 @@ class OSCDevice(PyshaMode):
                     control.draw(ctx, offset)
                 offset += 1
         offset = 0
-        try:
-            for control in all_controls[other_page]:
-                if offset + 1 <= 8:
+        if other_page < len(all_controls):
+            try:
+                for control in all_controls[other_page]:
+                    if offset + 1 <= 8:
                 
-                    # Draw the lock but only if the lock value is not None and pad is pressed
-                    if step != None and seq.get_lock_state(step, offset+ other_page*8) != None:
-                        lock_value = seq.get_lock_state(step, offset+other_page*8)
-                        control.draw_submenu(ctx, offset, draw_lock=draw_lock, lock_value=lock_value)
-                    else:
-                        control.draw_submenu(ctx, offset)
-                    offset += 1
-        except:
-            pass
+                        # Draw the lock but only if the lock value is not None and pad is pressed
+                        if step != None and seq.get_lock_state(step, offset+ other_page*8) != None:
+                            lock_value = seq.get_lock_state(step, offset+other_page*8)
+                            control.draw_submenu(ctx, offset, draw_lock=draw_lock, lock_value=lock_value)
+                        else:
+                            control.draw_submenu(ctx, offset)
+                        offset += 1
+            except Exception:
+                log_draw_failure_once(self, "the other page's controls")
         
 
     

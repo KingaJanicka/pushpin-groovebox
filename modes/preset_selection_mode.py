@@ -81,7 +81,7 @@ class PresetSelectionMode(definitions.PyshaMode):
                     root_dir=definitions.FACTORY_PATCHES_FOLDER,
                 )
             )
-            print(definitions.FACTORY_PATCHES_FOLDER)
+            log.info('%s', definitions.FACTORY_PATCHES_FOLDER)
             self.patches["Third Party"] = self.create_dict_from_paths(
                 glob(
                     f"**/*.fxp",
@@ -98,7 +98,7 @@ class PresetSelectionMode(definitions.PyshaMode):
                 )
             )
         except Exception as e:
-            print("Exception in preset mode init ",e)
+            log.warning('Exception in preset mode init %s', e)
         self.load_presets()
 
         self.m2k_sounds = m2k_state.M2KSounds.load(user_folder=definitions.M2K_USER_PRESETS_FOLDER)
@@ -394,7 +394,7 @@ class PresetSelectionMode(definitions.PyshaMode):
             self.send_osc("/patch/save", preset_path, instrument_shortname=instrument_shortname)
             self.save_audio_in(instrument_shortname, preset_index)
         except Exception as e:
-            print("error in save_pad_to_state", e)
+            log.warning('error in save_pad_to_state %s', e)
 
     def save_all_presets_to_state(self):
         # print("saving presets")
@@ -452,11 +452,11 @@ class PresetSelectionMode(definitions.PyshaMode):
         d = dict()
         for path in arr:
             parent = d
-            for dir in path.split("/"):
-                filename_arr = dir.split(".")
+            for part in path.split("/"):
+                filename_arr = part.split(".")
                 filename = filename_arr[0]
-                if dir not in parent:
-                    if dir.endswith(".fxp"):
+                if part not in parent:
+                    if part.endswith(".fxp"):
                         parent[filename] = path
                     else:
                         parent[filename] = dict()
@@ -601,13 +601,11 @@ class PresetSelectionMode(definitions.PyshaMode):
         self.app.buttons_need_update = True
         self.app.pads_need_update = True
         self.save_all_presets_to_state()
-        try:
-            for idx, instrument_shortname in enumerate(self.app.instruments):
-                instrument = self.app.instruments[instrument_shortname]
-                    
+        for instrument_shortname, instrument in self.app.instruments.items():
+            try:
                 instrument.update_current_devices()
-        except Exception as e:
-            pass
+            except Exception:
+                log.exception("could not refresh %s's devices", instrument_shortname)
 
     def update_buttons(self):
         show_prev, show_next = self.has_prev_next_pages()
@@ -800,7 +798,7 @@ class PresetSelectionMode(definitions.PyshaMode):
         try:
             preset_loaded = self.set_pad_preset_slot(pad_ij)
         except Exception as e:
-            print("exception in set_pad_preset", e)
+            log.warning('exception in set_pad_preset %s', e)
 
         if preset_loaded:
             # A Surge preset's load task refreshes the devices once Surge has
@@ -1046,10 +1044,7 @@ class PresetSelectionMode(definitions.PyshaMode):
                 self.state[idx + 1] = list(level).index(piece)
                 level = level[piece]  # who knows what this line does? But it works!
         except Exception as e:
-            print(
-                f"ERROR in preset_selection_mode set_knob_positions() at {preset_address}"
-            )
-            traceback.print_exc()
+            log.exception(f"ERROR in preset_selection_mode set_knob_positions() at {preset_address}")
 
     def on_button_pressed(self, button_name):
         if button_name == push2_python.constants.BUTTON_SELECT:
@@ -1066,8 +1061,6 @@ class PresetSelectionMode(definitions.PyshaMode):
             elif button_name == push2_python.constants.BUTTON_RIGHT and show_next:
                 self.next_page()
             return True
-        # elif button_name in push2_python.constants.BUTTON_UPPER_ROW_6:
-        #     self.save_all_presets_to_state()
         
         elif button_name == push2_python.constants.BUTTON_UPPER_ROW_1 and self.m2k_instrument(
             self.get_current_instrument_short_name_helper()

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import asyncio
 import copy
 import random
@@ -10,6 +11,8 @@ from pythonosc.udp_client import SimpleUDPClient
 from definitions import TRACK_NAMES_METRO
 from sequencer.sequencer_params import INF_STEPS, SequencerParams
 from utilities.atomic_json import write_text_atomic
+
+logger = logging.getLogger(__name__)
 
 # An empty clip: what a clip with no file of its own loads.
 INIT_STATE_FILENAME = "init_state.json"
@@ -63,6 +66,19 @@ def lock_message(control, value):
     return control.address, value
 
 
+class Gate:
+    """What a gate pad, and the gate track's step under it, holds.
+
+    Named values, not an Enum: clip files store them as they are (false,
+    true, "Off", "Tie"), and the other tracks' pads are plain booleans, so
+    the values themselves stay what they always were."""
+
+    NONE = False   # no pad: above the stage's stack, the playhead skips it
+    ON = True      # a note
+    OFF = "Off"    # in the stack, but silent (a rest)
+    TIE = "Tie"    # a note tied into the next one
+
+
 def clip_filename(instrument_short_name, clip):
     """The file a track's clip is saved in."""
     return f"seq_metro_{instrument_short_name}_{clip}.json"
@@ -78,6 +94,7 @@ TRACK_ATTRIBUTES = dict(zip(
 
 default_number_of_steps = 64
 LOCKS_PER_DEVICE = 18          # the length of each device's list in self.locks
+DEVICE_SLOTS = 17              # the devices (Surge's slots) a step has locks for
 
 # The gate track's 64 steps are 8 stages (pad columns) of 8 pulses each. Every
 # other track holds one value per stage and can be shorter than the gate track
@@ -148,7 +165,7 @@ class SequencerMetro(object):
         # stores values per step
         for step_idx in range(default_number_of_steps):
             self.locks.append([])
-            for device_idx in range(17):
+            for device_idx in range(DEVICE_SLOTS):
                 self.locks[step_idx].append(
                     [None] * LOCKS_PER_DEVICE
                 )
@@ -195,7 +212,7 @@ class SequencerMetro(object):
 
     def get_track_by_name(self, name):
         """The list of track ``name`` (one of TRACK_NAMES_METRO), or None."""
-        attribute = TRACK_ATTRIBUTES.get(name)
+        attribute = TRACK_ATTRIBUTES.get(name) if isinstance(name, str) else None
         return getattr(self, attribute) if attribute is not None else None
 
     def get_state_filename(self, clip=0):
@@ -219,16 +236,15 @@ class SequencerMetro(object):
             # Every stage has at least its bottom pad, and step 1 always plays
             # (reset_index). Clips made from the old init state have a blank
             # first stage: it sounded, but its pads were dark and did nothing.
-            if self.gate[0] is False:
-                self.gate[0] = True
+            if self.gate[0] is Gate.NONE:
+                self.gate[0] = Gate.ON
             self.track_lengths = {}
             for name, length in (dump.get("track_lengths") or {}).items():
                 self.set_track_length(name, length)
 
             self.app.metro_sequencer_mode.update_pads_to_seq_state(self.name)
         except Exception as e:
-            print("Exception in seq load_state")
-            traceback.print_exc()
+            logger.exception('Exception in seq load_state')
 
     def get_state(self):
         state = {
@@ -307,8 +323,7 @@ class SequencerMetro(object):
             write_text_atomic(seq_filename, text)
             self._saved_text[seq_filename] = text
         except Exception as e:
-            print("Exception in seq save_state")
-            traceback.print_exc()
+            logger.exception('Exception in seq save_state')
 
     def delete_state(self, clip):
         """Delete the clip's file and empty the sequence playing it, so the
@@ -382,7 +397,7 @@ class SequencerMetro(object):
     def step_is_playable(self, index):
         """Whether the playhead can land on step ``index``: it has a gate pad
         (on, off or tied) and isn't skipped."""
-        return self.gate[index] != False and not self.step_is_skipped(index)
+        return self.gate[index] != Gate.NONE and not self.step_is_skipped(index)
 
     def find_playable_step(self, index, direction=1):
         """The first playable step after ``index`` going forward (direction 1)
@@ -433,7 +448,7 @@ class SequencerMetro(object):
 
             instrument = self.app.instruments[self.name]
 
-            if self.gate[self.step_index] != "Off" and gate_track_active:
+            if self.gate[self.step_index] != Gate.OFF and gate_track_active:
                 gate = 1
                 pitch, octave, velocity = self.note_for_step(params)
                 pitch_and_octave = pitch + octave * 12
@@ -445,7 +460,7 @@ class SequencerMetro(object):
 
                 next_step_index = self.next_step_index
                 
-                if self.gate[next_step_index] == "Tie":
+                if self.gate[next_step_index] == Gate.TIE:
                     gate = 0.3
                 else:
                     gate = 0.25 * gate_len
@@ -500,8 +515,7 @@ class SequencerMetro(object):
                         self._play_device_locks(device, slot_idx, lock_scale_value, instrument)
 
         except Exception as e:
-            print("Error in evaluate_and_play_notes")
-            traceback.print_exc()
+            logger.exception('Error in evaluate_and_play_notes')
 
 
     def _play_device_locks(self, device, slot_idx, lock_scale_value, instrument):
@@ -578,16 +592,14 @@ class SequencerMetro(object):
         self.held_lock_scale = 0 if scale == 0 else scale / 7
         return self.held_lock_scale
 
-    def set_states(self, lane, values):
-        for index, value in enumerate(values):
-            self.set_state(lane, index, value)
-
-    def set_state(self, lane, index, value):
-        """Set step ``index`` of track ``lane[0]`` (the lane comes wrapped
-        in a list) to ``value``; an unknown track is ignored."""
-        track = self.get_track_by_name(lane[0])
-        if track is not None:
-            track[index] = value
+    def set_state(self, track_name, index, value):
+        """Set step ``index`` of track ``track_name`` (one of TRACK_NAMES_METRO)
+        to ``value``. An unknown name raises: it used to take a one-item list
+        and quietly do nothing when given the name itself."""
+        track = self.get_track_by_name(track_name)
+        if track is None:
+            raise ValueError(f"no sequencer track {track_name!r}")
+        track[index] = value
 
     def set_lock_state(self, index, parameter_idx, value):
         device = self.app.osc_mode.get_current_instrument_device()

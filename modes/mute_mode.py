@@ -1,3 +1,4 @@
+import logging
 import definitions
 from controllers import push2_constants
 import push2_python
@@ -15,6 +16,8 @@ from osc_controls import (
 )
 from modes.metro_sequencer_mode import TRACK_COLORS
 from definitions import TRACK_NAMES_METRO
+
+logger = logging.getLogger(__name__)
 
 track_button_names = [
     push2_python.constants.BUTTON_1_32T,
@@ -103,9 +106,7 @@ class MuteMode(MelodicMode):
             exception_type, exception_object, exception_traceback = sys.exc_info()
             if exception_traceback is not None:
                 filename = os.path.split(exception_traceback.tb_frame.f_code.co_filename)[1]
-                print(
-                    f"{exception_message} {exception_type} {filename}, Line {exception_traceback.tb_lineno}"
-                )
+                logger.warning(f"{exception_message} {exception_type} {filename}, Line {exception_traceback.tb_lineno}")
 
     def on_pad_pressed(self, pad_n, pad_ij, velocity):
 

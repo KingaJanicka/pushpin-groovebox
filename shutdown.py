@@ -7,9 +7,12 @@ weren't saved. ``install_sigterm_handler`` makes SIGTERM take that same path.
 """
 from __future__ import annotations
 
+import logging
 import os
 import signal
 import sys
+
+logger = logging.getLogger(__name__)
 
 
 def _raise_keyboard_interrupt(signum, frame):
@@ -32,19 +35,19 @@ def save_on_exit(app) -> None:
     try:
         app.metro_sequencer_mode.save_state()
     except Exception as e:
-        print("Could not save state on exit:", e)
+        logger.warning('Could not save state on exit: %s', e)
     try:
         app.preset_selection_mode.autosave_m2k(force=True)
     except Exception as e:
-        print("Could not save the mono2k sounds on exit:", e)
+        logger.warning('Could not save the mono2k sounds on exit: %s', e)
     try:
         app.master_bus.save()
     except Exception as e:
-        print("Could not save the master bus on exit:", e)
+        logger.warning('Could not save the master bus on exit: %s', e)
     try:
         app.m2k_reverb.save()
     except Exception as e:
-        print("Could not save the MNM Reverb on exit:", e)
+        logger.warning('Could not save the MNM Reverb on exit: %s', e)
 
 
 def exit_after_crash() -> None:
