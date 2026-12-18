@@ -239,3 +239,22 @@ def test_the_pads_are_rebuilt_from_every_track(metro, seq):
     assert [lit(TRACK_NAMES_METRO[1], c) for c in range(8)] == [[v] for v in range(8)]
     assert lit(TRACK_NAMES_METRO[6], 0) == [3] and lit(TRACK_NAMES_METRO[7], 7) == [6]
     assert states[GATE][7 - 1][1] == "Tie"                 # step 9: stage 1, row 1 up
+
+
+# --- issue 231: both pads of a semitone pressed at the same moment -------------------------
+
+def test_a_semitone_from_two_pads_pressed_together(metro, seq):
+    """With the column on another note (G), pressing C and D together played C#
+    but left G lit on v1.1.1: both presses were handled after both pads were
+    down, and neither pad was lit yet. One after the other always worked."""
+    metro.selected_track = PITCH
+    press_pitch_pads(metro, 5, 4)                       # the column plays G
+    assert lit_rows(metro, 5) == [4]
+    for r in (0, 1):                                    # C and D down together...
+        metro.on_pad_pressed(pad_n(5, r), pad_ij(5, r), 127)
+    run_queue(metro.app)                                # ...before either press is handled
+    for r in (0, 1):
+        metro.on_pad_released(pad_n(5, r), pad_ij(5, r), 0)
+    run_queue(metro.app)
+    assert seq.pitch[5 * 8] == 1                        # C#
+    assert lit_rows(metro, 5) == [1, 0]

@@ -291,9 +291,10 @@ class OSCControl(object):
                 # str(self.string),
                 height=val_height,
                 font_color=color,
-                # (words don't fit where a number rides along with the knob)
-                center_horizontally=self.has_value_labels,
-                margin_left=int(self.fraction(value) * 80 + 10),
+                center_horizontally=True,
+                # Dead centre, like every value label: the number used to ride
+                # along with the triangle (issue 230)
+                # margin_left=int(self.fraction(value) * 80 + 10),
             )
 
             # Knob
@@ -373,9 +374,10 @@ class OSCControl(object):
                 # str(self.string),
                 height=val_height,
                 font_color=color,
-                # (words don't fit where a number rides along with the knob)
-                center_horizontally=self.has_value_labels,
-                margin_left=int(self.fraction(value) * 80 + 10),
+                center_horizontally=True,
+                # Dead centre, like every value label: the number used to ride
+                # along with the triangle (issue 230)
+                # margin_left=int(self.fraction(value) * 80 + 10),
             )
 
             # Knob
@@ -481,8 +483,10 @@ class OSCControl(object):
             self.display_text(value),
             height=val_height,
             font_color=color,
-            center_horizontally=self.has_value_labels,
-            margin_left=int(self.fraction(value) * line_width * 0.75 + 10),
+            center_horizontally=True,
+            # Dead centre, like every value label: the number used to ride
+            # along with the triangle (issue 230)
+            # margin_left=int(self.fraction(value) * line_width * 0.75 + 10),
         )
 
         radius = name_height / 2
@@ -963,6 +967,7 @@ class OSCControlSwitch(object):
             prev_label,
             height=next_prev_height,
             font_color=definitions.WHITE,
+            center_horizontally=True,
         )
 
         # Param value
@@ -974,6 +979,7 @@ class OSCControlSwitch(object):
             current_label,
             height=val_height,
             font_color=color,
+            center_horizontally=True,
         )
 
         # Param name
@@ -985,6 +991,7 @@ class OSCControlSwitch(object):
             next_label,
             height=next_prev_height,
             font_color=definitions.WHITE,
+            center_horizontally=True,
         )
 
     def draw_submenu(self, ctx: Any, offset: int, draw_lock: bool = False, lock_value: float | None = None) -> None:
@@ -1000,6 +1007,7 @@ class OSCControlSwitch(object):
             str(self.label),
             height=val_height,
             font_color=color,
+            center_horizontally=True,
         )
 
 
@@ -1318,7 +1326,8 @@ class OSCControlMenu(object):
                 prev_label,
                 height=next_prev_height,
                 font_color=font_color,
-                background_color=None
+                background_color=None,
+                center_horizontally=True,
             )
 
         # Current param value
@@ -1330,7 +1339,8 @@ class OSCControlMenu(object):
             current_label,
             height=val_height,
             font_color=color,
-            background_color=None
+            background_color=None,
+            center_horizontally=True,
         )
 
         # Next param name
@@ -1342,7 +1352,8 @@ class OSCControlMenu(object):
                 next_label,
                 height=next_prev_height,
                 font_color=font_color,
-                background_color=None
+                background_color=None,
+                center_horizontally=True,
             )
 
     def draw_submenu(self, ctx: Any, offset: int, draw_lock: bool = False, lock_value: float | None = None) -> None:
@@ -1379,6 +1390,7 @@ class OSCControlMenu(object):
             str(label),
             height=val_height,
             font_color=color,
+            center_horizontally=True,
         )
 
 

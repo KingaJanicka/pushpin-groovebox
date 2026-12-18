@@ -1018,6 +1018,10 @@ class PyshaApp(object):
         left as it is: it must not stop the rest of the app from starting."""
         try:
             await self.instruments[name].configure_pipewire()
+        except LookupError as e:
+            # Its synth isn't linked to any hardware output: no sound card
+            # connected, or PipeWire has no default output
+            logger.warning("%s has no sound card output to play through (%s): is one connected?", name, e)
         except Exception:
             logger.exception("Could not route %s's audio", name)
 

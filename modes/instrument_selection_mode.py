@@ -164,7 +164,11 @@ class InstrumentSelectionMode(definitions.PyshaMode):
 
     def update_buttons(self):
         for count, name in enumerate(self.instrument_button_names_a):
-            color = self.instruments_info[count]["color"]
+            info = self.instruments_info[count]
+            color = info["color"]
+            # A track whose gate is muted (Shift + its button) is dimmed
+            if self.app.metro_sequencer_mode.gate_is_muted(info["instrument_short_name"]) is True:
+                color = f"{color}_darker1"
             self.push.buttons.set_button_color(name, color)
 
 
@@ -206,7 +210,16 @@ class InstrumentSelectionMode(definitions.PyshaMode):
 
     def on_button_pressed(self, button_name):
         if button_name in self.instrument_button_names_a:
-            self.select_instrument(self.instrument_button_names_a.index(button_name))
+            idx = self.instrument_button_names_a.index(button_name)
+            if getattr(self.app, "shift_held", False):
+                # Shift + a track button: mute or unmute that track's gate,
+                # staying on the track shown
+                self.app.shift_combo_used = True
+                self.app.metro_sequencer_mode.toggle_gate_mute(
+                    self.instruments_info[idx]["instrument_short_name"]
+                )
+                return True
+            self.select_instrument(idx)
             self.app.buttons_need_update = True
             self.app.pads_need_update = True
             return True

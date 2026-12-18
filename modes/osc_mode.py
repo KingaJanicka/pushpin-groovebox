@@ -350,7 +350,7 @@ class OSCMode(PyshaMode):
 
                     self.update_current_device_page(idx, new_page=new_page)
                 return True
-        elif button_name in self.lower_row_button_names:
+        elif button_name in self.lower_row_button_names and not self.app.shift_held:
             self.update_current_device_page(new_page=0)  # Reset page on new instrument
         elif button_name in [
             push2_python.constants.BUTTON_PAGE_LEFT,
