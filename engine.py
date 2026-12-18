@@ -5,6 +5,7 @@ import asyncio
 import traceback
 import sys
 import json
+import re
 import logging
 import os
 import time
@@ -177,6 +178,29 @@ async def surge_midi_input_index(port_name: str) -> int | None:
         return _surge_midi_devices.get(port_name)
 
 
+# A duplex (Pure Data) node's ports: input_1..16 and output_1..16, in
+# left/right pairs: input_1/input_2 are Input 0 L/R, input_3/4 Input 1, ...
+DUPLEX_PORT = re.compile(r"(input|output)_([1-9][0-9]*)")
+DUPLEX_CHANNELS = 16
+
+
+def duplex_port_slot(port_name: str, prefix: str = "") -> tuple[str, str, str] | None:
+    """Where a duplex node's port goes in duplex_ports: ("inputs", "Input 3",
+    "R") for ``prefix`` + "input_8", and so on; None for any other port."""
+    if not port_name.startswith(prefix):
+        return None
+    match = DUPLEX_PORT.fullmatch(port_name[len(prefix):])
+    if match is None:
+        return None
+    kind, number = match.group(1), int(match.group(2))
+    if number > DUPLEX_CHANNELS:
+        return None
+    pair, channel = divmod(number - 1, 2)
+    if kind == "input":
+        return "inputs", f"Input {pair}", "LR"[channel]
+    return "outputs", f"Output {pair}", "LR"[channel]
+
+
 class Engine(ABC):
     app: Any
     type: str | None = None
@@ -300,6 +324,21 @@ class Engine(ABC):
         if self.process is not None:
             self.process.kill()
 
+    def is_own_client(self, client) -> bool:
+        """Whether a PipeWire client is this engine's process."""
+        return client.get("info", {}).get("props", {}).get("application.process.id", None) == self.PID
+
+    def getPID(self):
+        return self.PID
+
+    def getInstrumentPipewireID(self) -> Any:
+        assert self.pipewire is not None
+        return self.pipewire["id"]
+
+    def getObjectSerial(self) -> Any:
+        assert self.pipewire is not None
+        return self.pipewire["info"]["props"]["object.serial"]
+
     async def get_instrument_nodes(self):
         clients = filter(
             lambda x: x["type"] == "PipeWire:Interface:Client", self.app.pipewire.copy()
@@ -310,11 +349,8 @@ class Engine(ABC):
         client_id = [None]
         try:
             for client in clients:
-                if client and client.get("info", {}).get("props", {}).get(
-                    "application.process.id", None
-                ) == (self.PID):
+                if client and self.is_own_client(client):
                     client_id.append(client["id"])
-                    # print("client ID", client_id)
 
             instrument_nodes = []
             for node in nodes:
@@ -364,87 +400,10 @@ class Engine(ABC):
                 unsorted_duplex_ports.append(port)
         # print("unsorted ports")
         for port in unsorted_duplex_ports:
-            
-            # TODO: Aendra really hates this perfectly reasonable match statement
-            # port_name = port["info"]["props"]["port.name"]
-
-            # port_type, port_index = port_name.split('_')
-
-            # if port_type not in ['playback', 'capture']:
-            #     continue
-
-            # channel = "R" if int(port_index) % 2 else "L"
-            # input_index = int(port_index) - 1 if channel == 'L' else int(port_index) - 2
-            # self.duplex_ports["inputs" if port_type == 'playback' else 'outputs'][f"{'Input' if port_type == 'playback' else 'Output'} {input_index}"][channel] = port
-           
-            
-            match port["info"]["props"]["port.name"]:
-                case "pure_data:input_1":
-                    self.duplex_ports["inputs"]["Input 0"]["L"] = port
-                case "pure_data:input_2":
-                    self.duplex_ports["inputs"]["Input 0"]["R"] = port
-                case "pure_data:input_3":
-                    self.duplex_ports["inputs"]["Input 1"]["L"] = port
-                case "pure_data:input_4":
-                    self.duplex_ports["inputs"]["Input 1"]["R"] = port
-                case "pure_data:input_5":
-                    self.duplex_ports["inputs"]["Input 2"]["L"] = port
-                case "pure_data:input_6":
-                    self.duplex_ports["inputs"]["Input 2"]["R"] = port
-                case "pure_data:input_7":
-                    self.duplex_ports["inputs"]["Input 3"]["L"] = port
-                case "pure_data:input_8":
-                    self.duplex_ports["inputs"]["Input 3"]["R"] = port
-                case "pure_data:input_9":
-                    self.duplex_ports["inputs"]["Input 4"]["L"] = port
-                case "pure_data:input_10":
-                    self.duplex_ports["inputs"]["Input 4"]["R"] = port
-                case "pure_data:input_11":
-                    self.duplex_ports["inputs"]["Input 5"]["L"] = port
-                case "pure_data:input_12":
-                    self.duplex_ports["inputs"]["Input 5"]["R"] = port
-                case "pure_data:input_13":
-                    self.duplex_ports["inputs"]["Input 6"]["L"] = port
-                case "pure_data:input_14":
-                    self.duplex_ports["inputs"]["Input 6"]["R"] = port
-                case "pure_data:input_15":
-                    self.duplex_ports["inputs"]["Input 7"]["L"] = port
-                case "pure_data:input_16":
-                    self.duplex_ports["inputs"]["Input 7"]["R"] = port
-                case "pure_data:output_1":
-                    self.duplex_ports["outputs"]["Output 0"]["L"] = port
-                case "pure_data:output_2":
-                    self.duplex_ports["outputs"]["Output 0"]["R"] = port
-                case "pure_data:output_3":
-                    self.duplex_ports["outputs"]["Output 1"]["L"] = port
-                case "pure_data:output_4":
-                    self.duplex_ports["outputs"]["Output 1"]["R"] = port
-                case "pure_data:output_5":
-                    self.duplex_ports["outputs"]["Output 2"]["L"] = port
-                case "pure_data:output_6":
-                    self.duplex_ports["outputs"]["Output 2"]["R"] = port
-                case "pure_data:output_7":
-                    self.duplex_ports["outputs"]["Output 3"]["L"] = port
-                case "pure_data:output_8":
-                    self.duplex_ports["outputs"]["Output 3"]["R"] = port
-                case "pure_data:output_9":
-                    self.duplex_ports["outputs"]["Output 4"]["L"] = port
-                case "pure_data:output_10":
-                    self.duplex_ports["outputs"]["Output 4"]["R"] = port
-                case "pure_data:output_11":
-                    self.duplex_ports["outputs"]["Output 5"]["L"] = port
-                case "pure_data:output_12":
-                    self.duplex_ports["outputs"]["Output 5"]["R"] = port
-                case "pure_data:output_13":
-                    self.duplex_ports["outputs"]["Output 6"]["L"] = port
-                case "pure_data:output_14":
-                    self.duplex_ports["outputs"]["Output 6"]["R"] = port
-                case "pure_data:output_15":
-                    self.duplex_ports["outputs"]["Output 7"]["L"] = port
-                case "pure_data:output_16":
-                    self.duplex_ports["outputs"]["Output 7"]["R"] = port
-                case _:
-                    pass
+            slot = duplex_port_slot(port["info"]["props"]["port.name"], 'pure_data:')
+            if slot is not None:
+                side, name, channel = slot
+                self.duplex_ports[side][name][channel] = port
 
 
 class SurgeXTEngine(Engine):
@@ -750,88 +709,10 @@ class SurgeXTEngine(Engine):
                 unsorted_duplex_ports.append(port)
         # print(len(unsorted_duplex_ports))
         for port in unsorted_duplex_ports:
-            
-            # TODO: Aendra really hates this perfectly reasonable match statement
-            # port_name = port["info"]["props"]["port.name"]
-
-            # port_type, port_index = port_name.split('_')
-
-            # if port_type not in ['playback', 'capture']:
-            #     continue
-
-            # channel = "R" if int(port_index) % 2 else "L"
-            # input_index = int(port_index) - 1 if channel == 'L' else int(port_index) - 2
-            # self.duplex_ports["inputs" if port_type == 'playback' else 'outputs'][f"{'Input' if port_type == 'playback' else 'Output'} {input_index}"][channel] = port
-           
-            # print(port["info"]["props"]["port.name"]) 
-            match port["info"]["props"]["port.name"]:
-                
-                case "input_1":
-                    self.duplex_ports["inputs"]["Input 0"]["L"] = port
-                case "input_2":
-                    self.duplex_ports["inputs"]["Input 0"]["R"] = port
-                case "input_3":
-                    self.duplex_ports["inputs"]["Input 1"]["L"] = port
-                case "input_4":
-                    self.duplex_ports["inputs"]["Input 1"]["R"] = port
-                case "input_5":
-                    self.duplex_ports["inputs"]["Input 2"]["L"] = port
-                case "input_6":
-                    self.duplex_ports["inputs"]["Input 2"]["R"] = port
-                case "input_7":
-                    self.duplex_ports["inputs"]["Input 3"]["L"] = port
-                case "input_8":
-                    self.duplex_ports["inputs"]["Input 3"]["R"] = port
-                case "input_9":
-                    self.duplex_ports["inputs"]["Input 4"]["L"] = port
-                case "input_10":
-                    self.duplex_ports["inputs"]["Input 4"]["R"] = port
-                case "input_11":
-                    self.duplex_ports["inputs"]["Input 5"]["L"] = port
-                case "input_12":
-                    self.duplex_ports["inputs"]["Input 5"]["R"] = port
-                case "input_13":
-                    self.duplex_ports["inputs"]["Input 6"]["L"] = port
-                case "input_14":
-                    self.duplex_ports["inputs"]["Input 6"]["R"] = port
-                case "input_15":
-                    self.duplex_ports["inputs"]["Input 7"]["L"] = port
-                case "input_16":
-                    self.duplex_ports["inputs"]["Input 7"]["R"] = port
-                case "output_1":
-                    self.duplex_ports["outputs"]["Output 0"]["L"] = port
-                case "output_2":
-                    self.duplex_ports["outputs"]["Output 0"]["R"] = port
-                case "output_3":
-                    self.duplex_ports["outputs"]["Output 1"]["L"] = port
-                case "output_4":
-                    self.duplex_ports["outputs"]["Output 1"]["R"] = port
-                case "output_5":
-                    self.duplex_ports["outputs"]["Output 2"]["L"] = port
-                case "output_6":
-                    self.duplex_ports["outputs"]["Output 2"]["R"] = port
-                case "output_7":
-                    self.duplex_ports["outputs"]["Output 3"]["L"] = port
-                case "output_8":
-                    self.duplex_ports["outputs"]["Output 3"]["R"] = port
-                case "output_9":
-                    self.duplex_ports["outputs"]["Output 4"]["L"] = port
-                case "output_10":
-                    self.duplex_ports["outputs"]["Output 4"]["R"] = port
-                case "output_11":
-                    self.duplex_ports["outputs"]["Output 5"]["L"] = port
-                case "output_12":
-                    self.duplex_ports["outputs"]["Output 5"]["R"] = port
-                case "output_13":
-                    self.duplex_ports["outputs"]["Output 6"]["L"] = port
-                case "output_14":
-                    self.duplex_ports["outputs"]["Output 6"]["R"] = port
-                case "output_15":
-                    self.duplex_ports["outputs"]["Output 7"]["L"] = port
-                case "output_16":
-                    self.duplex_ports["outputs"]["Output 7"]["R"] = port
-                case _:
-                    pass
+            slot = duplex_port_slot(port["info"]["props"]["port.name"], '')
+            if slot is not None:
+                side, name, channel = slot
+                self.duplex_ports[side][name][channel] = port
 
 
     async def disconnect_links_from_duplex_node(self) -> None:
@@ -874,17 +755,6 @@ class SurgeXTEngine(Engine):
         
         pass
 
-
-    def getPID(self):
-        return self.PID
-
-    def getInstrumentPipewireID(self) -> Any:
-        assert self.pipewire is not None
-        return self.pipewire["id"]
-
-    def getObjectSerial(self) -> Any:
-        assert self.pipewire is not None
-        return self.pipewire["info"]["props"]["object.serial"]
 
     async def updateConfigPureData(self) -> None:
         assert self.process is not None
@@ -1208,17 +1078,6 @@ class ExternalEngine(Engine):
             instrument_definition=instrument_definition,
         )
 
-    def getPID(self):
-        return self.PID
-
-    def getInstrumentPipewireID(self) -> Any:
-        assert self.pipewire is not None
-        return self.pipewire["id"]
-
-    def getObjectSerial(self) -> Any:
-        assert self.pipewire is not None
-        return self.pipewire["info"]["props"]["object.serial"]
-
     async def start(self):
 
         print("________External Engine Start Called________")
@@ -1251,30 +1110,11 @@ class ExternalEngine(Engine):
             self.pipewire = pwConfig
             self.pipewireID = pwConfig["id"]
 
-    async def get_instrument_nodes(self):
-        clients = filter(
-            lambda x: x["type"] == "PipeWire:Interface:Client", self.app.pipewire.copy()
-        )
-        nodes = filter(
-            lambda x: x["type"] == "PipeWire:Interface:Node", self.app.pipewire.copy()
-        )
-        client_id = [None]
-        try:
-            for client in clients:
-                if client and client.get("info", {}).get("props", {}).get("application.name", {}) == "overwitch-service":
-                    client_id.append(client["id"])
-                    self.PID = client["info"]["props"]["application.process.id"]
-            instrument_nodes = []
-            for node in nodes:
-                for id in client_id:
-                    if (
-                        node
-                        and id != None
-                        and node.get("info", {}).get("props", {}).get("client.id", None)
-                        == (id)
-                    ):
-                        instrument_nodes.append(node)
-            return instrument_nodes
-        except Exception as e:
-            print("Exception in get_instrument_nodes in engine.py")
-            traceback.print_exc()
+    def is_own_client(self, client) -> bool:
+        """Overwitch's client, by name (it isn't started from here, so its pid
+        is learnt from the client)."""
+        props = client.get("info", {}).get("props", {})
+        if props.get("application.name", {}) != "overwitch-service":
+            return False
+        self.PID = props["application.process.id"]
+        return True
