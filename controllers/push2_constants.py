@@ -192,3 +192,18 @@ ENCODER_TRACK6_ENCODER = 'Track6 Encoder'
 ENCODER_TRACK7_ENCODER = 'Track7 Encoder'
 ENCODER_TRACK8_ENCODER = 'Track8 Encoder'
 ENCODER_MASTER_ENCODER = 'Master Encoder'  # Right-most encoder
+
+
+# The eight encoders above the display, and the button rows above and below it,
+# left to right (one list for every mode, instead of a copy in each)
+TRACK_ENCODERS = tuple(globals()[f"ENCODER_TRACK{n}_ENCODER"] for n in range(1, 9))
+UPPER_ROW_BUTTONS = tuple(globals()[f"BUTTON_UPPER_ROW_{n}"] for n in range(1, 9))
+LOWER_ROW_BUTTONS = tuple(globals()[f"BUTTON_LOWER_ROW_{n}"] for n in range(1, 9))
+
+
+def track_encoder_index(encoder_name):
+    """0-7 for one of the eight track encoders, else None."""
+    try:
+        return TRACK_ENCODERS.index(encoder_name)
+    except ValueError:
+        return None

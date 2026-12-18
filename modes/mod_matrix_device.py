@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from user_interface.display_utils import show_text
+from user_interface.display_utils import draw_scroll_list, scroll_list_labels, show_text
 
 import push2_python
 import logging
@@ -9,6 +9,7 @@ import traceback
 from ratelimit import limits
 import asyncio
 import time
+from controllers import push2_constants
 
 logger = logging.getLogger("mod_matrix_device")
 # logger.setLevel(level=logging.DEBUG)
@@ -120,16 +121,7 @@ class ModMatrixDevice(definitions.PyshaMode):
             {"values": self.mod_sources_internal, "label": "Internal"},
             {"values": self.mod_sources_lfos, "label": "LFOs"},
         ]
-        # self.mod_matrix_mappings = (
-        #     self.mod_sources_macros + self.mod_sources_internal + self.mod_sources_lfos
-        # )
         get_color = kwargs.get("get_color")
-        # # Configure controls
-        # for i in range(9):
-        #     control = OSCControlMenu(
-        #         {"$type": "control-menu"}, get_color, self.send_message
-        #     )
-        #     self.controls.append(control)
 
         self.map_dispatchers()
 
@@ -340,188 +332,15 @@ class ModMatrixDevice(definitions.PyshaMode):
             ctx, self.mod_src_column + 2, self.mod_matrix_mappings, int(mod_control)
         )
 
-    def draw_src_column(self, ctx, offset, list, selected_idx):
-        # Draw Device Names
-        margin_top = 30
-        next_prev_height = 15
-        val_height = 25
-        next_label = EMPTY_STRING
-        next_next_label = EMPTY_STRING
-        prev_label = EMPTY_STRING
-        prev_prev_label = EMPTY_STRING
-        sel_label = EMPTY_STRING
+    def draw_src_column(self, ctx, offset, items, selected_idx):
+        """A modulation source column: categories, or one category's sources."""
+        labels = scroll_list_labels(items, selected_idx, lambda item: item["label"], empty=EMPTY_STRING)
+        draw_scroll_list(ctx, offset, labels, self.get_color_helper(), top=30, selected_height=25)
 
-        if selected_idx - 2 >= 0:
-            prev_prev_label = list[selected_idx - 2]["label"]
-
-        if selected_idx - 1 >= 0:
-            prev_label = list[selected_idx - 1]["label"]
-
-        try:
-            sel_label = list[selected_idx]["label"]
-        except IndexError:
-            pass
-        except Exception as e:
-            traceback.print_exc()
-
-        try:
-            next_label = list[selected_idx + 1]["label"] or EMPTY_STRING
-        except IndexError:
-            pass
-        except Exception as e:
-            traceback.print_exc()
-
-        try:
-            next_next_label = list[selected_idx + 2]["label"] or EMPTY_STRING
-        except IndexError:
-            pass
-        except Exception as e:
-            traceback.print_exc()
-
-        # Prev Prev device
-        show_text(
-            ctx,
-            offset,
-            margin_top,
-            prev_prev_label,
-            height=next_prev_height,
-            font_color=definitions.WHITE,
-        )
-
-        # Prev device
-        show_text(
-            ctx,
-            offset,
-            margin_top + next_prev_height,
-            prev_label,
-            height=next_prev_height,
-            font_color=definitions.WHITE,
-        )
-
-        # Cur sel value
-        color = self.get_color_helper()
-        show_text(
-            ctx,
-            offset,
-            margin_top + 2 * next_prev_height,
-            sel_label,
-            height=val_height,
-            font_color=color,
-        )
-
-        # Next name
-        show_text(
-            ctx,
-            offset,
-            margin_top + 2 * next_prev_height + val_height,
-            next_label,
-            height=next_prev_height,
-            font_color=definitions.WHITE,
-        )
-
-        # Next Next name
-        show_text(
-            ctx,
-            offset,
-            margin_top + 3 * next_prev_height + val_height,
-            next_next_label,
-            height=next_prev_height,
-            font_color=definitions.WHITE,
-        )
-
-    def draw_dest_column(self, ctx, offset, list, selected_idx):
-        # Draw Device Names
-        margin_top = 30
-        next_prev_height = 15
-        val_height = 25
-        next_next_label = EMPTY_STRING
-        next_label = EMPTY_STRING
-        prev_label = EMPTY_STRING
-        prev_prev_label = EMPTY_STRING
-        sel_label = EMPTY_STRING
-
-        if selected_idx - 2 >= 0:
-            try:
-                prev_prev_label = list[selected_idx - 2].label or EMPTY_STRING
-            except IndexError: 
-                pass
-        if selected_idx - 1 >= 0:
-            try:
-                prev_label = list[selected_idx - 1].label or EMPTY_STRING
-            except IndexError:
-                pass
-
-        try:
-            sel_label = list[selected_idx].label or EMPTY_STRING
-        except IndexError:
-            pass
-        except Exception as e:
-            traceback.print_exc()
-
-        try:
-            next_label = list[selected_idx + 1].label or EMPTY_STRING
-        except IndexError:
-            pass
-        except Exception as e:
-            traceback.print_exc()
-
-        try:
-            next_next_label = list[selected_idx + 2].label or EMPTY_STRING
-        except IndexError:
-            pass
-        except Exception as e:
-            traceback.print_exc()
-
-        # Prev Prev device
-        show_text(
-            ctx,
-            offset,
-            margin_top,
-            prev_prev_label,
-            height=next_prev_height,
-            font_color=definitions.WHITE,
-        )
-
-        # Prev device
-        show_text(
-            ctx,
-            offset,
-            margin_top + next_prev_height,
-            prev_label,
-            height=next_prev_height,
-            font_color=definitions.WHITE,
-        )
-
-        # Cur sel value
-        color = self.get_color_helper()
-        show_text(
-            ctx,
-            offset,
-            margin_top + 2 * next_prev_height,
-            sel_label,
-            height=val_height,
-            font_color=color,
-        )
-
-        # Next name
-        show_text(
-            ctx,
-            offset,
-            margin_top + 2 * next_prev_height + val_height,
-            next_label,
-            height=next_prev_height,
-            font_color=definitions.WHITE,
-        )
-
-        # Next Next name
-        show_text(
-            ctx,
-            offset,
-            margin_top + 3 * next_prev_height + val_height,
-            next_next_label,
-            height=next_prev_height,
-            font_color=definitions.WHITE,
-        )
+    def draw_dest_column(self, ctx, offset, items, selected_idx):
+        """A destination column: devices, or one device's controls."""
+        labels = scroll_list_labels(items, selected_idx, lambda item: item.label, empty=EMPTY_STRING)
+        draw_scroll_list(ctx, offset, labels, self.get_color_helper(), top=30, selected_height=25)
 
     def draw_depth_slider(self, ctx, x_part):
 
@@ -605,297 +424,20 @@ class ModMatrixDevice(definitions.PyshaMode):
         ctx.fill_preserve()
         ctx.restore()
 
-    def draw_mod_src(self, ctx, offset, list, selected_idx):
-        # Draw Device Names
-        margin_top = 50
-        next_prev_height = 15
-        val_height = 18
-        next_label = EMPTY_STRING
-        next_next_label = EMPTY_STRING
-        prev_label = EMPTY_STRING
-        prev_prev_label = EMPTY_STRING
-        sel_label = EMPTY_STRING
+    def draw_mod_src(self, ctx, offset, mappings, selected_idx):
+        """The mappings' sources."""
+        labels = scroll_list_labels(mappings, selected_idx, lambda m: self.get_mod_src_label(m[0]), empty=EMPTY_STRING)
+        draw_scroll_list(ctx, offset, labels, self.get_color_helper(), top=50, selected_height=18)
 
-        if selected_idx - 2 >= 0:
-            try:
-                prev_prev_label = (
-                    self.get_mod_src_label(list[selected_idx - 2][0]) or EMPTY_STRING
-                )
-            except IndexError:
-                pass
-            except Exception as e:
-                traceback.print_exc()
+    def draw_mod_dest(self, ctx, offset, mappings, selected_idx):
+        """The mappings' destinations."""
+        labels = scroll_list_labels(mappings, selected_idx, lambda m: self.get_mod_dest_label(m[1]), empty=EMPTY_STRING)
+        draw_scroll_list(ctx, offset, labels, self.get_color_helper(), top=50, selected_height=18)
 
-        if selected_idx - 1 >= 0:
-            try:
-                prev_label = self.get_mod_src_label(list[selected_idx - 1][0])
-            except IndexError:
-                pass
-            except Exception as e:
-                traceback.print_exc()
-        try:
-            sel_label = self.get_mod_src_label(list[selected_idx][0])
-        except IndexError:
-            pass
-        except Exception as e:
-            traceback.print_exc()
-
-        try:
-            next_label = self.get_mod_src_label(list[selected_idx + 1][0])
-        except IndexError:
-            pass
-        except Exception as e:
-            traceback.print_exc()
-
-        try:
-            next_next_label = self.get_mod_src_label(list[selected_idx + 2][0])
-        except IndexError:
-            pass
-        except Exception as e:
-            traceback.print_exc()
-
-        # Prev Prev device
-        show_text(
-            ctx,
-            offset,
-            margin_top,
-            prev_prev_label,
-            height=next_prev_height,
-            font_color=definitions.WHITE,
-        )
-
-        # Prev device
-        show_text(
-            ctx,
-            offset,
-            margin_top + next_prev_height,
-            prev_label,
-            height=next_prev_height,
-            font_color=definitions.WHITE,
-        )
-
-        # Cur sel value
-        color = self.get_color_helper()
-        show_text(
-            ctx,
-            offset,
-            margin_top + 2 * next_prev_height,
-            sel_label,
-            height=val_height,
-            font_color=color,
-        )
-
-        # Next name
-        show_text(
-            ctx,
-            offset,
-            margin_top + 2 * next_prev_height + val_height,
-            next_label,
-            height=next_prev_height,
-            font_color=definitions.WHITE,
-        )
-
-        # Next Next name
-        show_text(
-            ctx,
-            offset,
-            margin_top + 3 * next_prev_height + val_height,
-            next_next_label,
-            height=next_prev_height,
-            font_color=definitions.WHITE,
-        )
-
-    def draw_mod_dest(self, ctx, offset, list, selected_idx):
-        # Draw Device Names
-        margin_top = 50
-        next_prev_height = 15
-        val_height = 18
-        next_label = EMPTY_STRING
-        next_next_label = EMPTY_STRING
-        prev_label = EMPTY_STRING
-        prev_prev_label = EMPTY_STRING
-        sel_label = EMPTY_STRING
-
-        if selected_idx - 2 >= 0:
-            try:
-                prev_prev_label = self.get_mod_dest_label(list[selected_idx - 2][1])
-            except IndexError:
-                pass
-            except Exception as e:
-                traceback.print_exc()
-
-        if selected_idx - 1 >= 0:
-            try:
-                prev_label = self.get_mod_dest_label(list[selected_idx - 1][1])
-            except IndexError:
-                pass
-            except Exception as e:
-                traceback.print_exc()
-
-        try:
-            sel_label = self.get_mod_dest_label(list[selected_idx][1])
-        except IndexError:
-            pass
-        except Exception as e:
-            traceback.print_exc()
-        try:
-            next_label = self.get_mod_dest_label(list[selected_idx + 1][1])
-        except IndexError:
-            pass
-        except Exception as e:
-            traceback.print_exc()
-        try:
-            next_next_label = self.get_mod_dest_label(list[selected_idx + 2][1])
-        except IndexError:
-            pass
-        except Exception as e:
-            traceback.print_exc()
-
-        # Prev Prev device
-        show_text(
-            ctx,
-            offset,
-            margin_top,
-            prev_prev_label,
-            height=next_prev_height,
-            font_color=definitions.WHITE,
-        )
-
-        # Prev device
-        show_text(
-            ctx,
-            offset,
-            margin_top + next_prev_height,
-            prev_label,
-            height=next_prev_height,
-            font_color=definitions.WHITE,
-        )
-
-        # Cur sel value
-        color = self.get_color_helper()
-        show_text(
-            ctx,
-            offset,
-            margin_top + 2 * next_prev_height,
-            sel_label,
-            height=val_height,
-            font_color=color,
-        )
-
-        # Next name
-        show_text(
-            ctx,
-            offset,
-            margin_top + 2 * next_prev_height + val_height,
-            next_label,
-            height=next_prev_height,
-            font_color=definitions.WHITE,
-        )
-
-        # Next Next name
-        show_text(
-            ctx,
-            offset,
-            margin_top + 3 * next_prev_height + val_height,
-            next_next_label,
-            height=next_prev_height,
-            font_color=definitions.WHITE,
-        )
-
-    def draw_mod_depth(self, ctx, offset, list, selected_idx):
-        # Draw Device Names
-        margin_top = 50
-        next_prev_height = 15
-        val_height = 18
-        next_label = EMPTY_STRING
-        next_next_label = EMPTY_STRING
-        prev_label = EMPTY_STRING
-        prev_prev_label = EMPTY_STRING
-        sel_label = EMPTY_STRING
-
-        if selected_idx - 2 >= 0:
-            try:
-                prev_prev_label = str(round(list[selected_idx - 2][2], 2))
-            except IndexError:
-                pass
-
-        if selected_idx - 1 >= 0:
-            try:
-                prev_label = str(round(list[selected_idx - 1][2], 2))
-            except IndexError:
-                pass
-
-        try:
-            sel_label = str(round(list[selected_idx][2], 2))
-        except IndexError:
-            pass
-        except Exception as e:
-            traceback.print_exc()
-
-        try:
-            next_label = str(round(list[selected_idx + 1][2], 2))
-        except IndexError:
-            pass
-        except Exception as e:
-            traceback.print_exc()
-
-        try:
-            next_next_label = str(round(list[selected_idx + 2][2], 2))
-        except IndexError:
-            pass
-        except Exception as e:
-            traceback.print_exc()
-
-        # Prev Prev device
-        show_text(
-            ctx,
-            offset,
-            margin_top,
-            prev_prev_label,
-            height=next_prev_height,
-            font_color=definitions.WHITE,
-        )
-
-        # Prev device
-        show_text(
-            ctx,
-            offset,
-            margin_top + next_prev_height,
-            prev_label,
-            height=next_prev_height,
-            font_color=definitions.WHITE,
-        )
-
-        # Cur sel value
-        color = self.get_color_helper()
-        show_text(
-            ctx,
-            offset,
-            margin_top + 2 * next_prev_height,
-            sel_label,
-            height=val_height,
-            font_color=color,
-        )
-
-        # Next name
-        show_text(
-            ctx,
-            offset,
-            margin_top + 2 * next_prev_height + val_height,
-            next_label,
-            height=next_prev_height,
-            font_color=definitions.WHITE,
-        )
-
-        # Next Next name
-        show_text(
-            ctx,
-            offset,
-            margin_top + 3 * next_prev_height + val_height,
-            next_next_label,
-            height=next_prev_height,
-            font_color=definitions.WHITE,
-        )
+    def draw_mod_depth(self, ctx, offset, mappings, selected_idx):
+        """The mappings' depths."""
+        labels = scroll_list_labels(mappings, selected_idx, lambda m: str(round(m[2], 2)), empty=EMPTY_STRING)
+        draw_scroll_list(ctx, offset, labels, self.get_color_helper(), top=50, selected_height=18)
 
     def get_next_prev_pages(self):
         return False, False
@@ -981,16 +523,7 @@ class ModMatrixDevice(definitions.PyshaMode):
 
         
         try:
-            encoder_idx = [
-                push2_python.constants.ENCODER_TRACK1_ENCODER,
-                push2_python.constants.ENCODER_TRACK2_ENCODER,
-                push2_python.constants.ENCODER_TRACK3_ENCODER,
-                push2_python.constants.ENCODER_TRACK4_ENCODER,
-                push2_python.constants.ENCODER_TRACK5_ENCODER,
-                push2_python.constants.ENCODER_TRACK6_ENCODER,
-                push2_python.constants.ENCODER_TRACK7_ENCODER,
-                push2_python.constants.ENCODER_TRACK8_ENCODER,
-            ].index(encoder_name)
+            encoder_idx = push2_constants.TRACK_ENCODERS.index(encoder_name)
         except ValueError as e:
             return
 
@@ -1080,16 +613,7 @@ class ModMatrixDevice(definitions.PyshaMode):
 
     def on_encoder_touched(self, encoder_name):
         try:
-            encoder_idx = [
-                push2_python.constants.ENCODER_TRACK1_ENCODER,
-                push2_python.constants.ENCODER_TRACK2_ENCODER,
-                push2_python.constants.ENCODER_TRACK3_ENCODER,
-                push2_python.constants.ENCODER_TRACK4_ENCODER,
-                push2_python.constants.ENCODER_TRACK5_ENCODER,
-                push2_python.constants.ENCODER_TRACK6_ENCODER,
-                push2_python.constants.ENCODER_TRACK7_ENCODER,
-                push2_python.constants.ENCODER_TRACK8_ENCODER,
-            ].index(encoder_name)
+            encoder_idx = push2_constants.TRACK_ENCODERS.index(encoder_name)
 
         except ValueError:
             return

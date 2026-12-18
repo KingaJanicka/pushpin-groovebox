@@ -507,11 +507,6 @@ class Instrument(PyshaMode):
                 await voice.engine.start()
 
     def query_all_params(self):
-        # TODO: this is broken
-        # # print(self.devices)
-        # for device in self.devices:
-        #     print(device.label)
-            # device.query_all()
         client = self.osc["client"]
         if client:
             # print(f"Querying all_params on {self.name}")
@@ -535,9 +530,6 @@ class Instrument(PyshaMode):
     """
 
     def close_transports(self):
-        # print("Closing transports")
-        # for transport in self.transports:
-        #     transport.close()
         pass
 
     def set_global_volume(self, position: float) -> None:

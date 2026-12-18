@@ -62,7 +62,6 @@ def test_get_settings_to_save_is_empty(metro):
 
 def test_helpers_delegate(metro):
     assert metro.get_current_instrument_short_name_helper() == "INST1"
-    assert metro.get_current_instrument_osc_port() == 7001
 
 
 def test_start_stop_timeline_drive_global_timeline(metro):

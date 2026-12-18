@@ -14,6 +14,7 @@ from definitions import PyshaMode
 from ratelimit import limits
 import definitions
 from user_interface.display_utils import show_text
+from controllers import push2_constants
 
 logger = logging.getLogger("osc_device")
 # logger.setLevel(level=logging.DEBUG)
@@ -183,11 +184,6 @@ class OSCDevice(PyshaMode):
                     if control.address:
                         self.dispatcher.map(control.address, control.set_state)
 
-                    # for item in control.items:
-                    #     if item.address:
-                    #         self.dispatcher.map(item.address, control.set_state)
-                    #     else:
-                    #         raise Exception(f"{item} has no message.address property")
 
                     self.controls.append(control)
                 case _:
@@ -195,13 +191,6 @@ class OSCDevice(PyshaMode):
                         f"Invalid parameter: {control_def}; did you forget $type?"
                     )
 
-        # Call /q endpoints for each control currently displayed
-        # self.query_visible_controls()
-        # mapped_addresses = self.dispatcher
-        # Select if it has a select attribute
-        # for control in self.get_visible_controls():
-        #     if hasattr(control, "select"):
-        #         control.select()
 
     def select_sync(self):
         for cmd in self.init:
@@ -312,9 +301,6 @@ class OSCDevice(PyshaMode):
 
     def set_page(self, page):
         self.page = page
-        # self.query_visible_controls()
-        # print("PAGE: ", self.page)
-        # print(*self.pages[self.page], sep="\n")
 
     def query_visible_controls(self):
         visible_controls = self.get_visible_controls()
@@ -350,25 +336,10 @@ class OSCDevice(PyshaMode):
                 instrument = self.app.osc_mode.get_current_instrument()
                 self.app.adjust_track_volume(instrument, increment)
             else: 
-                encoder_idx = [
-                    push2_python.constants.ENCODER_TRACK1_ENCODER,
-                    push2_python.constants.ENCODER_TRACK2_ENCODER,
-                    push2_python.constants.ENCODER_TRACK3_ENCODER,
-                    push2_python.constants.ENCODER_TRACK4_ENCODER,
-                    push2_python.constants.ENCODER_TRACK5_ENCODER,
-                    push2_python.constants.ENCODER_TRACK6_ENCODER,
-                    push2_python.constants.ENCODER_TRACK7_ENCODER,
-                    push2_python.constants.ENCODER_TRACK8_ENCODER,
-                ].index(encoder_name)
+                encoder_idx = push2_constants.TRACK_ENCODERS.index(encoder_name)
                 if self.app.metro_sequencer_mode.disable_controls == False:
                     self.turn(encoder_idx, increment)
 
-                    # Update state with current control value
-                    # instrument_shortname = self.app.osc_mode.get_current_instrument_short_name_helper()
-                    # state = self.app.osc_mode.state 
-                    # if len(state) == 0:
-                        # self.app.osc_mode.load_state()
-                    # state[instrument_shortname][self.slot][encoder_idx] = control.value
 
 
         except ValueError:

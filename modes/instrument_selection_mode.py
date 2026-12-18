@@ -4,30 +4,18 @@ import os
 import json
 
 from user_interface.display_utils import show_text
+from controllers import push2_constants
 
 
 class InstrumentSelectionMode(definitions.PyshaMode):
 
     instruments_info = []
-    instrument_button_names_a = [
-        push2_python.constants.BUTTON_LOWER_ROW_1,
-        push2_python.constants.BUTTON_LOWER_ROW_2,
-        push2_python.constants.BUTTON_LOWER_ROW_3,
-        push2_python.constants.BUTTON_LOWER_ROW_4,
-        push2_python.constants.BUTTON_LOWER_ROW_5,
-        push2_python.constants.BUTTON_LOWER_ROW_6,
-        push2_python.constants.BUTTON_LOWER_ROW_7,
-        push2_python.constants.BUTTON_LOWER_ROW_8,
-    ]
+    instrument_button_names_a = list(push2_constants.LOWER_ROW_BUTTONS)
 
     selected_instrument = 0
     instrument_selection_quick_press_time = 0.400
 
     def initialize(self, settings=None):
-        # if settings is not None:
-        #   self.pyramidi_channel = settings.get(
-        #         "pyramidi_channel", self.pyramidi_channel
-        #   )
 
         self.create_instruments()
 
@@ -138,11 +126,6 @@ class InstrumentSelectionMode(definitions.PyshaMode):
             == definitions.LAYOUT_SLICES
         ):
             self.app.set_slice_notes_mode()
-        # elif (
-        #     self.get_current_instrument_info()["default_layout"]
-        #     == definitions.LAYOUT_SEQUENCER
-        # ):
-        #     self.app.set_sequencer_mode()
 
     def clean_currently_notes_being_played(self):
         if self.app.is_mode_active(self.app.melodic_mode):
@@ -182,16 +165,6 @@ class InstrumentSelectionMode(definitions.PyshaMode):
             color = self.instruments_info[count]["color"]
             self.push.buttons.set_button_color(name, color)
 
-        # for count, name in enumerate(self.instrument_button_names_b):
-        #     color = self.get_current_instrument_color()
-        #     equivalent_instrument_num = (self.selected_instrument % 8) + count * 8
-        #     if self.selected_instrument == equivalent_instrument_num:
-        #         self.push.buttons.set_button_color(name, definitions.WHITE)
-        #         self.push.buttons.set_button_color(
-        #             name, color, animation=definitions.DEFAULT_ANIMATION
-        #         )
-        #     else:
-        #         self.push.buttons.set_button_color(name, color)
 
     def update_display(self, ctx, w, h):
 

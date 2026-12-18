@@ -182,3 +182,60 @@ def test_pads_in_two_columns_are_two_single_notes(metro, seq):
     run_queue(metro.app)
     assert seq.pitch[2 * 8] == 5                       # F, not a sharp
     assert lit_rows(metro, 2) == [3]
+
+
+# --- issue 214: the one-value-per-stage pages share one handler ---------------------------
+
+VALUE_TRACKS = [(TRACK_NAMES_METRO[1], "octave"), (TRACK_NAMES_METRO[2], "velocity"),
+                (TRACK_NAMES_METRO[5], "lock_scale")]
+
+
+@pytest.mark.parametrize("track, attribute", VALUE_TRACKS)
+def test_a_value_pad_sets_its_stage(metro, seq, track, attribute):
+    metro.selected_track = track
+    metro.on_pad_pressed(pad_n(3, 5), pad_ij(3, 5), 127)
+    metro.on_pad_released(pad_n(3, 5), pad_ij(3, 5), 0)
+    run_queue(metro.app)
+    assert getattr(seq, attribute)[3 * 8:4 * 8] == [5] * 8
+    grid = metro.metro_seq_pad_state["INST1"][track]
+    assert [7 - i for i in range(8) if grid[i][3] is True] == [5]     # (a quick tap keeps it lit)
+
+
+@pytest.mark.parametrize("track, attribute", [(TRACK_NAMES_METRO[6], "aux_2"), (TRACK_NAMES_METRO[7], "aux_3")])
+def test_an_aux_pad_writes_its_own_track_not_the_skips(metro, seq, track, attribute):
+    seq.aux_2, seq.aux_3 = [0] * 64, [0] * 64
+    skips_before = list(seq.mutes_skips)
+    metro.selected_track = track                       # (the mute page's 1/4T and 1/4 buttons)
+    metro.on_pad_pressed(pad_n(2, 4), pad_ij(2, 4), 127)
+    run_queue(metro.app)
+    assert getattr(seq, attribute)[2 * 8:3 * 8] == [4] * 8
+    assert seq.mutes_skips == skips_before
+
+
+@pytest.mark.parametrize("pitch", range(13))
+def test_pad_rows_for_pitch_is_what_pitch_for_pad_rows_lights(metro, pitch):
+    rows = metro.pad_rows_for_pitch(pitch)
+    assert metro.pitch_for_pad_rows(sorted(rows)) == (pitch, sorted(rows))
+
+
+def test_a_value_no_pad_shows_lights_nothing(metro):
+    assert metro.pad_rows_for_value(TRACK_NAMES_METRO[1], None) == []
+    assert metro.pad_rows_for_value(TRACK_NAMES_METRO[1], 9) == []
+    assert metro.pad_rows_for_pitch(None) == []
+    assert metro.pad_rows_for_pitch(13) == []            # (no sharp above the top pad)
+
+
+def test_the_pads_are_rebuilt_from_every_track(metro, seq):
+    seq.aux_2, seq.aux_3 = [3] * 64, [6] * 64
+    seq.octave = [v for v in range(8) for _ in range(8)]
+    seq.gate[9] = "Tie"
+    metro.get_all_distinct_instrument_short_names_helper = lambda: ["INST1"]
+    metro.update_pads_to_seq_state()
+    states = metro.metro_seq_pad_state["INST1"]
+
+    def lit(track, column):
+        return [7 - i for i in range(8) if states[track][i][column] is True]
+
+    assert [lit(TRACK_NAMES_METRO[1], c) for c in range(8)] == [[v] for v in range(8)]
+    assert lit(TRACK_NAMES_METRO[6], 0) == [3] and lit(TRACK_NAMES_METRO[7], 7) == [6]
+    assert states[GATE][7 - 1][1] == "Tie"                 # step 9: stage 1, row 1 up

@@ -53,6 +53,7 @@ from modes.osc_device import OSCDevice, draw_device_tabs, light_page_buttons, pa
 from osc_controls import OSCControl
 from user_interface.display_utils import draw_text_at, show_text
 from utilities.volume_taper import FADER_DB_RANGE, step_fader
+from controllers import push2_constants
 
 MIX = push2_python.constants.BUTTON_MIX
 BROWSE = push2_python.constants.BUTTON_BROWSE
@@ -61,29 +62,11 @@ PAGE_RIGHT = push2_python.constants.BUTTON_PAGE_RIGHT
 LEFT = push2_python.constants.BUTTON_LEFT
 RIGHT = push2_python.constants.BUTTON_RIGHT
 
-TRACK_ENCODERS = [
-    push2_python.constants.ENCODER_TRACK1_ENCODER,
-    push2_python.constants.ENCODER_TRACK2_ENCODER,
-    push2_python.constants.ENCODER_TRACK3_ENCODER,
-    push2_python.constants.ENCODER_TRACK4_ENCODER,
-    push2_python.constants.ENCODER_TRACK5_ENCODER,
-    push2_python.constants.ENCODER_TRACK6_ENCODER,
-    push2_python.constants.ENCODER_TRACK7_ENCODER,
-    push2_python.constants.ENCODER_TRACK8_ENCODER,
-]
+TRACK_ENCODERS = list(push2_constants.TRACK_ENCODERS)
 
 # Above the display: the slot buttons. The first five pick Synth, Post-fader,
 # Master Comp, Master Drive and MNM Reverb; the rest do nothing (the device page underneath mustn't change while hidden)
-UPPER_ROW = [
-    push2_python.constants.BUTTON_UPPER_ROW_1,
-    push2_python.constants.BUTTON_UPPER_ROW_2,
-    push2_python.constants.BUTTON_UPPER_ROW_3,
-    push2_python.constants.BUTTON_UPPER_ROW_4,
-    push2_python.constants.BUTTON_UPPER_ROW_5,
-    push2_python.constants.BUTTON_UPPER_ROW_6,
-    push2_python.constants.BUTTON_UPPER_ROW_7,
-    push2_python.constants.BUTTON_UPPER_ROW_8,
-]
+UPPER_ROW = list(push2_constants.UPPER_ROW_BUTTONS)
 
 # Buttons that open another mode: they close the mixer, then do their own job
 # (those modes rebuild the mode stack and would end up under or over it)

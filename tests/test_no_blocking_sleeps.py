@@ -19,8 +19,6 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 # Runs on a thread of its own (WifiMode.start_job), so its sleep blocks nothing
 SLEEPS_OFF_THE_LOOP = {"modes/wifi_mode.py"}
-# Not used by the app (see the dead-code issue)
-DEAD = {"modes/ddrm_tone_selector_mode.py", "modes/sequencer_mode.py", "modes/trig_edit_mode.py"}
 
 
 def time_sleep_calls(path):
@@ -37,7 +35,7 @@ def test_no_mode_sleeps_on_the_main_loop():
     offenders = {}
     for path in sorted((ROOT / "modes").glob("*.py")):
         name = path.relative_to(ROOT).as_posix()
-        if name in SLEEPS_OFF_THE_LOOP | DEAD:
+        if name in SLEEPS_OFF_THE_LOOP:
             continue
         lines = time_sleep_calls(path)
         if lines:

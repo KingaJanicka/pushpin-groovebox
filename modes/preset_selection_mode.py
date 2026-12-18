@@ -16,6 +16,7 @@ import audio_in_state
 import engine
 import shutil
 from utilities.atomic_json import write_json_atomic
+from controllers import push2_constants
 log = logging.getLogger("preset_selection_mode")
 
 # mono2k tracks' current slots are saved this often (seconds) when they changed,
@@ -445,9 +446,6 @@ class PresetSelectionMode(definitions.PyshaMode):
         # elif instrument.current_devices[1].label == "Audio In":
         #     print(instrument.name)
 
-        # time.sleep(1)
-        # instrument.init_devices_sync()
-        # print("end of load init presets")
         
         
     def create_dict_from_paths(self, arr):
@@ -509,55 +507,6 @@ class PresetSelectionMode(definitions.PyshaMode):
     def should_be_enabled(self):
         return True
 
-    def add_preset(self, preset_number, bank_number):
-        instrument_short_name = (
-            self.app.instrument_selection_mode.get_current_instrument_short_name()
-        )
-        if instrument_short_name not in self.presets:
-            self.presets[instrument_short_name] = []
-        self.presets[instrument_short_name].append((preset_number, bank_number))
-        self.save_presets()
-
-    def get_all_distinct_instrument_short_names_helper(self):
-        return (
-            self.app.instrument_selection_mode.get_all_distinct_instrument_short_names()
-        )
-
-    def get_current_instrument_short_name_helper(self):
-        return self.app.instrument_selection_mode.get_current_instrument_short_name()
-
-    def get_preset_path_for_instrument(self, instrument_shortname):
-        preset_tuple = self.last_pad_in_column_pressed[instrument_shortname]
-        preset_index = preset_tuple[0]
-        preset = self.presets[instrument_shortname][preset_index]
-        path = self.get_preset_path(preset)
-        return preset
-
-    def remove_preset(self, preset_number, bank_number):
-        instrument_short_name = (
-            self.app.instrument_selection_mode.get_current_instrument_short_name()
-        )
-        if instrument_short_name in self.presets:
-            self.presets[instrument_short_name] = [
-                (fp_preset_number, fp_bank_number)
-                for fp_preset_number, fp_bank_number in self.presets[
-                    instrument_short_name
-                ]
-                if preset_number != fp_preset_number or bank_number != fp_bank_number
-            ]
-            self.save_presets()
-
-    def preset_num_in_favourites(self, preset_number, bank_number):
-        instrument_short_name = (
-            self.app.instrument_selection_mode.get_current_instrument_short_name()
-        )
-        if instrument_short_name not in self.presets:
-            return False
-        for fp_preset_number, fp_bank_number in self.presets[instrument_short_name]:
-            if preset_number == fp_preset_number and bank_number == fp_bank_number:
-                return True
-        return False
-
     def get_current_page(self):
         # Returns the current page of presets being displayed in the pad grid
         # page 0 = bank 0, presets 0-63
@@ -616,19 +565,7 @@ class PresetSelectionMode(definitions.PyshaMode):
         bank_num = self.get_current_page() // 2
         return (preset_num, bank_num)
 
-    # def send_select_new_preset(self, preset_num):
-    #     msg = mido.Message(
-    #         "program_change", program=preset_num
-    #     )  # Should this be 1-indexed?
-    #     self.app.send_midi(msg)
 
-    # def send_select_new_bank(self, bank_num):
-    #     # If synth only has 1 bank, don't send bank change messages
-    #     if self.get_num_banks() > 1:
-    #         msg = mido.Message(
-    #             "control_change", control=0, value=bank_num
-    #         )  # Should this be 1-indexed?
-    #         self.app.send_midi(msg)
 
     def notify_status_in_display(self):
         bank_number = self.get_current_page() // 2 + 1
@@ -1189,14 +1126,7 @@ class PresetSelectionMode(definitions.PyshaMode):
             return True
         
         elif button_name == push2_python.constants.BUTTON_PLAY:
-            metro = self.app.metro_sequencer_mode
-            if metro.sequencer_is_playing == False:
-                metro.start_timeline()
-                metro.sequencer_is_playing = True
-
-            elif metro.sequencer_is_playing == True:
-                metro.stop_timeline()
-                metro.sequencer_is_playing = False
+            self.app.metro_sequencer_mode.toggle_playback()
             return True
 
     def name_slot_after_browsed_preset(self, instrument_short_name):
@@ -1219,16 +1149,7 @@ class PresetSelectionMode(definitions.PyshaMode):
         if self.browser_active:
             self._browsed = True
         try:
-            encoder_idx = [
-                push2_python.constants.ENCODER_TRACK1_ENCODER,
-                push2_python.constants.ENCODER_TRACK2_ENCODER,
-                push2_python.constants.ENCODER_TRACK3_ENCODER,
-                push2_python.constants.ENCODER_TRACK4_ENCODER,
-                push2_python.constants.ENCODER_TRACK5_ENCODER,
-                push2_python.constants.ENCODER_TRACK6_ENCODER,
-                push2_python.constants.ENCODER_TRACK7_ENCODER,
-                push2_python.constants.ENCODER_TRACK8_ENCODER,
-            ].index(encoder_name)
+            encoder_idx = push2_constants.TRACK_ENCODERS.index(encoder_name)
 
             current_dict = self.browser_tree()
             for level in range(encoder_idx):

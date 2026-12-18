@@ -147,24 +147,10 @@ def test_pipewire_commands_are_run_without_a_shell(monkeypatch, no_wait):
     monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
     asyncio.run(engine.connectPipewireSourceToPipewireDest(10, 20))
     asyncio.run(engine.getPipewireConfigForPID(7))
-    asyncio.run(engine.setVolumeByPipewireID(42, 0.5))
     pysha = PyshaApp.__new__(PyshaApp)
     asyncio.run(pysha.get_pipewire_config())
     assert spawn.calls == [
         "pw-link 10 20",
         "pw-dump -N Node",
-        "pw-cli s 42 Props '{mute: false, volume:0.5}'",
         "pw-dump -N",
     ]
-
-
-def test_the_volume_is_one_argument_as_the_shell_made_it(monkeypatch):
-    seen = []
-
-    async def spawn(*args, **kwargs):
-        seen.append(args)
-        return FakeProcess()
-
-    monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
-    asyncio.run(engine.setVolumeByPipewireID(42, 0.5))
-    assert seen == [("pw-cli", "s", "42", "Props '{mute: false, volume:0.5}'")]

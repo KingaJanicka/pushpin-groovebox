@@ -80,10 +80,8 @@ def test_right_button_navigates_next_page(preset):
 
 
 def test_play_button_toggles_transport(preset, app):
-    app.metro_sequencer_mode.sequencer_is_playing = False
     preset.on_button_pressed(push2_python.constants.BUTTON_PLAY)
-    app.metro_sequencer_mode.start_timeline.assert_called_once()
-    assert app.metro_sequencer_mode.sequencer_is_playing is True
+    app.metro_sequencer_mode.toggle_playback.assert_called_once()
 
 
 def test_new_instrument_selected_resets_page(preset, app):

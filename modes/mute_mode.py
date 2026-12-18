@@ -66,22 +66,6 @@ class MuteMode(MelodicMode):
         # Rhythmic does not have octave buttons
         pass
 
-    def get_all_distinct_instrument_short_names_helper(self):
-        return (
-            self.app.instrument_selection_mode.get_all_distinct_instrument_short_names()
-        )
-
-    def get_current_instrument_short_name_helper(self):
-        return self.app.instrument_selection_mode.get_current_instrument_short_name()
-
-    def get_current_instrument_osc_port(self):
-        return self.app.instrument_selection_mode.get_current_instrument_info()[
-            "osc_out_port"
-        ]
-
-    def get_current_instrument_color_helper(self):
-        return self.app.instrument_selection_mode.get_current_instrument_color()
-
     def new_instrument_selected(self):
         pass
 
@@ -148,11 +132,4 @@ class MuteMode(MelodicMode):
             self.app.pads_need_update = True
             self.app.set_metro_sequencer_mode()
         elif button_name == push2_python.constants.BUTTON_PLAY:
-            metro = self.app.metro_sequencer_mode
-            if metro.sequencer_is_playing == False:
-                metro.start_timeline()
-                metro.sequencer_is_playing = True
-
-            elif metro.sequencer_is_playing == True:
-                metro.stop_timeline()
-                metro.sequencer_is_playing = False
+            self.app.metro_sequencer_mode.toggle_playback()

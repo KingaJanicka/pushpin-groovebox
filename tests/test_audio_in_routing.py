@@ -681,3 +681,51 @@ def test_tracks_without_a_surge_voice_are_skipped(rig, presets):
     presets.save_audio_in("Pushpin 1")
     presets.restore_audio_in("Pushpin 1")
     assert rig.app.queue == []
+
+
+# --- issue 209: AudioInDevice is an OSCDevice ---------------------------------------------
+
+def test_the_audio_in_page_is_an_osc_device(device):
+    from modes.osc_device import OSCDevice
+    assert isinstance(device, OSCDevice)
+    for inherited in ("pages", "size", "get_visible_controls", "get_all_controls", "set_page",
+                      "get_next_prev_pages", "query_visible_controls", "send_message", "on_encoder_rotated"):
+        assert inherited not in vars(type(device)), inherited
+
+
+def test_turning_a_knob_notes_its_column_first(device):
+    device.set_page(1)
+    seen = []
+    switch = device.get_visible_controls()[2]
+    real = switch.update_value
+    switch.update_value = lambda increment, **kw: (seen.append(device.last_knob_turned), real(increment))
+    turn(device, 2, 1)
+    assert seen == [2]
+
+
+def test_encoders_past_a_short_page_do_nothing(device):
+    device.controls[:] = device.controls[:3]       # one page of three knobs
+    device.set_page(0)
+    assert len(device.get_visible_controls()) == 3
+    for knob in range(3, 8):
+        turn(device, knob, 1)                      # (used to raise IndexError)
+
+
+def test_selecting_rebuilds_page_2_then_sends_the_init(device, monkeypatch):
+    order = []
+    monkeypatch.setattr(device, "update", lambda: order.append("update"))
+    monkeypatch.setattr(device, "send_message", lambda *args: order.append(args[0]))
+    device.init = [{"address": "/slot", "value": 1}]
+    device.select_sync()
+    assert order == ["update", "/slot"]
+
+
+def test_querying_everything_rebuilds_page_2_first(device, monkeypatch):
+    order = []
+    monkeypatch.setattr(device, "update", lambda: order.append("update"))
+    monkeypatch.setattr(device, "send_message", lambda address, value: order.append(address))
+    device.query_all_controls()
+    assert order[0] == "update"
+    queried = order[1:]
+    expected = ["/q" + c.address for c in device.get_all_controls() if getattr(c, "address", None)]
+    assert queried == expected

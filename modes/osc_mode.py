@@ -21,8 +21,6 @@ import time
 
 
 import sys
-import struct
-import xml.dom.minidom
 
 from osc_controls import (
     OSCControl,
@@ -39,30 +37,13 @@ logger = logging.getLogger("osc_mode")
 
 from modes.device_definitions import apply_value_tables, load_device_definitions  # noqa: E402  (re-exported)
 from modes.engine_selection_mode import load_track_engines, TRACK_ENGINES_FILENAME  # noqa: E402
+from controllers import push2_constants
 
 
 class OSCMode(PyshaMode):
-    upper_row_button_names = [
-        push2_python.constants.BUTTON_UPPER_ROW_1,
-        push2_python.constants.BUTTON_UPPER_ROW_2,
-        push2_python.constants.BUTTON_UPPER_ROW_3,
-        push2_python.constants.BUTTON_UPPER_ROW_4,
-        push2_python.constants.BUTTON_UPPER_ROW_5,
-        push2_python.constants.BUTTON_UPPER_ROW_6,
-        push2_python.constants.BUTTON_UPPER_ROW_7,
-        push2_python.constants.BUTTON_UPPER_ROW_8,
-    ]
+    upper_row_button_names = list(push2_constants.UPPER_ROW_BUTTONS)
 
-    lower_row_button_names = [
-        push2_python.constants.BUTTON_LOWER_ROW_1,
-        push2_python.constants.BUTTON_LOWER_ROW_2,
-        push2_python.constants.BUTTON_LOWER_ROW_3,
-        push2_python.constants.BUTTON_LOWER_ROW_4,
-        push2_python.constants.BUTTON_LOWER_ROW_5,
-        push2_python.constants.BUTTON_LOWER_ROW_6,
-        push2_python.constants.BUTTON_LOWER_ROW_7,
-        push2_python.constants.BUTTON_LOWER_ROW_8,
-    ]
+    lower_row_button_names = list(push2_constants.LOWER_ROW_BUTTONS)
 
     current_device_index_and_page = [0, 0]
     instrument_page: int = 0
@@ -161,72 +142,6 @@ class OSCMode(PyshaMode):
                 m2k_device_definitions=m2k_device_definitions,
             )
 
-    def load_state(self):
-        try:
-            print("Loading Osc_mode state")
-            if os.path.exists(self.osc_mode_filename):
-                with open(self.osc_mode_filename) as f:
-                    dump = json.load(f)
-                state = dump
-                self.state = dump
-                for (
-                instrument_short_name
-                ) in self.get_all_distinct_instrument_short_names_helper():
-                    devices = self.get_instrument_devices(instrument_short_name)
-                    
-                    # Unpacking patch
-                    path = self.app.preset_selection_mode.get_preset_path_for_instrument(instrument_short_name)
-                    patch = path + ".fxp"
-                    with open(patch, mode='rb') as patchFile:
-                        patchContent = patchFile.read()
-
-                    patchHeader = struct.unpack("<4siiiiiii", patchContent[60:92])
-                    xmlsize = patchHeader[1]
-                    # print("Patch Header Values: {0}".format(patchHeader))
-                    xmlct = patchContent[92:(92 + xmlsize)].decode('utf-8')
-
-                    dom = xml.dom.minidom.parseString(xmlct)
-                    pretty_xml_as_string = dom.toprettyxml()
-                    # print(pretty_xml_as_string)
-
-                    # Getting the right device for slot
-                    for device_index, device in enumerate(devices):
-                        # Replaces the control values with state
-                        values = []
-                        # TODO: This breaks with our current state model
-                        for control_index, control in enumerate(device.controls):
-                            try:    
-                                state_value = state[instrument_short_name][device_index][control_index]
-                            except Exception as e:
-                                print(e)
-
-                            if isinstance(control, OSCControl) or isinstance(control, OSCControlMenu):
-                                # Update state of the devices and send OSC message
-                                if control.value != state_value and isinstance(state_value, numbers.Number):
-                                    if hasattr(control, "address") and control.address != None:
-                                        control.value = float(state[instrument_short_name][device_index][control_index])
-                                        self.app.send_osc(control.address, float(control.value), instrument_short_name)
-                            elif isinstance(control, OSCGroup):
-                                # control.select()
-                                pass
-                            elif isinstance(control, OSCControlSwitch):
-                                # Nested items need more care with saving their state
-                                sv: Any = state_value
-                                control.value = sv[0]
-                                active_group = control.get_active_group()
-                                if active_group is not None:
-                                    for idx, active_group_control in enumerate(active_group.controls):
-                                        active_group_control.value = sv[idx + 1]
-                                        self.app.send_osc(active_group_control.address, int(sv[idx + 1]), instrument_short_name)
-                                    active_group.select()
-                                    
-            else:
-                # if file does not exist, create one
-                self.save_state()
-        except Exception as e:
-            print("Exception in trig_edit load_state")
-            traceback.print_exc()
-
     def save_state(self):
         try:
             state = {}
@@ -270,17 +185,6 @@ class OSCMode(PyshaMode):
         for instrument in self.app.instruments:
             self.app.instruments[instrument].close_transports()
 
-    def get_all_distinct_instrument_short_names_helper(self):
-        return (
-            self.app.instrument_selection_mode.get_all_distinct_instrument_short_names()
-        )
-
-    def get_current_instrument_color_helper(self):
-        return self.app.instrument_selection_mode.get_current_instrument_color()
-
-    def get_current_instrument_short_name_helper(self):
-        return self.app.instrument_selection_mode.get_current_instrument_short_name()
-
     def get_current_instrument_devices(self):
         instrument_shortname = self.get_current_instrument_short_name_helper()
         instrument = self.app.instruments.get(instrument_shortname, None)
@@ -300,9 +204,6 @@ class OSCMode(PyshaMode):
 
     def query_devices(self):
         self.app.instruments[self.get_current_instrument_short_name_helper()].query_slots()
-        # devices = self.get_current_instrument_devices()
-        # for device in devices:
-        #     device.query()
 
     def get_current_instrument(self):
         instrument = self.app.instruments[self.get_current_instrument_short_name_helper()]

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 import platform
 import time
 import traceback
@@ -14,7 +13,6 @@ import numpy
 import push2_python
 import asyncio
 import logging
-import jack
 import isobar as iso
 import sequencer.isobar_threads  # noqa: F401  (before any Track exists: stops a thread leak per note)
 from sequencer.scheduler import Scheduler, tune_interpreter_for_timing
@@ -47,7 +45,6 @@ from modes.main_controls_mode import MainControlsMode
 from modes.midi_cc_mode import MIDICCMode
 from modes.osc_mode import OSCMode
 from modes.preset_selection_mode import PresetSelectionMode
-from modes.ddrm_tone_selector_mode import DDRMToneSelectorMode
 from modes.menu_mode import MenuMode
 from modes.engine_selection_mode import EngineSelectionMode
 from modes.mixer_mode import MixerMode
@@ -289,7 +286,6 @@ class PyshaApp(object):
         )  
         # Pushpin opens on the sequencer (#101)
         self.set_metro_sequencer_mode()
-        self.ddrm_tone_selector_mode = DDRMToneSelectorMode(self, settings=settings)
         self.menu_mode = MenuMode(self, settings=settings, send_osc_func=self.send_osc)
         self.engine_selection_mode = EngineSelectionMode(self, settings=settings)
         # MIX: every track's synth level and fader, eight to a page (not active until then)
@@ -385,66 +381,34 @@ class PyshaApp(object):
             self.mixer_mode.activate()
         self.buttons_need_update = True
 
+    def _toggle_pad_page(self, page, close_first):
+        """Open ``page`` (the preset or the clip page), or close it and go back
+        to the sequencer and the device pages. Opening closes the menu, the
+        device pages and then ``close_first``, in that order."""
+        if self.is_mode_active(page):
+            self.active_modes = [m for m in self.active_modes if m != page] + [self.osc_mode]
+            page.deactivate()
+            self.metro_sequencer_mode.activate()
+            self.osc_mode.activate()
+        else:
+            self.active_modes = [
+                m for m in self.active_modes if m != self.menu_mode and m != self.osc_mode
+            ] + [page]
+            self.menu_mode.deactivate()
+            self.osc_mode.deactivate()
+            for mode in close_first:
+                mode.deactivate()
+            page.activate()
+
     def toggle_preset_selection_mode(self):
+        self._toggle_pad_page(
+            self.preset_selection_mode, [self.metro_sequencer_mode, self.clip_selection_mode]
+        )
 
-        if self.is_mode_active(self.preset_selection_mode):
-            # Deactivate (replace ddrm tone selector mode by midi cc and instrument selection mode)
-            new_active_modes = []
-            for mode in self.active_modes:
-                if mode != self.preset_selection_mode:
-                    new_active_modes.append(mode)
-            new_active_modes.append(self.osc_mode)
-            # new_active_modes.append(previous_mode)
-            self.active_modes = new_active_modes
-            self.preset_selection_mode.deactivate()
-            self.metro_sequencer_mode.activate()
-            self.osc_mode.activate()
-        else:
-            # Activate (replace midi cc and instrument selection mode by ddrm tone selector mode)
-            # self.previously_active_mode_for_xor_group = self.active_modes[-1]
-            new_active_modes = []
-            for mode in self.active_modes:
-                if mode != self.menu_mode and mode != self.osc_mode:
-                    new_active_modes.append(mode)
-            new_active_modes.append(self.preset_selection_mode)
-            self.active_modes = new_active_modes
-            self.menu_mode.deactivate()
-            self.osc_mode.deactivate()
-            self.metro_sequencer_mode.deactivate()
-            self.clip_selection_mode.deactivate()
-            self.preset_selection_mode.activate()
-            # print(self.active_modes, "active modes")
-            
     def toggle_clip_selection_mode(self):
-
-        if self.is_mode_active(self.clip_selection_mode):
-            # Deactivate (replace ddrm tone selector mode by midi cc and instrument selection mode)
-            new_active_modes = []
-            for mode in self.active_modes:
-                if mode != self.clip_selection_mode:
-                    new_active_modes.append(mode)
-            new_active_modes.append(self.osc_mode)
-            # new_active_modes.append(previous_mode)
-            self.active_modes = new_active_modes
-            self.clip_selection_mode.deactivate()
-            self.metro_sequencer_mode.activate()
-            self.osc_mode.activate()
-        else:
-            # Activate (replace midi cc and instrument selection mode by ddrm tone selector mode)
-            # self.previously_active_mode_for_xor_group = self.active_modes[-1]
-            new_active_modes = []
-            for mode in self.active_modes:
-                if mode != self.menu_mode and mode != self.osc_mode:
-                    new_active_modes.append(mode)
-            new_active_modes.append(self.clip_selection_mode)
-            self.active_modes = new_active_modes
-            self.menu_mode.deactivate()
-            self.osc_mode.deactivate()
-            self.preset_selection_mode.deactivate()
-            self.metro_sequencer_mode.deactivate()
-            self.clip_selection_mode.activate()
-            # print(self.active_modes, "active modes")
-
+        self._toggle_pad_page(
+            self.clip_selection_mode, [self.preset_selection_mode, self.metro_sequencer_mode]
+        )
 
     def set_mode_for_xor_group(self, mode_to_set):
         """This activates the mode_to_set, but makes sure that if any other modes are currently activated
@@ -606,68 +570,8 @@ class PyshaApp(object):
             print("Not receiving from any MIDI input")
 
     def init_midi_out(self, device_name=None):
-        pass
-        # print("Configuring MIDI out to {}...".format(device_name))
-        # self.available_midi_out_device_names = [
-        #     name
-        #     for name in mido.get_output_names()
-        #     if "Ableton Push" not in name
-        #     and "RtMidi" not in name
-        #     and "Through" not in name
-        # ]
-        # self.available_midi_out_device_names += [
-        #     "Pushpin 0",
-        #     "Pushpin 1",
-        #     "Pushpin 2",
-        #     "Pushpin 3",
-        #     "Pushpin 4",
-        #     "Pushpin 5",
-        #     "Pushpin 6",
-        #     "Pushpin 7",
-        # ]
-        # virtual_device_names = [
-        #     "Pushpin 0",
-        #     "Pushpin 1",
-        #     "Pushpin 2",
-        #     "Pushpin 3",
-        #     "Pushpin 4",
-        #     "Pushpin 5",
-        #     "Pushpin 6",
-        #     "Pushpin 7",
-        # ]
-        # if device_name is not None:
-        #     try:
-        #         full_name = [
-        #             name
-        #             for name in self.available_midi_out_device_names
-        #             if device_name in name
-        #         ][0]
-        #     except IndexError:
-        #         full_name = None
-        #     if full_name is not None:
-        #         try:
-        #             if full_name in virtual_device_names:
-        #                 self.midi_out = mido.open_output(full_name, virtual=True)
-        #             else:
-        #                 self.midi_out = mido.open_output(full_name)
-        #             print('Will send MIDI to "{0}"'.format(full_name))
-        #         except IOError:
-        #             print(
-        #                 'Could not connect to MIDI output port "{0}"\nAvailable device names:'.format(
-        #                     full_name
-        #                 )
-        #             )
-        #             for name in self.available_midi_out_device_names:
-        #                 print(" - {0}".format(name))
-        #     else:
-        #         print("No available device name found for {}".format(device_name))
-        # else:
-        #     if self.midi_out is not None:
-        #         self.midi_out.close()
-        #         self.midi_out = None
-
-        # if self.midi_out is None:
-        #     print("Won't send MIDI to any device")
+        """MIDI out isn't opened (self.midi_out stays None); the settings
+        page still lists the devices."""
 
     def init_notes_midi_in(self, device_name=None):
         print("Configuring notes MIDI in to {}...".format(device_name))
@@ -731,14 +635,6 @@ class PyshaApp(object):
         elif self.midi_out_channel > 15:
             self.midi_out_channel = 15 if not wrap else -1
 
-    def set_osc_in_port(self, port, wrap=False):
-        # We use channel -1 for the "instrument setting" in which midi channel is taken from currently selected instrument
-        self.osc_in_port = port
-        if self.osc_in_port < 1030:
-            self.osc_in_port = -1 if not wrap else 10
-        elif self.osc_in_port > 1038:
-            self.osc_in_port = 15 if not wrap else -1
-
     def set_midi_in_device_by_index(self, device_idx):
         if device_idx >= 0 and device_idx < len(self.available_midi_in_device_names):
             self.init_midi_in(self.available_midi_in_device_names[device_idx])
@@ -777,12 +673,6 @@ class PyshaApp(object):
             self.midi_out.send(msg)
 
     def send_osc(self, address, value, instrument_short_name=None):
-        # print(
-        #     instrument_short_name,
-        #     self.instrument_selection_mode.get_current_instrument_short_name(),
-        #     "SEND OSC",
-        # )
-        # print("App.py send_osc", address, value, instrument_short_name)
         try:
             if instrument_short_name is None:
                 # This is for wiggling knobs
@@ -839,29 +729,6 @@ class PyshaApp(object):
                 instance = self.instruments.get(instrument["instrument_short_name"], None)
                 if instance is not None and instance.midi_in_device:
                     instance.midi_in_device.send(msg)
-            # This will rule out sysex and other "strange" messages that don't have channel info
-            # if (
-            #     self.midi_in_channel == -1 or msg.channel == self.midi_in_channel
-            # ):  # If midi input channel is set to -1 (all) or a specific channel
-
-            #     skip_message = False
-            #     if msg.type == "aftertouch":
-            #         now = time.time()
-            #         if (abs(self.last_cp_value_recevied - msg.value) > 10) and (
-            #             now - self.last_cp_value_recevied_time < 0.5
-            #         ):
-            #             skip_message = True
-            #         else:
-            #             self.last_cp_value_recevied = msg.value
-            #         self.last_cp_value_recevied_time = time.time()
-
-            #     if not skip_message:
-            #         # Forward message to the main MIDI out
-            #         self.send_midi(msg)
-
-            #         # Forward the midi message to the active modes
-            #         for mode in self.active_modes:
-            #             mode.on_midi_in(msg, source=self.midi_in.name)
 
     def notes_midi_in_handler(self, msg):
         # Check if message is note on or off and check if the MIDI channel is the one assigned to the currently selected instrument
@@ -883,76 +750,6 @@ class PyshaApp(object):
         self.notification_text = text
         self.notification_time = time.time()
 
-    async def init_jack_server(self):
-
-        argv = iter(sys.argv)
-        # By default, use script name without extension as client name:
-        defaultclientname = os.path.splitext(os.path.basename(next(argv)))[0]
-        clientname = next(argv, defaultclientname)
-        servername = next(argv, None)
-
-        client = jack.Client(clientname, servername=servername)
-        client.blocksize = 512
-        if client.status.server_started:
-            print("JACK server started")
-        if client.status.name_not_unique:
-            print(f"unique name {client.name!r} assigned")
-
-        @client.set_process_callback
-        def process(frames):
-            assert len(client.inports) == len(client.outports)
-            assert frames == client.blocksize
-            for i, o in zip(client.inports, client.outports):
-                o.get_buffer()[:] = i.get_buffer()  # type: ignore[attr-defined]
-
-        @client.set_shutdown_callback
-        def shutdown(status, reason):
-            print("JACK shutdown!")
-            print("status:", status)
-            print("reason:", reason)
-            # event.set()
-
-        client.activate()
-        # # create two port pairs
-        # for number in 1, 2:
-        #     client.inports.register(f"input_{number}")
-        #     client.outports.register(f"output_{number}")
-
-        # with client:
-        #     # When entering this with-statement, client.activate() is called.
-        #     # This tells the JACK server that we are ready to roll.
-        #     # Our process() callback will start running now.
-
-        #     # Connect the ports.  You can't do this before the client is activated,
-        #     # because we can't make connections to clients that aren't running.
-        #     # Note the confusing (but necessary) orientation of the driver backend
-        #     # ports: playback ports are "input" to the backend, and capture ports
-        #     # are "output" from it.
-
-        #     capture = client.get_ports(is_physical=True, is_output=True)
-        #     if not capture:
-        #         raise RuntimeError("No physical capture ports")
-
-        #     for src, dest in zip(capture, client.inports):
-        #         client.connect(src, dest)
-
-        #     playback = client.get_ports(is_physical=True, is_input=True)
-        #     if not playback:
-        #         raise RuntimeError("No physical playback ports")
-
-        #     for src, dest in zip(client.outports, playback):
-        #         client.connect(src, dest)
-
-        #     print("Press Ctrl+C to stop")
-        #     try:
-        #         event.wait()
-        #     except KeyboardInterrupt:
-        #         print("\nInterrupted by user")
-
-        # When the above with-statement is left (either because the end of the
-        # code block is reached, or because an exception was raised inside),
-        # client.deactivate() and client.close() are called automatically.
-
     def init_push(self):
         print("Configuring Push...")
         self.push = push2_python.Push2()
@@ -968,9 +765,6 @@ class PyshaApp(object):
             self.push, self.on_midi_push_connection_established
         )
             
-        # for y in range(0, 8):
-        #     for x in range(0, 8):
-        #         self.push.pads.set_pad_color((x, y), color=definitions.OFF_BTN_COLOR)
 
     def update_push2_pads(self):
         for mode in self.active_modes:
@@ -1510,9 +1304,6 @@ def on_midi_connected(_):
         # traceback.print_exc()
 
 async def main():
-    # ow = await asyncio.create_subprocess_exec("overwitch-cli","-l", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
-    # stdout, stderr = await ow.communicate()
-    # overwitch_devices = []
     
     # for dev in stdout.splitlines():
     #     """

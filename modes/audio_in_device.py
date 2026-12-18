@@ -10,14 +10,14 @@ import logging
 import asyncio
 import traceback
 import definitions
-from definitions import PyshaMode
 from engine import connectPipewireSourceToPipewireDest
 from engine import disconnectPipewireSourceFromPipewireDest
 import audio_in_state
-from modes.osc_device import cached_pages
+from modes.osc_device import OSCDevice
 logger = logging.getLogger("osc_device")
 # logger.setLevel(level=logging.DEBUG)
 from ratelimit import limits
+from controllers import push2_constants
 
 # Page 2's source switches: a group per source, its onselect value the
 # source's index in AudioInDevice.sources
@@ -26,19 +26,11 @@ NO_SOURCE_ADDRESS = "/"
 NO_SOURCE_LABEL = "None sel."
 
 
-class AudioInDevice(PyshaMode):
-    @property
-    def size(self):
-        i = 0
-        for control in self.controls:
-            i += control.size
-
-        return i
-
-    @property
-    def pages(self):
-        return cached_pages(self)
-
+class AudioInDevice(OSCDevice):
+    """A track's Audio In page: its duplex node's levels (page 1) and where
+    each of its 4 columns takes its sound from (page 2). Paging, querying
+    and sending are OSCDevice's; it builds its own controls instead of
+    reading a device definition."""
     @property
     def instrument(self):
         return self.get_instrument_for_pid(self.engine.PID)
@@ -364,16 +356,6 @@ class AudioInDevice(PyshaMode):
         instrument_name = self.app.instrument_selection_mode.get_current_instrument_short_name()
         await self.app.instruments[instrument_name].engine.kill_pd_node()
 
-    def select_sync(self):
-        # self.query_visible_controls()
-        self.update()
-        for cmd in self.init:
-            self.send_message(cmd["address"], float(cmd["value"]))
-
-    def send_message(self, *args):
-        self.log_out.debug(args)
-        return self.osc["client"].send_message(*args)
-
     def set_duplex_volumes(self, *args):
         """An "In N Gain" knob moved: keep this device's 4 columns' levels on
         the engine (slot 0's device has columns 0-3, slot 1's columns 4-7),
@@ -455,14 +437,6 @@ class AudioInDevice(PyshaMode):
             self.app.queue.append(connectPipewireSourceToPipewireDest(new_R, duplex_in_R))
 
 
-    def query(self):
-        for control in self.get_visible_controls():
-            control.query()
-
-    def query_all(self):
-        for control in self.controls:
-            control.query()
-
     def draw(self, ctx):
         visible_controls = self.get_visible_controls()
         all_controls = self.pages
@@ -481,37 +455,6 @@ class AudioInDevice(PyshaMode):
         except:
             pass
 
-    def get_next_prev_pages(self):
-        show_prev = False
-        if self.page > 0:
-            show_prev = True
-
-        show_next = False
-        if (self.page + 1) < len(self.pages):
-            show_next = True
-
-        return show_prev, show_next
-
-    def set_page(self, page):
-        self.page = page
-        
-        # self.query_visible_controls()
-        # print("PAGE: ", self.page)
-        # print(*self.pages[self.page], sep="\n")
-
-    def query_visible_controls(self):
-        visible_controls = self.get_visible_controls()
-        for control in visible_controls:
-            if hasattr(control, "address") and control.address is not None:
-                self.send_message("/q" + control.address, None)
-
-    def query_all_controls(self):
-        all_controls = self.get_all_controls()
-        self.update()
-        for control in all_controls:
-            if hasattr(control, "address") and control.address is not None:
-                self.send_message("/q" + control.address, None)
-
     def get_pipewire_config(self):
         for item in self.clients:
             pid = item["info"]["props"].get("application.process.id")
@@ -529,59 +472,26 @@ class AudioInDevice(PyshaMode):
                 return instrument
         return None
 
-    def get_visible_controls(self):
-        return self.pages[self.page]
+    def turn(self, encoder_idx, increment):
+        # Before the knob moves: a source switch's callback routes the column
+        # of the knob being turned
+        self.last_knob_turned = encoder_idx
+        super().turn(encoder_idx, increment)
 
+    def select_sync(self):
+        self.update()
+        super().select_sync()
 
-    def get_all_controls(self):
-        """Every control on every page (it used to stop after the second)."""
-        return [control for page in self.pages for control in page]
+    def query_all_controls(self):
+        # Page 2 is rebuilt from the engine first, so the queries reach the
+        # controls now showing
+        self.update()
+        super().query_all_controls()
 
-    def on_encoder_rotated(self, encoder_name, increment):
-        #This if statement is for setting post-synth volume levels
-        if encoder_name == push2_python.constants.ENCODER_SWING_ENCODER:
-            instrument = self.app.osc_mode.get_current_instrument()
-            self.app.adjust_track_volume(instrument, increment)
-
-        try:
-            encoder_idx = [
-                push2_python.constants.ENCODER_TRACK1_ENCODER,
-                push2_python.constants.ENCODER_TRACK2_ENCODER,
-                push2_python.constants.ENCODER_TRACK3_ENCODER,
-                push2_python.constants.ENCODER_TRACK4_ENCODER,
-                push2_python.constants.ENCODER_TRACK5_ENCODER,
-                push2_python.constants.ENCODER_TRACK6_ENCODER,
-                push2_python.constants.ENCODER_TRACK7_ENCODER,
-                push2_python.constants.ENCODER_TRACK8_ENCODER,
-            ].index(encoder_name)
-            if self.app.metro_sequencer_mode.disable_controls == False:
-                visible_controls = self.get_visible_controls()
-                control = visible_controls[encoder_idx]
-                # Before update_value: a source switch's callback routes the
-                # column of the knob being turned
-                self.last_knob_turned = encoder_idx
-                control.update_value(increment)
-        
-        except ValueError:
-            pass  # Encoder not in list
     def on_encoder_released(self, encoder_name):
         try:
-            encoder_idx = [
-                push2_python.constants.ENCODER_TRACK1_ENCODER,
-                push2_python.constants.ENCODER_TRACK2_ENCODER,
-                push2_python.constants.ENCODER_TRACK3_ENCODER,
-                push2_python.constants.ENCODER_TRACK4_ENCODER,
-                push2_python.constants.ENCODER_TRACK5_ENCODER,
-                push2_python.constants.ENCODER_TRACK6_ENCODER,
-                push2_python.constants.ENCODER_TRACK7_ENCODER,
-                push2_python.constants.ENCODER_TRACK8_ENCODER,
-            ].index(encoder_name)
+            encoder_idx = push2_constants.TRACK_ENCODERS.index(encoder_name)
             if self.page == 1:
-                # try:
-                #     self.connect_ports_duplex("Dummy", "dummy")
-                # except Exception as e:
-                #     print(e)
-                # print("after connect")
                 pass
         
         except ValueError:

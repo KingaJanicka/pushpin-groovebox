@@ -65,3 +65,43 @@ def test_a_mode_without_an_xor_group_is_left_alone(pysha):
 
 def test_each_app_has_its_own_history():
     assert "previously_active_mode_for_xor_group" not in vars(PyshaApp)
+
+
+# --- issue 213: one toggle for the preset and clip pages ------------------------------------
+
+@pytest.fixture
+def pages(pysha):
+    from unittest.mock import Mock
+    calls = Mock()
+    for name in ("preset_selection_mode", "clip_selection_mode", "metro_sequencer_mode",
+                 "menu_mode", "osc_mode"):
+        setattr(pysha, name, getattr(calls, name))
+    pysha.active_modes = [pysha.osc_mode, pysha.metro_sequencer_mode]
+    return pysha, calls
+
+
+def names(calls):
+    return [c[0] for c in calls.mock_calls]
+
+
+@pytest.mark.parametrize("page, closed_after_osc", [
+    ("preset_selection_mode", ["metro_sequencer_mode", "clip_selection_mode"]),
+    ("clip_selection_mode", ["preset_selection_mode", "metro_sequencer_mode"]),
+])
+def test_opening_a_pad_page(pages, page, closed_after_osc):
+    pysha, calls = pages
+    getattr(pysha, f"toggle_{page}")()
+    assert pysha.active_modes == [pysha.metro_sequencer_mode, getattr(pysha, page)]
+    assert names(calls) == (["menu_mode.deactivate", "osc_mode.deactivate"]
+                            + [f"{m}.deactivate" for m in closed_after_osc]
+                            + [f"{page}.activate"])
+
+
+@pytest.mark.parametrize("page", ["preset_selection_mode", "clip_selection_mode"])
+def test_closing_a_pad_page(pages, page):
+    pysha, calls = pages
+    getattr(pysha, f"toggle_{page}")()
+    calls.reset_mock()
+    getattr(pysha, f"toggle_{page}")()
+    assert pysha.active_modes == [pysha.metro_sequencer_mode, pysha.osc_mode]
+    assert names(calls) == [f"{page}.deactivate", "metro_sequencer_mode.activate", "osc_mode.activate"]
