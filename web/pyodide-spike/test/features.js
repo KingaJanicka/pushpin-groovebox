@@ -127,6 +127,19 @@ def mutes(track):
     expect(moved.length === 8, `encoders that moved their control: ${moved}`);
     expect(params.size === 8, `synth parameters ${[...params]}`);
   });
+  await check("Dragging a value on the display turns the encoder above it", async () => {
+    for (let i = 1; i <= 8; i++) {
+      const before = H.D().controls;
+      const label = before[i - 1]?.[0];
+      if (!label) continue; // (a spacer)
+      const changed = () => H.D().controls.map((c, n) => (eq(c, before[n]) ? 0 : n + 1)).filter(Boolean);
+      let way = 4;
+      await H.turn(`enc_${i}`, way, 40, H.value(i));
+      if (!changed().length) { way = -4; await H.turn(`enc_${i}`, way, 40, H.value(i)); } // (it was at its maximum)
+      expect(eq(changed(), [i]), `dragging ${label} changed ${changed()}`);
+      await H.turn(`enc_${i}`, -way, 40, H.value(i));
+    }
+  });
   await check("Tempo encoder: a BPM a click", async () => {
     const t = H.S().tempo; await H.turn("enc_tempo", 3); expect(H.S().tempo === t + 3, `${t} -> ${H.S().tempo}`);
     await H.turn("enc_tempo", -3);
