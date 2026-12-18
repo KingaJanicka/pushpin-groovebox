@@ -16,7 +16,7 @@ acting on the bugs/quirks it surfaced (listed at the bottom of this file).
 
 ## Architecture, in brief
 
-- `pysha.py` / `PyshaApp` is the host. It wires up the hardware (`self.push`,
+- `app.py` / `PyshaApp` is the host. It wires up the hardware (`self.push`,
   a `push2_python` wrapper) and a stack of **Mode** objects created in
   `PyshaApp.init_modes()`.
 - Modes live in `modes/` and subclass `definitions.PyshaMode`
@@ -41,11 +41,16 @@ Invoke tools through `python -m` so the run never depends on a `pip`/`pytest`
 shim being on PATH:
 
 ```bash
-cd ~/Projects/pushpin-groovebox
+cd pushpin-groovebox                 # the repo
 pyenv local pushpin                  # or: pyenv activate pushpin
 python -m pytest                     # run the suite
 python -m pytest --cov --cov-report=term-missing
 ```
+
+The repo doesn't pin an interpreter (no `.python-version`), so without
+`pyenv local`/`activate` a shell gets the global Python, which can't import the
+app's dependencies. To run once without pinning:
+`PYENV_VERSION=pushpin python -m pytest`.
 
 Importing any mode pulls in `cairo` via `user_interface/display_utils.py`, so
 that system lib must be present (`brew install cairo pkg-config libusb`).
@@ -99,12 +104,7 @@ updating the corresponding test.
    top-level `onselect` starts on a non-zero item (conflates "init OSC value"
    with "menu index"). Suspected bug — see `test_OSCControlMenu`.
 
-3. **Substring `in` checks on button names.** In `preset_selection_mode.py` and
-   `clip_selection_mode.py`: `elif button_name in push2_python.constants.BUTTON_UPPER_ROW_7:`
-   does a string-substring match, not equality. Works by luck for current
-   button names; should be `==`.
-
-4. **Control value model is fractional/"twitchy."** `OSCControl`/menu/switch
+3. **Control value model is fractional/"twitchy."** `OSCControl`/menu/switch
    `update_value()` add `scale_value(increment, …)` (increment / 127 × range),
    so a single encoder click nudges values by a tiny fraction; advancing a
    menu/switch integer index takes a large increment. Intentional mitigation,
@@ -115,7 +115,7 @@ updating the corresponding test.
    turn, so give the control an `EncoderAcceleration(clock=…)` with spaced-out
    ticks when the test isn't about acceleration.
 
-5. **Stale-test drift is real.** `OSCDevice` config now uses the `"controls"`
+4. **Stale-test drift is real.** `OSCDevice` config now uses the `"controls"`
    key (was `"osc"`) and requires `app`, `osc_in_port`, `osc_out_port` kwargs;
    control self-population moved from `__init__` to `query()`; control defaults
    are `0.0` (were `64`). The pre-existing osc tests were updated to match.
