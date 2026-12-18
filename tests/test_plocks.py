@@ -415,3 +415,41 @@ def test_leaving_the_sequencer_leaves_shift_dim_not_off(metro, push):
     metro.selected_track = TRACK_NAMES_METRO[3]
     metro.deactivate()
     assert shift_colors(push)[-1] == definitions.OFF_BTN_COLOR
+
+
+# --- the lights that show which devices and steps have locks (#178) ------------
+
+@pytest.fixture
+def held(metro, app):
+    device = MagicMock(page=0)
+    device.get_visible_controls.return_value = [control()]
+    app.osc_mode.get_current_instrument_device.return_value = device
+    press(metro, 2); run_queue(app)
+    app.buttons_need_update = app.pads_need_update = False
+    return metro
+
+
+def test_a_new_lock_refreshes_the_device_buttons_and_pads(held, app):
+    held.on_encoder_rotated(ENCODER_1, 10)
+    assert app.buttons_need_update is True and app.pads_need_update is True
+
+
+def test_turning_an_existing_lock_redraws_nothing(held, app):
+    held.on_encoder_rotated(ENCODER_1, 10)
+    app.buttons_need_update = False
+    held.on_encoder_rotated(ENCODER_1, 10)
+    assert app.buttons_need_update is False
+
+
+def test_tapping_the_encoder_to_clear_a_lock_refreshes_them(held, app):
+    held.encoders_held = [0] * 8
+    held.on_encoder_touched(ENCODER_1)
+    held.on_encoder_released(ENCODER_1)
+    assert held.instrument_sequencers["INST1"].locks == {(2, 0): None}
+    assert app.buttons_need_update is True and app.pads_need_update is True
+
+
+def test_delete_with_a_step_held_refreshes_them(held, app):
+    held.instrument_sequencers["INST1"].clear_all_locks_for_step = MagicMock()
+    held.on_button_pressed(push2_python.constants.BUTTON_DELETE)
+    assert app.buttons_need_update is True and app.pads_need_update is True

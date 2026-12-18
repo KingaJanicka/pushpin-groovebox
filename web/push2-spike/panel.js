@@ -10,6 +10,7 @@
 //   buttons, pads     click (held while the mouse button is down)
 //   encoders          drag up/down, or scroll; touched while dragged or scrolled (a click
 //                     without moving is a quick touch, as tapping the knob)
+//   display           drag up/down on a value to turn the encoder above it
 //   touchstrip        drag
 //   holding two things at once (Shift + pad, a step + an encoder, ...):
 //                     right-click a button or pad to latch it held, right-click again
@@ -88,6 +89,7 @@ export class Panel {
       `width:${pct("width", PD.W)};height:${pct("height", PD.H)}`;
     container.style.position = "relative";
     container.appendChild(this.mini);
+    this._screenDrags(container);
 
     this._keyboard();
   }
@@ -201,7 +203,28 @@ export class Panel {
     });
   }
 
-  _encoder(g, name) {
+  /** The display's eight columns, each dragged like the encoder above it: on a touch
+   *  screen the value itself is what a finger goes for. */
+  _screenDrags(container) {
+    const scr = this.push.screenSvg;
+    const at = (attr) => Number(scr.getAttribute(attr));
+    const width = at("width") / 8;
+    for (let i = 0; i < 8; i++) {
+      const name = PD.PUSH2_NAMES[`enc_${i + 1}`];
+      const column = document.createElement("div");
+      column.className = "screen-drag";
+      column.title = `${name}: drag up/down to turn`;
+      column.style.cssText = `position:absolute;touch-action:none;cursor:ns-resize;` +
+        `left:${((at("x") + i * width) / PD.W) * 100}%;top:${(at("y") / PD.H) * 100}%;` +
+        `width:${(width / PD.W) * 100}%;height:${(at("height") / PD.H) * 100}%`;
+      column.addEventListener("contextmenu", (e) => e.preventDefault());
+      container.appendChild(column);
+      // (no wheel: scrolling the page past the display mustn't turn what's under the pointer)
+      this._encoder(column, name, { wheel: false });
+    }
+  }
+
+  _encoder(g, name, { wheel = true } = {}) {
     // Touched while a finger would be on it: while it's dragged, and while the wheel
     // turns it (until WHEEL_TOUCH_MS after the last notch, or the pointer leaving).
     // Hovering doesn't touch it: on the Push a quick touch and release means
@@ -273,7 +296,7 @@ export class Panel {
       touch();
     };
     let wheelRest = 0;
-    g.addEventListener("wheel", (e) => {
+    if (wheel) g.addEventListener("wheel", (e) => {
       e.preventDefault();
       wheeling = true;
       touch();

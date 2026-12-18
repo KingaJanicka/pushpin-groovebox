@@ -804,6 +804,13 @@ class MetroSequencerMode(MelodicMode):
         seq.set_track_length(track_name, length)
         self.app.pads_need_update = True
 
+    def locks_changed(self):
+        """A step gained or lost a p-lock: redraw what shows which steps and
+        devices have one (the pads, and the device buttons lit white while the
+        step is held, which otherwise waited for another device's press)."""
+        self.app.buttons_need_update = True
+        self.app.pads_need_update = True
+
     def held_lock_step(self):
         """The step (column) p-locks are recorded on and shown for: the first
         pad still held, or None."""
@@ -1047,6 +1054,7 @@ class MetroSequencerMode(MelodicMode):
             if len(self.steps_held) != 0:
                 for step in self.steps_held:
                     seq.clear_all_locks_for_step(step%8)
+                self.locks_changed()
         elif button_name == push2_constants.BUTTON_PLAY:
             self.toggle_playback()
         elif button_name == push2_constants.BUTTON_SCALE:
@@ -1123,13 +1131,16 @@ class MetroSequencerMode(MelodicMode):
                     else:
                         low, high = control.min, control.max
                     lock_value = seq.get_lock_state(idx, encoder_idx + page_offset)
-                    if lock_value is None:
+                    lock_is_new = lock_value is None
+                    if lock_is_new:
                         lock_value = control.value              # start from the sound's value
                     # Move on the first click too: it used to only copy the value,
                     # so the first turn of a new lock did nothing you could hear.
                     incr = increment * (high - low) / 100
                     value = lock_value + incr if low <= lock_value + incr <= high else lock_value
                     seq.set_lock_state(idx, encoder_idx + page_offset, value)
+                    if lock_is_new:
+                        self.locks_changed()
                     return
                 if self.show_scale_menu == True:
                     
@@ -1201,6 +1212,7 @@ class MetroSequencerMode(MelodicMode):
                         device = self.app.osc_mode.get_current_instrument_device()
                         seq.set_lock_state(step, encoder_idx + device.page*8, None)
                         self.encoders_held[encoder_idx] = False
+                    self.locks_changed()
             
             self.encoder_incr_since_held[encoder_idx] = False
         except ValueError:

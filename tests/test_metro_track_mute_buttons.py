@@ -211,3 +211,11 @@ def test_every_page_has_a_full_brightness_colour_on_the_push(track):
 
 def test_black_has_no_brighter_version():
     assert definitions.get_color_rgb(definitions.BLACK + "_bright") == [0, 0, 0]
+
+
+def test_muted_orange_has_less_green_than_orange_scaled_down():
+    # The Push's LEDs lean green when dim: (89, 49, 0) looked green (#233)
+    red, green, blue = definitions.get_color_rgb(TRACK_COLORS[OCTAVE] + "_darker1")
+    full_red, full_green, _ = definitions.get_color_rgb(TRACK_COLORS[OCTAVE])
+    assert 0 < green / red < 0.7 * full_green / full_red
+    assert blue == 0 and red < full_red / 2                  # still dim

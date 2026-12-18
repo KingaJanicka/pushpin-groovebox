@@ -47,9 +47,10 @@ export function harness() {
     async down(id, ms = 30) { fire(ctl(id), "pointerdown"); await sleep(ms); },
     async up(id, ms = 30) { fire(ctl(id), "pointerup"); await sleep(ms); },
     /** Drag the knob from its centre, a pixel at a time, until `clicks` clicks went out
-     *  (how far a click is depends on the control's range: panel.js). */
-    async turn(id, clicks, ms = 60) {
-      const g = ctl(id);
+     *  (how far a click is depends on the control's range: panel.js). `g` is what to
+     *  drag: the knob, or H.value(i), its value on the display. */
+    value: (i) => document.querySelectorAll("#panel .screen-drag")[i - 1],
+    async turn(id, clicks, ms = 60, g = ctl(id)) {
       const r = g.getBoundingClientRect();
       const x = r.left + r.width / 2, y0 = r.top + r.height / 2;
       const midi = window.pushpinMidi, emit = midi._emit;

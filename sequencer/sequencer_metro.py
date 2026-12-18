@@ -76,7 +76,7 @@ class Gate:
     NONE = False   # no pad: above the stage's stack, the playhead skips it
     ON = True      # a note
     OFF = "Off"    # in the stack, but silent (a rest)
-    TIE = "Tie"    # a note tied into the next one
+    TIE = "Tie"    # a note tied to the one before it
 
 
 def clip_filename(instrument_short_name, clip):
@@ -93,6 +93,8 @@ TRACK_ATTRIBUTES = dict(zip(
 ))
 
 default_number_of_steps = 64
+STEP_TICKS_PER_BEAT = 16       # sequencer ticks: what the time scales count in
+TIE_OVERLAP = 1.2              # a note tied to the next lasts this many steps, to overlap it
 LOCKS_PER_DEVICE = 18          # the length of each device's list in self.locks
 DEVICE_SLOTS = 17              # the devices (Surge's slots) a step has locks for
 
@@ -461,7 +463,9 @@ class SequencerMetro(object):
                 next_step_index = self.next_step_index
                 
                 if self.gate[next_step_index] == Gate.TIE:
-                    gate = 0.3
+                    # Past the next step's start, however long steps are: a fixed
+                    # 0.3 beats ended before it at the slower time scales
+                    gate = TIE_OVERLAP * params.seq_time_scale / STEP_TICKS_PER_BEAT
                 else:
                     gate = 0.25 * gate_len
             
@@ -482,12 +486,11 @@ class SequencerMetro(object):
                             # pull the knob back either.
                             self.play_lock(control, float(control.value), instrument)
                     self.held_pitch, self.held_octave, self.held_velocity = pitch, octave, velocity
-                    self.timeline.play_note(
-                        pitch_and_octave, velocity, gate,
-                        # the track's active engine's port (Surge's, or its mono2k port), looked up
-                        # each step so an engine switch takes effect on the next note
-                        device=instrument.midi_out_device
-                    )
+                    # the track's active engine's port (Surge's, or its mono2k port), looked up
+                    # each step so an engine switch takes effect on the next note
+                    device = instrument.midi_out_device
+                    if not self.hold_tied_note(instrument, pitch_and_octave, gate, device):
+                        self.timeline.play_note(pitch_and_octave, velocity, gate, device=device)
                     self.controls_to_reset.clear()
             
             
@@ -517,6 +520,17 @@ class SequencerMetro(object):
         except Exception as e:
             logger.exception('Error in evaluate_and_play_notes')
 
+
+    def hold_tied_note(self, instrument, note, gate, device):
+        """On a step tied to the one before, at the same pitch: hold that note
+        on instead of playing it again. Surge would start the note over, and
+        then end it at the first one's note-off, just into the step. Another
+        pitch still overlaps the note before it, for Surge's legato modes.
+        mono2k is sent both notes: it plays them as a tie (or a slide) itself.
+        Whether the note was held."""
+        if self.gate[self.step_index] != Gate.TIE or not instrument.plays_surge:
+            return False
+        return self.timeline.extend_note(note, gate, device)
 
     def _play_device_locks(self, device, slot_idx, lock_scale_value, instrument):
         """Send ``device``'s p-locks on the current step (it's in slot

@@ -225,6 +225,19 @@ class Scheduler:
             off = self._current + gate * TICKS_PER_BEAT
             heapq.heappush(self._note_offs, (off, next(self._order), device, note, channel))
 
+    def extend_note(self, note: int, gate: float, device: Any, channel: int = 0) -> bool:
+        """Hold ``note``, if it is still on, until ``gate`` beats from now
+        instead of playing it again. False when it isn't on."""
+        with self._cond:
+            held = [n for n in self._note_offs if n[2] is device and n[3:] == (note, channel)]
+            if not held:
+                return False
+            off = max(self._current + gate * TICKS_PER_BEAT, *(n[0] for n in held))
+            self._note_offs = [n for n in self._note_offs if n not in held]
+            self._note_offs.append((off, next(self._order), device, note, channel))
+            heapq.heapify(self._note_offs)
+            return True
+
     def _end_notes(self) -> None:
         with self._cond:
             notes, self._note_offs = self._note_offs, []
