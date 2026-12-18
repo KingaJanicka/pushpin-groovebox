@@ -461,11 +461,29 @@ class MetroSequencerMode(MelodicMode):
     def _current_tracks_active(self):
         """The current instrument's track mutes (MuteMode's, which the Mute
         page shows and refresh_sequencer_params plays): track name -> active."""
+        return self._tracks_active_for(self.get_current_instrument_short_name_helper())
+
+    def _tracks_active_for(self, instrument_short_name):
         tracks_active = self.app.mute_mode.tracks_active
-        instrument_short_name = self.get_current_instrument_short_name_helper()
         if instrument_short_name not in tracks_active:
             tracks_active[instrument_short_name] = {name: True for name in TRACK_NAMES_METRO}
         return tracks_active[instrument_short_name]
+
+    def gate_is_muted(self, instrument_short_name):
+        """Whether the track's gate is muted (it plays no notes)."""
+        tracks_active = self.app.mute_mode.tracks_active.get(instrument_short_name) or {}
+        return tracks_active.get(TRACK_NAMES_METRO[3], True) is False
+
+    def toggle_gate_mute(self, instrument_short_name):
+        """Shift + a track button: mute that track's gate, so it plays no
+        notes, or unmute it, without going to the Mute page."""
+        tracks_active = self._tracks_active_for(instrument_short_name)
+        gate = TRACK_NAMES_METRO[3]
+        tracks_active[gate] = not tracks_active.get(gate, True)
+        state = "playing" if tracks_active[gate] else "muted"
+        self.app.add_display_notification(f"{definitions.track_label(instrument_short_name)}: {state}")
+        self.app.buttons_need_update = True
+        self.app.pads_need_update = True
 
     def track_is_active(self, track_name):
         """Whether the current instrument's ``track_name`` is playing (not muted)."""
