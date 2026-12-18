@@ -11,6 +11,9 @@ omit =
     setup.py
 
 [report]
+# A run with --cov fails below this (total, line + branch). Raise it as
+# coverage grows; don't lower it to get a change through.
+fail_under = 80
 show_missing = True
 skip_covered = False
 exclude_lines =

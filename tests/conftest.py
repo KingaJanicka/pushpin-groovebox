@@ -35,6 +35,8 @@ if sys.platform == "darwin" and os.path.isdir("/opt/homebrew/lib"):
             p for p in ("/opt/homebrew/lib", _fallback) if p
         )
 
+import inspect
+
 import pytest
 
 # Make sure the project root is importable regardless of where pytest is invoked
@@ -95,7 +97,25 @@ def app(push):
     app.shift_held = False
     app.shift_combo_used = False
 
-    return app
+    yield app
+
+    # Modes queue coroutines on app.queue for the main loop. A test that
+    # doesn't run them leaves them unawaited, and Python warns about each one
+    # whenever it is collected (in some later test). Close them here.
+    close_queued_coroutines(app.queue)
+
+
+def close_queued_coroutines(queue):
+    """Close every coroutine still waiting on ``queue``: a list, or the app
+    mock's own queue (whose append() calls hold them)."""
+    if isinstance(queue, list):
+        waiting = list(queue)
+    else:
+        waiting = [arg for call in getattr(getattr(queue, "append", None), "call_args_list", [])
+                   for arg in call.args]
+    for item in waiting:
+        if inspect.iscoroutine(item):
+            item.close()
 
 
 @pytest.fixture(autouse=True)

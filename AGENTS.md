@@ -46,7 +46,6 @@ modes/
   mute_mode.py              Per-track mute management
   settings_mode.py          App settings panel
   menu_mode.py              Contextual overlay menu
-  midi_cc_mode.py           MIDI CC control mode
   mod_matrix_device.py      Modulation matrix OSCDevice subclass
   audio_in_device.py        Audio input routing device
   external_instrument.py    Non-Surge external instrument (e.g. Overwitch)

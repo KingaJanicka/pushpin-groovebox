@@ -42,7 +42,6 @@ from modes.metro_sequencer_mode import MetroSequencerMode
 from modes.settings_mode import SettingsMode
 from modes.clip_selection_mode import ClipSelectionMode
 from modes.main_controls_mode import MainControlsMode
-from modes.midi_cc_mode import MIDICCMode
 from modes.osc_mode import OSCMode
 from modes.preset_selection_mode import PresetSelectionMode
 from modes.menu_mode import MenuMode
@@ -68,6 +67,15 @@ logger = logging.getLogger("app.py")
 
 
 SETTINGS_FILENAME = "settings.json"
+
+
+def configure_logging(level: int = logging.INFO) -> None:
+    """Every module's messages, from ``level`` up, to stderr (the journal under
+    systemd). force=True: importing push2_python already set the root logger
+    up (stdout, ERROR only), and basicConfig without it then does nothing, so
+    warnings and info never showed."""
+    logging.basicConfig(level=level, format="%(levelname)s %(name)s: %(message)s", force=True)
+
 # Waiting for PipeWire at startup: how many pw-dump attempts, how far apart (s)
 PIPEWIRE_DUMP_ATTEMPTS = 30
 PIPEWIRE_DUMP_RETRY_SECONDS = 2
@@ -268,10 +276,6 @@ class PyshaApp(object):
 
         self.preset_selection_mode = PresetSelectionMode(self, settings=settings)
         
-        # Must be initialized after instrument selection mode so it gets info about loaded instruments
-        self.midi_cc_mode = MIDICCMode(
-            self, settings=settings
-        )  
         
         # Must be initialized after instrument selection mode so it gets info about loaded instruments
         self.osc_mode = OSCMode(
@@ -1358,8 +1362,7 @@ async def main():
 
 # Run app main loop
 if __name__ == "__main__":
-    # Every module's messages to stderr (the journal under systemd), from INFO up
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    configure_logging()
     # systemd stops the service with SIGTERM: exit through the same path as Ctrl-C
     shutdown.install_sigterm_handler()
     # The sequencer clock thread gets the GIL within ~1 ms of waking, not 5 ms

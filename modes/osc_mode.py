@@ -13,7 +13,6 @@ from pathlib import Path
 from modes.instrument import Instrument
 from modes.osc_device import draw_device_tabs, light_page_buttons, page_after
 from utilities.volume_taper import step_fader
-from utilities.atomic_json import write_json_atomic
 from ratelimit import RateLimitException
 import traceback
 import numbers
@@ -139,44 +138,6 @@ class OSCMode(PyshaMode):
                 initial_engine=track_engines.get(instrument_short_name),
                 m2k_device_definitions=m2k_device_definitions,
             )
-
-    def save_state(self):
-        try:
-            state = {}
-            for (
-            instrument_short_name
-            ) in self.get_all_distinct_instrument_short_names_helper():
-                devices = self.get_instrument_devices(instrument_short_name)
-                instrument_state = {instrument_short_name: []}
-                # TODO: This breaks with Switches
-                # Getting the right device for slot
-                for index, device in enumerate(devices):
-                    # Appending the control values to the state list
-                    values = []
-                    for control in device.controls:
-                        if isinstance(control, OSCControl) or isinstance(control, OSCControlMenu):
-                            values.append(control.value)
-                        elif isinstance(control, OSCControlSwitch):
-                            nested_values = []
-                            nested_values.append(control.value)
-                            active_group = control.get_active_group()
-                            for nested_control in (active_group.controls if active_group is not None else []):
-                                nested_values.append(nested_control.value)
-                            # print(control.label, nested_values)
-                            values.append(nested_values)
-                            # print("Group save")
-                        else:
-                            values.append(None)
-                    instrument_state[instrument_short_name].append(values)
-                state.update(instrument_state)
-
-            write_json_atomic(self.osc_mode_filename, state)
-            self.state = state
-            # print("saved osc_mode state")
-        except Exception as e:
-            logger.exception('Exception in osc_mode save_state')
-
-
 
     def close_transports(self):
         for instrument in self.app.instruments:

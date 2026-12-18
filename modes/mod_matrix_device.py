@@ -149,19 +149,18 @@ class ModMatrixDevice(definitions.PyshaMode):
                     and current_mapping[1] == new_mapping[1]
                 ):
 
-                    # Update existing mapping
-                    if round(current_mapping[2], 4) != round(new_mapping[2], 4):
-                        logger.debug('Updated mapping')
-                        logger.debug('%s', self.mod_matrix_mappings[idx])
-                        self.mod_matrix_mappings[idx] = new_mapping
-                        logger.debug('%s', self.mod_matrix_mappings[idx])
-                        # current_mapping = new_mapping
-                        return
-
-                    # Remove a mapping when surge sends 0 depth
-                    elif float(depth) == float(0.0):
+                    # Remove a mapping when surge sends 0 depth (checked first:
+                    # a change to 0 also differs from the old depth, and was
+                    # kept as a depth-0 mapping)
+                    if float(depth) == 0.0:
                         if current_mapping in self.mod_matrix_mappings:
                             self.mod_matrix_mappings.remove(current_mapping)
+                        return
+
+                    # Update existing mapping
+                    if round(current_mapping[2], 4) != round(new_mapping[2], 4):
+                        logger.debug('Updated mapping %s -> %s', self.mod_matrix_mappings[idx], new_mapping)
+                        self.mod_matrix_mappings[idx] = new_mapping
                         return
             
             # Adds a new mod matrix mapping if one doesn't already exist
@@ -203,12 +202,11 @@ class ModMatrixDevice(definitions.PyshaMode):
         return devices
 
     def get_all_mod_matrix_devices(self):
-        instrument = self.app.osc_mode.get_current_instrument()
+        """The track's devices that can be modulation destinations. A new list:
+        this used to remove the others from the instrument's own
+        current_devices, every frame the page was drawn."""
         devices = self.app.osc_mode.get_current_instrument_devices()
-        for device in devices.copy():
-            if device.modmatrix == False:
-                devices.remove(device)
-        return devices
+        return [device for device in devices if device.modmatrix is not False]
 
     def get_mod_src_label(self, search):
         for src in self.mod_sources_internal:
@@ -258,11 +256,8 @@ class ModMatrixDevice(definitions.PyshaMode):
         devices = self.app.osc_mode.get_current_instrument_devices()
         for device in devices:
             if device.slot == slot:
-                controls = device.get_all_controls()
-                for control in controls.copy():
-                    if control.modmatrix == False:
-                        controls.remove(control)
-                return controls
+                return [control for control in device.get_all_controls()
+                        if getattr(control, "modmatrix", True) is not False]
 
     def get_color_helper(self):
         return self.app.osc_mode.get_current_instrument_color_helper()
@@ -532,9 +527,10 @@ class ModMatrixDevice(definitions.PyshaMode):
                 case self.src_cat_column:
                     # Check new value is in range
                     if is_in_bounds(self.all_mod_src, new_value):
-                        if int(visible_controls[encoder_idx] + new_value) != int(
-                            visible_controls[encoder_idx]
-                        ):
+                        # Another category: its first source (this compared
+                        # old + new with old, so from the second category on
+                        # every click reset the source)
+                        if int(new_value) != int(visible_controls[encoder_idx]):
                             visible_controls[self.src_type_column] = 0
 
                         visible_controls[encoder_idx] = new_value
@@ -549,9 +545,8 @@ class ModMatrixDevice(definitions.PyshaMode):
                 # Third encoder
                 case self.device_column:
                     if is_in_bounds(devices, new_value):
-                        if int(visible_controls[encoder_idx] + new_value) != int(
-                            visible_controls[encoder_idx]
-                        ):
+                        # Another device: its first control (as above)
+                        if int(new_value) != int(visible_controls[encoder_idx]):
                             visible_controls[self.control_column] = 0
                         visible_controls[encoder_idx] = new_value
 

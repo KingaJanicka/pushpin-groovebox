@@ -39,7 +39,6 @@ def test_every_mode_reaches_the_instrument_selection():
 @pytest.mark.parametrize("module, cls", [
     ("modes.clip_selection_mode", "ClipSelectionMode"),
     ("modes.metro_sequencer_mode", "MetroSequencerMode"),
-    ("modes.midi_cc_mode", "MIDICCMode"),
     ("modes.mute_mode", "MuteMode"),
     ("modes.osc_mode", "OSCMode"),
     ("modes.preset_selection_mode", "PresetSelectionMode"),

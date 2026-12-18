@@ -20,7 +20,7 @@ DELETE_BUTTON = push2_python.constants.BUTTON_DELETE
 MIX_BUTTON = push2_python.constants.BUTTON_MIX
 
 class MainControlsMode(definitions.PyshaMode):
-    preset_selection_button_pressing_time = None
+    preset_selection_button_pressing_time = None   # (never set: see the TODO in on_button_released)
     button_quick_press_time = 0.400
 
     def activate(self):
@@ -200,12 +200,17 @@ class MainControlsMode(definitions.PyshaMode):
                 self.app.toggle_menu_mode()
                 self.app.buttons_need_update = True
             return True
-    
-        elif button_name == SESSION_BUTTON:
-            return True
 
     def on_button_released(self, button_name):
         if button_name == BROWSE_BUTTON:
+            # TODO: the long press below never happens. Nothing sets
+            # preset_selection_button_pressing_time when BROWSE is pressed
+            # (on_button_pressed only toggles the browser), so it is always
+            # None here and every release counts as a quick one. Decide what
+            # holding BROWSE should do: record the press time in
+            # on_button_pressed (then holding BROWSE opens the browser and
+            # closes it again on release, via unset_preset_selection_mode), or
+            # remove this block and preset_selection_button_pressing_time.
             # Decide if short press or long press
             pressing_time = self.preset_selection_button_pressing_time
             is_long_press = False
