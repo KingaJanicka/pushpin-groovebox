@@ -68,6 +68,14 @@ def clip_filename(instrument_short_name, clip):
     return f"seq_metro_{instrument_short_name}_{clip}.json"
 
 
+# Where each sequencer track's list is kept. The last two tracks' names are
+# one ahead of their attributes ("aux_3" is self.aux_2): the names are what
+# clip files are saved under, so they stay.
+TRACK_ATTRIBUTES = dict(zip(
+    TRACK_NAMES_METRO,
+    ("pitch", "octave", "velocity", "gate", "mutes_skips", "lock_scale", "aux_2", "aux_3"),
+))
+
 default_number_of_steps = 64
 LOCKS_PER_DEVICE = 18          # the length of each device's list in self.locks
 
@@ -186,23 +194,10 @@ class SequencerMetro(object):
         self.timeline.every_step_tick(self.seq_playhead_update)
 
     def get_track_by_name(self, name):
-        if name == TRACK_NAMES_METRO[0]:
-            return self.pitch
-        elif name == TRACK_NAMES_METRO[1]:
-            return self.octave
-        elif name == TRACK_NAMES_METRO[2]:
-            return self.velocity
-        elif name == TRACK_NAMES_METRO[3]:
-            return self.gate
-        elif name == TRACK_NAMES_METRO[4]:
-            return self.mutes_skips
-        elif name == TRACK_NAMES_METRO[5]:
-            return self.lock_scale
-        elif name == TRACK_NAMES_METRO[6]:
-            return self.aux_2
-        elif name == TRACK_NAMES_METRO[7]:
-            return self.aux_3
-        
+        """The list of track ``name`` (one of TRACK_NAMES_METRO), or None."""
+        attribute = TRACK_ATTRIBUTES.get(name)
+        return getattr(self, attribute) if attribute is not None else None
+
     def get_state_filename(self, clip=0):
         return clip_filename(self.name, clip)
         
@@ -219,19 +214,13 @@ class SequencerMetro(object):
                     return
             self.locks = dump["locks"]
             self.note = dump["note"]
-            self.pitch = dump[TRACK_NAMES_METRO[0]]
-            self.octave = dump[TRACK_NAMES_METRO[1]]
-            self.velocity = dump[TRACK_NAMES_METRO[2]]
-            self.gate = dump[TRACK_NAMES_METRO[3]]
+            for name, attribute in TRACK_ATTRIBUTES.items():
+                setattr(self, attribute, dump[name])
             # Every stage has at least its bottom pad, and step 1 always plays
             # (reset_index). Clips made from the old init state have a blank
             # first stage: it sounded, but its pads were dark and did nothing.
             if self.gate[0] is False:
                 self.gate[0] = True
-            self.mutes_skips = dump[TRACK_NAMES_METRO[4]]
-            self.lock_scale = dump[TRACK_NAMES_METRO[5]]
-            self.aux_2 = dump[TRACK_NAMES_METRO[6]]
-            self.aux_3 = dump[TRACK_NAMES_METRO[7]]
             self.track_lengths = {}
             for name, length in (dump.get("track_lengths") or {}).items():
                 self.set_track_length(name, length)
@@ -245,14 +234,7 @@ class SequencerMetro(object):
         state = {
             "locks": self.locks,
             "note": self.note,
-            TRACK_NAMES_METRO[0]: self.pitch,
-            TRACK_NAMES_METRO[1]: self.octave,
-            TRACK_NAMES_METRO[2]: self.velocity,
-            TRACK_NAMES_METRO[3]: self.gate,
-            TRACK_NAMES_METRO[4]: self.mutes_skips,
-            TRACK_NAMES_METRO[5]: self.lock_scale,
-            TRACK_NAMES_METRO[6]: self.aux_2,
-            TRACK_NAMES_METRO[7]: self.aux_3,
+            **{name: getattr(self, attribute) for name, attribute in TRACK_ATTRIBUTES.items()},
         }
         # Only shortened tracks, so a clip on full lengths (and the empty
         # init state) is saved as it was before tracks had lengths
@@ -503,61 +485,41 @@ class SequencerMetro(object):
                 return
             for slot_idx, slot in enumerate(instrument.slots):
                 if slot != None:
-                    for device_idx, device in enumerate(instrument.devices[slot_idx]):
-                        for command in enumerate(device.init):
-                            
-                            if command[1]["address"] == slot["address"] and command[1]["value"] == slot["value"]:
-                                # we have the right device
-                                # Now we just need to enum the controls and send the values 
-                                # This needs to go through VISIBLE controls, so that groups don't get shafted
-                                for control_idx, control in lockable_controls(device):
-                                    lock_address = control.address
-                                    lock_value = None
-                                    if self.locks[self.step_index][slot_idx][control_idx] != None:
-                                        lock_value = self.locks[self.step_index][slot_idx][control_idx] 
-                                        if hasattr(control, "value"):
-                                            unlocked = self.remember_unlocked(control)   # (before the lock and its echo)
-                                            lock_offset = lock_value - unlocked
-                                            value_after_scale = lock_offset * lock_scale_value + unlocked
-                                            
-                                            if lock_value != None and lock_address != None:
-                                                self.play_lock(control, value_after_scale, instrument)
-                                            elif lock_value != None and control.name == "Switch":
-                                                    control.update_value_lock(value_after_scale)
-                                            
-                                                
-                                    else:
-                                        lock_value = 0
-                # This elif branch is for slots that have only one device and therefore
-                # don't have the device address/val in the init
+                    # The device the slot shows: the one whose init message
+                    # matches the slot's
+                    for device in instrument.devices[slot_idx]:
+                        if any(
+                            command["address"] == slot["address"] and command["value"] == slot["value"]
+                            for command in device.init
+                        ):
+                            self._play_device_locks(device, slot_idx, lock_scale_value, instrument)
+                # A slot with only one device has no device address/value
+                # in its init: it is always shown
                 elif slot_idx in getattr(instrument.engine, "always_shown_slots", (2, 3, 4)):
-                    for device_idx, device in enumerate(instrument.devices[slot_idx]):
-                        # we have the right device
-                        # Now we just need to enum the controls and send the values 
-                        # Visible controls so we don't ommit groups
-                        for control_idx, control in lockable_controls(device):
-                            lock_address = control.address
-                            lock_value = None
-                            if self.locks[self.step_index][slot_idx][control_idx] != None:
-                                lock_value = self.locks[self.step_index][slot_idx][control_idx] 
-                                if hasattr(control, "value"):
-                                    unlocked = self.remember_unlocked(control)   # (before the lock and its echo)
-                                    lock_offset = lock_value - unlocked
-                                    value_after_scale = lock_offset * lock_scale_value + unlocked
-                                    
-                                    if lock_value != None and lock_address != None:
-                                        self.play_lock(control, value_after_scale, instrument)
-                                    elif lock_value != None and control.name == "Switch":
-                                            control.update_value_lock(value_after_scale)
-                                    
-                            else:
-                                lock_value = 0
-
+                    for device in instrument.devices[slot_idx]:
+                        self._play_device_locks(device, slot_idx, lock_scale_value, instrument)
 
         except Exception as e:
             print("Error in evaluate_and_play_notes")
             traceback.print_exc()
 
+
+    def _play_device_locks(self, device, slot_idx, lock_scale_value, instrument):
+        """Send ``device``'s p-locks on the current step (it's in slot
+        ``slot_idx``), each scaled by the lock-scale track from the knob's own
+        value towards the lock. Across all of the device's pages, so groups
+        that aren't showing keep their locks."""
+        step_locks = self.locks[self.step_index][slot_idx]
+        for control_idx, control in lockable_controls(device):
+            lock_value = step_locks[control_idx]
+            if lock_value is None or not hasattr(control, "value"):
+                continue
+            unlocked = self.remember_unlocked(control)   # (before the lock and its echo)
+            value_after_scale = (lock_value - unlocked) * lock_scale_value + unlocked
+            if control.address is not None:
+                self.play_lock(control, value_after_scale, instrument)
+            elif control.name == "Switch":
+                control.update_value_lock(value_after_scale)
 
     def step_has_locks(self, index):
         """Whether any device has a p-lock on step ``index``."""
@@ -616,46 +578,16 @@ class SequencerMetro(object):
         self.held_lock_scale = 0 if scale == 0 else scale / 7
         return self.held_lock_scale
 
-    def get_track(self, lane):
-        if lane == TRACK_NAMES_METRO[0]:
-            return self.pitch
-        elif lane == TRACK_NAMES_METRO[1]:
-            return self.octave
-        elif lane == TRACK_NAMES_METRO[2]:
-            return self.velocity
-        elif lane == TRACK_NAMES_METRO[3]:
-            return self.gate
-        elif lane == TRACK_NAMES_METRO[4]:
-            return self.mutes_skips
-        elif lane == TRACK_NAMES_METRO[5]:
-            return self.lock_scale
-        elif lane == TRACK_NAMES_METRO[6]:
-            return self.aux_2
-        elif lane == TRACK_NAMES_METRO[7]:
-            return self.aux_3
-
     def set_states(self, lane, values):
         for index, value in enumerate(values):
             self.set_state(lane, index, value)
 
     def set_state(self, lane, index, value):
-        lane = lane[0]
-        if lane == TRACK_NAMES_METRO[0]:
-            self.pitch[index] = value
-        elif lane == TRACK_NAMES_METRO[1]:
-            self.octave[index] = value
-        elif lane == TRACK_NAMES_METRO[2]:
-            self.velocity[index] = value
-        elif lane == TRACK_NAMES_METRO[3]:
-            self.gate[index] = value
-        elif lane == TRACK_NAMES_METRO[4]:
-            self.mutes_skips[index] = value
-        elif lane == TRACK_NAMES_METRO[5]:
-            self.lock_scale[index] = value
-        elif lane == TRACK_NAMES_METRO[6]:
-            self.aux_2[index] = value
-        elif lane == TRACK_NAMES_METRO[7]:
-            self.aux_3[index] = value
+        """Set step ``index`` of track ``lane[0]`` (the lane comes wrapped
+        in a list) to ``value``; an unknown track is ignored."""
+        track = self.get_track_by_name(lane[0])
+        if track is not None:
+            track[index] = value
 
     def set_lock_state(self, index, parameter_idx, value):
         device = self.app.osc_mode.get_current_instrument_device()
