@@ -664,9 +664,7 @@ class MetroSequencerMode(MelodicMode):
                 exception_type, exception_object, exception_traceback = sys.exc_info()
                 filename = os.path.split(exception_traceback.tb_frame.f_code.co_filename)[1]
 
-                print(
-                    f"{exception_message} {exception_type} {filename}, Line {exception_traceback.tb_lineno}"
-                )
+                log.warning(f"{exception_message} {exception_type} {filename}, Line {exception_traceback.tb_lineno}")
 
     # The colour each pad last blinked against (index -> colour or None)
     pad_blink_alts: dict = {}
@@ -748,7 +746,7 @@ class MetroSequencerMode(MelodicMode):
             for x in range(8):
                 seq.set_state(self.selected_track, idx_j * 8 + x, 7 - idx_i)
         except Exception as e:
-            print(f"Exception in on_pad_pressed, {self.selected_track}", e)
+            log.warning('%s %s', f"Exception in on_pad_pressed, {self.selected_track}", e)
 
     def _write_gate_pads(self, seq, seq_pad_state):
         """Every gate pad's state into the gate track (pad row 7 is a stage's
@@ -809,7 +807,7 @@ class MetroSequencerMode(MelodicMode):
             idx_i = idx_ij[0]
             idx_j = idx_ij[1]
         except Exception as e:
-            print("Exception on_pad_pressed, init", e)
+            log.warning('Exception on_pad_pressed, init %s', e)
         # Pitch track
         if self.selected_track == TRACK_NAMES_METRO[0]:
             try:
@@ -829,7 +827,7 @@ class MetroSequencerMode(MelodicMode):
                 for x in range(8):
                     seq.set_state(TRACK_NAMES_METRO[0], idx_j*8 + x, pitch_value)
             except Exception as e:
-                print("Exception in on_pad_pressed, pitch", e)
+                log.warning('Exception in on_pad_pressed, pitch %s', e)
 
         # Gates track
         elif self.selected_track == TRACK_NAMES_METRO[3]:
@@ -883,7 +881,7 @@ class MetroSequencerMode(MelodicMode):
 
                 self._write_gate_pads(seq, seq_pad_state)
             except Exception as e:
-                print("Exception in on_pad_pressed, gate", e)
+                log.warning('Exception in on_pad_pressed, gate %s', e)
         # Skips track 
         elif self.selected_track == TRACK_NAMES_METRO[4]:
             try:
@@ -907,7 +905,7 @@ class MetroSequencerMode(MelodicMode):
                     self.pads_press_time[idx_n] = pressed_at
                     #TODO: call func to show lock here
             except Exception as e:
-                print("Exception in on_pad_pressed, skips", e)
+                log.warning('Exception in on_pad_pressed, skips %s', e)
         
         # One value per stage: octave, velocity, lock scale and the aux
         # tracks (the mute page selects those; their pads used to write into
@@ -1000,7 +998,7 @@ class MetroSequencerMode(MelodicMode):
             try:
                 self.all_track_buttons_off()
             except Exception as e:
-                print(e)
+                log.warning('%s', e)
             self.active_track_button_on()
             self.app.buttons_need_update = True
             self.app.pads_need_update = True
@@ -1047,7 +1045,7 @@ class MetroSequencerMode(MelodicMode):
                     self.show_scale_menu = False
                     self.push.buttons.set_button_color(push2_constants.BUTTON_SCALE, definitions.GRAY_DARK)
             except Exception as e:
-                print("Error in on_button_pressed, metro", e)
+                log.warning('Error in on_button_pressed, metro %s', e)
         else:
             # For the other buttons, refer to the base class
             super().on_button_pressed(button_name)
@@ -1160,11 +1158,10 @@ class MetroSequencerMode(MelodicMode):
                     self.scale_state_dirty = True  # autosaved by the app loop
                     self.update_pads()
             except Exception as e:
-                print(e)
-                traceback.print_exc()
+                log.exception('%s', e)
 
         except Exception as e:
-            traceback.print_exc()
+            log.exception("on_encoder_rotated failed")
             
     def on_encoder_touched(self, encoder_name):
         try:

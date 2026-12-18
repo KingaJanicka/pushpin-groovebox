@@ -180,7 +180,7 @@ def wait_for_first_boot(
 
 def run_first_boot(make_display_process: Callable[[], Any], make_push: Callable[[], Any]) -> None:
     """Show the first-boot page until the Pi restarts, or else start the app."""
-    print("First boot: waiting for the system to finish its setup and restart")
+    logger.info('First boot: waiting for the system to finish its setup and restart')
     display_process = make_display_process()
     display_process.start()
     push = make_push()

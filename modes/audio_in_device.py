@@ -13,7 +13,7 @@ import definitions
 from engine import connectPipewireSourceToPipewireDest
 from engine import disconnectPipewireSourceFromPipewireDest
 import audio_in_state
-from modes.osc_device import OSCDevice
+from modes.osc_device import OSCDevice, log_draw_failure_once
 logger = logging.getLogger("osc_device")
 # logger.setLevel(level=logging.DEBUG)
 from ratelimit import limits
@@ -447,13 +447,14 @@ class AudioInDevice(OSCDevice):
                 offset += 1
         offset = 0
         other_page = (self.page + 1) % 2
-        try:
-            for control in all_controls[other_page]:
-                if offset + 1 <= 8:
-                    control.draw_submenu(ctx, offset)
-                    offset += 1
-        except:
-            pass
+        if other_page < len(all_controls):
+            try:
+                for control in all_controls[other_page]:
+                    if offset + 1 <= 8:
+                        control.draw_submenu(ctx, offset)
+                        offset += 1
+            except Exception:
+                log_draw_failure_once(self, "the other page's controls")
 
     def get_pipewire_config(self):
         for item in self.clients:

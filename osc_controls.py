@@ -1243,7 +1243,7 @@ class OSCControlMenu(object):
         return None
 
     def select(self) -> None:
-        print("Select called")
+        logger.debug('Select called')
         active = self.get_active_menu_item()
         if active is None:
             return

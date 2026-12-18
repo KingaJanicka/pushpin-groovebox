@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import asyncio
 import copy
 import random
@@ -10,6 +11,8 @@ from pythonosc.udp_client import SimpleUDPClient
 from definitions import TRACK_NAMES_METRO
 from sequencer.sequencer_params import INF_STEPS, SequencerParams
 from utilities.atomic_json import write_text_atomic
+
+logger = logging.getLogger(__name__)
 
 # An empty clip: what a clip with no file of its own loads.
 INIT_STATE_FILENAME = "init_state.json"
@@ -228,8 +231,7 @@ class SequencerMetro(object):
 
             self.app.metro_sequencer_mode.update_pads_to_seq_state(self.name)
         except Exception as e:
-            print("Exception in seq load_state")
-            traceback.print_exc()
+            logger.exception('Exception in seq load_state')
 
     def get_state(self):
         state = {
@@ -308,8 +310,7 @@ class SequencerMetro(object):
             write_text_atomic(seq_filename, text)
             self._saved_text[seq_filename] = text
         except Exception as e:
-            print("Exception in seq save_state")
-            traceback.print_exc()
+            logger.exception('Exception in seq save_state')
 
     def delete_state(self, clip):
         """Delete the clip's file and empty the sequence playing it, so the
@@ -501,8 +502,7 @@ class SequencerMetro(object):
                         self._play_device_locks(device, slot_idx, lock_scale_value, instrument)
 
         except Exception as e:
-            print("Error in evaluate_and_play_notes")
-            traceback.print_exc()
+            logger.exception('Error in evaluate_and_play_notes')
 
 
     def _play_device_locks(self, device, slot_idx, lock_scale_value, instrument):

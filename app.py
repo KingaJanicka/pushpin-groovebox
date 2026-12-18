@@ -195,23 +195,24 @@ class PyshaApp(object):
         self.init_midi_out(
             device_name=settings.get("default_midi_out_device_name", None)
         )
-        iso_midi_in_device_name = None
-        # TODO: this is a bodge and should be made to work without the try/except
-        try:
-            for port in iso.get_midi_input_names():
-                if settings.get("default_midi_in_device_name") in port:
-                    iso_midi_in_device_name = port
-                    self.iso_midi_in = iso.MidiInputDevice(device_name=iso_midi_in_device_name)
-                    self.global_timeline = Scheduler(external=True)
-                    self.iso_midi_in.clock_target = self.global_timeline
-                    self.global_timeline.listen()
-            
-            if iso_midi_in_device_name == None:
-                self.global_timeline = Scheduler(self.tempo)
-    
-        except:
-            if iso_midi_in_device_name == None:
-                self.global_timeline = Scheduler(self.tempo)
+        # Follow an external MIDI clock on the MIDI input, if one is set and
+        # there; otherwise (or if that fails) the internal clock
+        self.global_timeline = None
+        clock_input = settings.get("default_midi_in_device_name")
+        if clock_input:
+            try:
+                for port in iso.get_midi_input_names():
+                    if clock_input in port:
+                        self.iso_midi_in = iso.MidiInputDevice(device_name=port)
+                        self.global_timeline = Scheduler(external=True)
+                        self.iso_midi_in.clock_target = self.global_timeline
+                        self.global_timeline.listen()
+            except Exception:
+                logger.warning("Can't follow the MIDI clock from %s: using the internal clock",
+                               clock_input, exc_info=True)
+                self.global_timeline = None
+        if self.global_timeline is None:
+            self.global_timeline = Scheduler(self.tempo)
 
     
     
@@ -490,7 +491,7 @@ class PyshaApp(object):
         try:
             self.set_mode_for_xor_group(self.mute_mode)
         except Exception as e:
-            print(e)
+            logger.warning('%s', e)
 
     def set_preset_selection_mode(self):
         self.set_mode_for_xor_group(self.preset_selection_mode)
@@ -526,7 +527,7 @@ class PyshaApp(object):
             logger.warning("could not save %s: %s", SETTINGS_FILENAME, e)
 
     def init_midi_in(self, device_name=None):
-        print("Configuring MIDI in to {}...".format(device_name))
+        logger.info('Configuring MIDI in to %s...', device_name)
         self.available_midi_in_device_names = [
             name
             for name in mido.get_input_names()  # type: ignore[attr-defined]
@@ -549,17 +550,13 @@ class PyshaApp(object):
                 try:
                     self.midi_in = mido.open_input(full_name)  # type: ignore[attr-defined]
                     self.midi_in.callback = self.midi_in_handler
-                    print('Receiving MIDI in from "{0}"'.format(full_name))
+                    logger.info('Receiving MIDI in from "%s"', full_name)
                 except IOError:
-                    print(
-                        'Could not connect to MIDI input port "{0}"\nAvailable device names:'.format(
-                            full_name
-                        )
-                    )
+                    logger.warning('Could not connect to MIDI input port "%s"\nAvailable device names:', full_name)
                     for name in self.available_midi_in_device_names:
-                        print(" - {0}".format(name))
+                        logger.warning(' - %s', name)
             else:
-                print("No available device name found for {}".format(device_name))
+                logger.info('No available device name found for %s', device_name)
         else:
             if self.midi_in is not None:
                 self.midi_in.callback = None  # Disable current callback (if any)
@@ -567,14 +564,14 @@ class PyshaApp(object):
                 self.midi_in = None
 
         if self.midi_in is None:
-            print("Not receiving from any MIDI input")
+            logger.info('Not receiving from any MIDI input')
 
     def init_midi_out(self, device_name=None):
         """MIDI out isn't opened (self.midi_out stays None); the settings
         page still lists the devices."""
 
     def init_notes_midi_in(self, device_name=None):
-        print("Configuring notes MIDI in to {}...".format(device_name))
+        logger.info('Configuring notes MIDI in to %s...', device_name)
         self.available_midi_in_device_names = [
             name
             for name in mido.get_input_names()  # type: ignore[attr-defined]
@@ -600,17 +597,13 @@ class PyshaApp(object):
                 try:
                     self.notes_midi_in = mido.open_input(full_name)  # type: ignore[attr-defined]
                     self.notes_midi_in.callback = self.notes_midi_in_handler
-                    print('Receiving notes MIDI in from "{0}"'.format(full_name))
+                    logger.info('Receiving notes MIDI in from "%s"', full_name)
                 except IOError:
-                    print(
-                        'Could not connect to notes MIDI input port "{0}"\nAvailable device names:'.format(
-                            full_name
-                        )
-                    )
+                    logger.warning('Could not connect to notes MIDI input port "%s"\nAvailable device names:', full_name)
                     for name in self.available_midi_in_device_names:
-                        print(" - {0}".format(name))
+                        logger.warning(' - %s', name)
             else:
-                print("No available device name found for {}".format(device_name))
+                logger.info('No available device name found for %s', device_name)
         else:
             if self.notes_midi_in is not None:
                 self.notes_midi_in.callback = None  # Disable current callback (if any)
@@ -618,7 +611,7 @@ class PyshaApp(object):
                 self.notes_midi_in = None
 
         if self.notes_midi_in is None:
-            print("Could not configures notes MIDI input")
+            logger.info('Could not configures notes MIDI input')
 
     def set_midi_in_channel(self, channel, wrap=False):
         self.midi_in_channel = channel
@@ -681,8 +674,7 @@ class PyshaApp(object):
             # for patch commands
             self.instruments[instrument_short_name].send_message(address, value)
         except Exception as e:
-            print("Exception in app.py send_osc")
-            traceback.print_exc()
+            logger.exception('Exception in app.py send_osc')
 
     def send_osc_multi(self, commands, instrument_short_name=None):
         for command in commands:
@@ -751,7 +743,7 @@ class PyshaApp(object):
         self.notification_time = time.time()
 
     def init_push(self):
-        print("Configuring Push...")
+        logger.info('Configuring Push...')
         self.push = push2_python.Push2()
         if platform.system() == "Linux":
             # When this app runs in Linux is because it is running on the Raspberrypi
@@ -883,7 +875,7 @@ class PyshaApp(object):
 
 
     async def run_loop(self):
-        print("Loading State ...")
+        logger.info('Loading State ...')
         self.metro_sequencer_mode.load_state()
         # Tracks playing mono2k: their current slot's saved sound
         self.preset_selection_mode.restore_m2k_slots()
@@ -894,7 +886,7 @@ class PyshaApp(object):
 
         # self.osc_mode.load_state()
         
-        print("Pysha is running...")
+        logger.info('Pysha is running...')
         self.finish_startup()
         self.tell_about_update(updater.take_note())      # undone, that is
         asyncio.get_running_loop().call_later(
@@ -943,7 +935,7 @@ class PyshaApp(object):
 
     def on_midi_push_connection_established(self):
         # Do initial configuration of Push
-        print("Doing initial Push config...")
+        logger.info('Doing initial Push config...')
 
         # Force configure MIDI out (in case it wasn't...)
         self.push.configure_midi_out()
@@ -988,7 +980,7 @@ class PyshaApp(object):
                 if stdout:
                     self.pipewire = json.loads(stdout.decode().strip())
                 if stderr:
-                    print(stderr)
+                    logger.info('%s', stderr)
                 return
             except Exception:
                 logger.warning("pw-dump failed (attempt %d of %d), trying again in %s s",
@@ -1044,8 +1036,8 @@ class PyshaApp(object):
                     if pid == self.puredata_process_id:
                         self.volume_client = item
                         self.puredata_client_id = self.volume_client.get("id", None)
-                except:
-                    pass
+                except AttributeError:
+                    pass  # (pw-dump gives some objects a null info or props)
         
         return self.volume_client
 
@@ -1059,8 +1051,8 @@ class PyshaApp(object):
                     client_id = node.get("info", {}).get("props", {}).get("client.id",None)
                     if client_id == self.puredata_client_id:
                         self.volume_node = node
-                except:
-                    pass
+                except AttributeError:
+                    pass  # (pw-dump gives some objects a null info or props)
         return self.volume_node
         
         
@@ -1171,8 +1163,7 @@ def on_encoder_rotated(_, encoder_name, increment):
             if action_performed:
                 break  # If mode took action, stop event propagation
     except NameError as e:
-        print("Error:  {}".format(str(e)))
-        traceback.print_exc()
+        logger.exception('Error:  %s', str(e))
 
 
 @push2_python.on_encoder_touched()
@@ -1184,8 +1175,7 @@ def on_encoder_touched(_, encoder_name):
             if action_performed:
                 break  # If mode took action, stop event propagation
     except NameError as e:
-        print("Error:  {}".format(str(e)))
-        traceback.print_exc()
+        logger.exception('Error:  %s', str(e))
 
 
 @push2_python.on_encoder_released()
@@ -1197,8 +1187,7 @@ def on_encoder_released(_, encoder_name):
             if action_performed:
                 break  # If mode took action, stop event propagation
     except NameError as e:
-        print("Error:  {}".format(str(e)))
-        traceback.print_exc()
+        logger.exception('Error:  %s', str(e))
 
 
 @push2_python.on_pad_pressed()
@@ -1209,8 +1198,7 @@ def on_pad_pressed(_, pad_n, pad_ij, velocity):
             if action_performed:
                 break  # If mode took action, stop event propagation
     except NameError as e:
-        print("Error:  {}".format(str(e)))
-        traceback.print_exc()
+        logger.exception('Error:  %s', str(e))
 
 
 @push2_python.on_pad_released()
@@ -1221,8 +1209,7 @@ def on_pad_released(_, pad_n, pad_ij, velocity):
             if action_performed:
                 break  # If mode took action, stop event propagation
     except NameError as e:
-        print("Error:  {}".format(str(e)))
-        traceback.print_exc()
+        logger.exception('Error:  %s', str(e))
 
 
 @push2_python.on_pad_aftertouch()
@@ -1233,8 +1220,7 @@ def on_pad_aftertouch(_, pad_n, pad_ij, velocity):
             if action_performed:
                 break  # If mode took action, stop event propagation
     except NameError as e:
-        print("Error:  {}".format(str(e)))
-        traceback.print_exc()
+        logger.exception('Error:  %s', str(e))
 
 
 @push2_python.on_button_pressed()
@@ -1246,8 +1232,7 @@ def on_button_pressed(_, name):
             if action_performed:
                 break  # If mode took action, stop event propagation
     except NameError as e:
-        print("Error:  {}".format(str(e)))
-        traceback.print_exc()
+        logger.exception('Error:  %s', str(e))
 
 
 @push2_python.on_button_released()
@@ -1260,8 +1245,7 @@ def on_button_released(_, name):
         # After the modes: a Shift release can still see whether Shift was used
         app.note_shift(name, False)
     except NameError as e:
-        print("Error:  {}".format(str(e)))
-        traceback.print_exc()
+        logger.exception('Error:  %s', str(e))
 
 
 @push2_python.on_touchstrip()
@@ -1272,8 +1256,7 @@ def on_touchstrip(_, value):
             if action_performed:
                 break  # If mode took action, stop event propagation
     except NameError as e:
-        print("Error:  {}".format(str(e)))
-        traceback.print_exc()
+        logger.exception('Error:  %s', str(e))
 
 
 @push2_python.on_sustain_pedal()
@@ -1284,8 +1267,7 @@ def on_sustain_pedal(_, sustain_on):
             if action_performed:
                 break  # If mode took action, stop event propagation
     except NameError as e:
-        print("Error:  {}".format(str(e)))
-        traceback.print_exc()
+        logger.exception('Error:  %s', str(e))
 
 
 midi_connected_received_before_app = False
@@ -1334,7 +1316,7 @@ async def main():
     # And the master bus, for the same reason
     await app.start_master_bus()
 
-    print("Initialising Pipewire support...")
+    logger.info('Initialising Pipewire support...')
     app.startup_stage("Connecting audio", 0.6)
     await asyncio.sleep(2)
     await app.get_pipewire_config()
@@ -1376,6 +1358,8 @@ async def main():
 
 # Run app main loop
 if __name__ == "__main__":
+    # Every module's messages to stderr (the journal under systemd), from INFO up
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     # systemd stops the service with SIGTERM: exit through the same path as Ctrl-C
     shutdown.install_sigterm_handler()
     # The sequencer clock thread gets the GIL within ~1 ms of waking, not 5 ms
@@ -1386,7 +1370,7 @@ if __name__ == "__main__":
         app = PyshaApp(show_startup_screen=True)
         if midi_connected_received_before_app:
             # App received the "on_midi_connected" call before it was initialized. Do it now!
-            print("Missed MIDI initialization call, doing it now...")
+            logger.info('Missed MIDI initialization call, doing it now...')
             app.on_midi_push_connection_established()
 
         asyncio.run(main())
@@ -1394,10 +1378,10 @@ if __name__ == "__main__":
         # Say why, then really exit, so that systemd starts the app again.
         # push2_python's timer thread otherwise keeps the process alive: lit
         # pads, a blank display, and nothing that answers.
-        traceback.print_exc()
+        logger.exception("Pushpin stopped on an error")
         shutdown.exit_after_crash()
     except KeyboardInterrupt:
-        print("Exiting Pysha...")
+        logger.info('Exiting Pysha...')
         # Keep each track's sequence (in the clip it's on) and the SCALE page
         if "app" in globals():
             shutdown.save_on_exit(app)
@@ -1409,13 +1393,9 @@ if __name__ == "__main__":
             app.osc_mode.close_transports()
     
             # cancel all tasks in the event loop    
-            tasks = asyncio.all_tasks()
-            for task in tasks:
-                try:
-                    task.cancel()
-                except:
-                    pass
-        except:
-            pass
+            for task in asyncio.all_tasks():
+                task.cancel()
+        except Exception:
+            logger.exception("could not stop everything cleanly")
         
         

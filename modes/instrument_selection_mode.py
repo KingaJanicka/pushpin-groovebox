@@ -1,3 +1,4 @@
+import logging
 import definitions
 import push2_python
 import os
@@ -5,6 +6,8 @@ import json
 
 from user_interface.display_utils import show_text
 from controllers import push2_constants
+
+logger = logging.getLogger(__name__)
 
 
 class InstrumentSelectionMode(definitions.PyshaMode):
@@ -69,7 +72,7 @@ class InstrumentSelectionMode(definitions.PyshaMode):
                         "instrument_index": instrument_data.get("instrument_index", None)
                     }
                 )
-            print("Created {0} instruments!".format(len(self.instruments_info)))
+            logger.info('Created %s instruments!', len(self.instruments_info))
 
     def get_settings_to_save(self):
         return {}
@@ -148,7 +151,7 @@ class InstrumentSelectionMode(definitions.PyshaMode):
             self.app.preset_selection_mode.new_instrument_selected()
             self.app.metro_sequencer_mode.new_instrument_selected()
         except AttributeError as e:
-            print("ATTRIBUTE ERROR", e)
+            logger.warning('ATTRIBUTE ERROR %s', e)
             # Might fail if MIDICCMode/PresetSelectionMode/PyramidTrackTriggeringMode not initialized
             pass
 

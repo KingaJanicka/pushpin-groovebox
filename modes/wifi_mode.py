@@ -9,6 +9,7 @@ time, and the buttons that start one do nothing until it's done.
 """
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from typing import Any, Callable
@@ -19,6 +20,8 @@ import definitions
 import wifi
 from modes.rename_mode import PASSWORD_KEYBOARD
 from user_interface.display_utils import draw_text_at, show_title
+
+logger = logging.getLogger(__name__)
 
 B = push2_python.constants
 ROWS = 5                          # list rows on the display
@@ -72,7 +75,7 @@ class WifiMode(definitions.PyshaMode):
             except wifi.WifiError as e:
                 self.message = str(e)
             except Exception as e:
-                print("Wi-Fi menu:", repr(e))
+                logger.warning('Wi-Fi menu: %s', repr(e))
                 self.message = "That didn't work"
 
         self._thread = threading.Thread(target=run, name="Wifi", daemon=True)

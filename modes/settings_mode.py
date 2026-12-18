@@ -1,3 +1,4 @@
+import logging
 import definitions
 import push2_python.constants
 import time
@@ -9,6 +10,8 @@ import traceback
 import shutdown
 import updater
 from user_interface.display_utils import show_title, show_value, draw_text_at
+
+logger = logging.getLogger(__name__)
 
 
 class SettingsMode(definitions.PyshaMode):
@@ -787,7 +790,7 @@ def restart_program():
         for handler in p.get_open_files() + p.connections():  # type: ignore[attr-defined]
             os.close(handler.fd)
     except Exception as e:
-        traceback.print_exc()
+        logger.exception("restart_program failed")
     python = sys.executable
     os.execl(python, python, *sys.argv)
 
@@ -816,11 +819,11 @@ async def finish_sw_update(mode, update):
     try:
         update.switch()
     except Exception as e:
-        traceback.print_exc()
+        logger.exception("finish_sw_update failed")
         mode.update_button.say(str(e) if isinstance(e, updater.UpdateError)
                                else "The update failed. The old version is back")
         return
-    print(f"Updated to {update.new}, restarting")
+    logger.info(f"Updated to {update.new}, restarting")
     if os.environ.get("INVOCATION_ID"):
         # Run by systemd: it stops the synths too, then starts the new version
         shutdown.exit_after_crash()

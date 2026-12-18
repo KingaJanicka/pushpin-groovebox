@@ -66,13 +66,11 @@ class ClipSelectionMode(definitions.PyshaMode):
         self.app.buttons_need_update = True
         self.app.pads_need_update = True
         # self.save_all_presets_to_state()
-        try:
-            for idx, instrument_shortname in enumerate(self.app.instruments):
-                instrument = self.app.instruments[instrument_shortname]
-
+        for instrument_shortname, instrument in self.app.instruments.items():
+            try:
                 instrument.update_current_devices()
-        except Exception as e:
-            pass
+            except Exception:
+                log.exception("could not refresh %s's devices", instrument_shortname)
 
     def update_buttons(self):
         # One page of clips: nothing to page through

@@ -151,20 +151,17 @@ class ModMatrixDevice(definitions.PyshaMode):
 
                     # Update existing mapping
                     if round(current_mapping[2], 4) != round(new_mapping[2], 4):
-                        print("Updated mapping")
-                        print(self.mod_matrix_mappings[idx])
+                        logger.debug('Updated mapping')
+                        logger.debug('%s', self.mod_matrix_mappings[idx])
                         self.mod_matrix_mappings[idx] = new_mapping
-                        print(self.mod_matrix_mappings[idx])
+                        logger.debug('%s', self.mod_matrix_mappings[idx])
                         # current_mapping = new_mapping
                         return
 
                     # Remove a mapping when surge sends 0 depth
                     elif float(depth) == float(0.0):
-                        try:
-                            # print("removed mapping")
+                        if current_mapping in self.mod_matrix_mappings:
                             self.mod_matrix_mappings.remove(current_mapping)
-                        except:
-                            pass
                         return
             
             # Adds a new mod matrix mapping if one doesn't already exist
@@ -236,11 +233,8 @@ class ModMatrixDevice(definitions.PyshaMode):
         devices = self.app.osc_mode.get_current_instrument_devices()
         for device in devices:
             for control in device.controls:
-                try:
-                    if control.address == search:
-                        return control.label
-                except:
-                    pass
+                if getattr(control, "address", None) == search:
+                    return control.label
 
         return EMPTY_STRING
 
@@ -489,8 +483,8 @@ class ModMatrixDevice(definitions.PyshaMode):
         selected_entry = False
         try:
             selected_entry = self.mod_matrix_mappings[int(visible_controls[7])]
-        except:
-            pass
+        except (IndexError, TypeError, ValueError):
+            pass  # no mapping under the scroll knob
         if not selected_entry:
             return
 
