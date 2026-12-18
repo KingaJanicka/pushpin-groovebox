@@ -146,13 +146,12 @@ class InstrumentSelectionMode(definitions.PyshaMode):
         self.app.steps_held = []
 
         try:
-            # self.app.midi_cc_mode.new_instrument_selected()
             self.app.osc_mode.new_instrument_selected()
             self.app.preset_selection_mode.new_instrument_selected()
             self.app.metro_sequencer_mode.new_instrument_selected()
         except AttributeError as e:
             logger.warning('ATTRIBUTE ERROR %s', e)
-            # Might fail if MIDICCMode/PresetSelectionMode/PyramidTrackTriggeringMode not initialized
+            # Might fail if PresetSelectionMode or MetroSequencerMode is not initialized yet
             pass
 
     def activate(self):

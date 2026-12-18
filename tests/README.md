@@ -47,7 +47,6 @@ minimal state each method needs.
 | MuteMode | test_mute_mode.py |
 | PresetSelectionMode | test_preset_selection_mode.py |
 | ClipSelectionMode | test_clip_selection_mode.py |
-| MIDICCMode | test_midi_cc_mode.py |
 | OSCMode | test_osc_mode.py |
 | MetroSequencerMode | test_metro_sequencer_mode.py |
 | Saving sequences (per clip) and the SCALE page | test_seq_state_saving.py |

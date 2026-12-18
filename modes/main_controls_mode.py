@@ -200,9 +200,6 @@ class MainControlsMode(definitions.PyshaMode):
                 self.app.toggle_menu_mode()
                 self.app.buttons_need_update = True
             return True
-    
-        elif button_name == SESSION_BUTTON:
-            return True
 
     def on_button_released(self, button_name):
         if button_name == BROWSE_BUTTON:
