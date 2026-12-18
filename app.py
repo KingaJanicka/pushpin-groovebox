@@ -381,66 +381,34 @@ class PyshaApp(object):
             self.mixer_mode.activate()
         self.buttons_need_update = True
 
+    def _toggle_pad_page(self, page, close_first):
+        """Open ``page`` (the preset or the clip page), or close it and go back
+        to the sequencer and the device pages. Opening closes the menu, the
+        device pages and then ``close_first``, in that order."""
+        if self.is_mode_active(page):
+            self.active_modes = [m for m in self.active_modes if m != page] + [self.osc_mode]
+            page.deactivate()
+            self.metro_sequencer_mode.activate()
+            self.osc_mode.activate()
+        else:
+            self.active_modes = [
+                m for m in self.active_modes if m != self.menu_mode and m != self.osc_mode
+            ] + [page]
+            self.menu_mode.deactivate()
+            self.osc_mode.deactivate()
+            for mode in close_first:
+                mode.deactivate()
+            page.activate()
+
     def toggle_preset_selection_mode(self):
+        self._toggle_pad_page(
+            self.preset_selection_mode, [self.metro_sequencer_mode, self.clip_selection_mode]
+        )
 
-        if self.is_mode_active(self.preset_selection_mode):
-            # Deactivate (replace ddrm tone selector mode by midi cc and instrument selection mode)
-            new_active_modes = []
-            for mode in self.active_modes:
-                if mode != self.preset_selection_mode:
-                    new_active_modes.append(mode)
-            new_active_modes.append(self.osc_mode)
-            # new_active_modes.append(previous_mode)
-            self.active_modes = new_active_modes
-            self.preset_selection_mode.deactivate()
-            self.metro_sequencer_mode.activate()
-            self.osc_mode.activate()
-        else:
-            # Activate (replace midi cc and instrument selection mode by ddrm tone selector mode)
-            # self.previously_active_mode_for_xor_group = self.active_modes[-1]
-            new_active_modes = []
-            for mode in self.active_modes:
-                if mode != self.menu_mode and mode != self.osc_mode:
-                    new_active_modes.append(mode)
-            new_active_modes.append(self.preset_selection_mode)
-            self.active_modes = new_active_modes
-            self.menu_mode.deactivate()
-            self.osc_mode.deactivate()
-            self.metro_sequencer_mode.deactivate()
-            self.clip_selection_mode.deactivate()
-            self.preset_selection_mode.activate()
-            # print(self.active_modes, "active modes")
-            
     def toggle_clip_selection_mode(self):
-
-        if self.is_mode_active(self.clip_selection_mode):
-            # Deactivate (replace ddrm tone selector mode by midi cc and instrument selection mode)
-            new_active_modes = []
-            for mode in self.active_modes:
-                if mode != self.clip_selection_mode:
-                    new_active_modes.append(mode)
-            new_active_modes.append(self.osc_mode)
-            # new_active_modes.append(previous_mode)
-            self.active_modes = new_active_modes
-            self.clip_selection_mode.deactivate()
-            self.metro_sequencer_mode.activate()
-            self.osc_mode.activate()
-        else:
-            # Activate (replace midi cc and instrument selection mode by ddrm tone selector mode)
-            # self.previously_active_mode_for_xor_group = self.active_modes[-1]
-            new_active_modes = []
-            for mode in self.active_modes:
-                if mode != self.menu_mode and mode != self.osc_mode:
-                    new_active_modes.append(mode)
-            new_active_modes.append(self.clip_selection_mode)
-            self.active_modes = new_active_modes
-            self.menu_mode.deactivate()
-            self.osc_mode.deactivate()
-            self.preset_selection_mode.deactivate()
-            self.metro_sequencer_mode.deactivate()
-            self.clip_selection_mode.activate()
-            # print(self.active_modes, "active modes")
-
+        self._toggle_pad_page(
+            self.clip_selection_mode, [self.preset_selection_mode, self.metro_sequencer_mode]
+        )
 
     def set_mode_for_xor_group(self, mode_to_set):
         """This activates the mode_to_set, but makes sure that if any other modes are currently activated

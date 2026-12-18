@@ -62,7 +62,5 @@ def test_gate_mute_uses_correct_track_name(mute):
 
 
 def test_play_button_toggles_transport(mute, app):
-    app.metro_sequencer_mode.sequencer_is_playing = False
     mute.on_button_pressed(push2_python.constants.BUTTON_PLAY)
-    app.metro_sequencer_mode.start_timeline.assert_called_once()
-    assert app.metro_sequencer_mode.sequencer_is_playing is True
+    app.metro_sequencer_mode.toggle_playback.assert_called_once()

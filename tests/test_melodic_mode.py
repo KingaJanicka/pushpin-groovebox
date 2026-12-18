@@ -256,14 +256,9 @@ def test_accent_button_toggles_fixed_velocity(melodic):
 
 
 def test_play_button_starts_and_stops_transport(melodic, app):
-    app.metro_sequencer_mode.sequencer_is_playing = False
     melodic.on_button_pressed(push2_python.constants.BUTTON_PLAY)
-    assert app.metro_sequencer_mode.start_timeline.called
-    assert app.metro_sequencer_mode.sequencer_is_playing is True
-
     melodic.on_button_pressed(push2_python.constants.BUTTON_PLAY)
-    assert app.metro_sequencer_mode.stop_timeline.called
-    assert app.metro_sequencer_mode.sequencer_is_playing is False
+    assert app.metro_sequencer_mode.toggle_playback.call_count == 2
 
 
 # --------------------------------------------------------------------------- #

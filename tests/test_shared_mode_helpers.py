@@ -51,3 +51,33 @@ def test_no_mode_has_its_own_copy(module, cls):
                    "get_all_distinct_instrument_short_names_helper",
                    "get_current_instrument_color_helper"):
         assert helper not in vars(mode), helper
+
+
+# --- issue 210: one play/stop toggle ------------------------------------------------------
+
+def test_play_starts_then_stops_the_sequencer(app, mocker):
+    from modes.metro_sequencer_mode import MetroSequencerMode
+    mocker.patch.object(MetroSequencerMode, "initialize")
+    metro = MetroSequencerMode(app, settings=None, send_osc_func=app.send_osc)
+    metro.global_timeline = MagicMock()
+    metro.sequencer_is_playing = False
+
+    metro.toggle_playback()
+    metro.global_timeline.background.assert_called_once()
+    assert metro.sequencer_is_playing is True
+
+    metro.toggle_playback()
+    metro.global_timeline.stop.assert_called_once()
+    assert metro.sequencer_is_playing is False
+
+
+def test_play_on_the_sequencer_page_toggles_too(app, mocker):
+    import push2_python.constants
+    from modes.metro_sequencer_mode import MetroSequencerMode
+    mocker.patch.object(MetroSequencerMode, "initialize")
+    metro = MetroSequencerMode(app, settings=None, send_osc_func=app.send_osc)
+    metro.toggle_playback = MagicMock()
+    metro.steps_held = []
+    metro.instrument_sequencers = {app.instrument_selection_mode.get_current_instrument_short_name(): MagicMock()}
+    metro.on_button_pressed(push2_python.constants.BUTTON_PLAY)
+    metro.toggle_playback.assert_called_once()

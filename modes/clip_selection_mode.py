@@ -14,121 +14,22 @@ class ClipSelectionMode(definitions.PyshaMode):
 
     xor_group = "pads"
 
-    presets = {}
-    presets_filename = "presets.json"
     clips = []
     last_pad_in_column_pressed = {}
-    pad_quick_press_time = 0.400
-    current_page = 0
-    patches = {}
-    state = [0] * 8
-    patches_dicts = []
-    current_address = None
 
     def initialize(self, settings=None):
-        self.clips = [
-            [False, False, False, False, False, False, False, False],
-            [False, False, False, False, False, False, False, False],
-            [False, False, False, False, False, False, False, False],
-            [False, False, False, False, False, False, False, False],
-            [False, False, False, False, False, False, False, False],
-            [False, False, False, False, False, False, False, False],
-            [False, False, False, False, False, False, False, False],
-            [False, False, False, False, False, False, False, False],
-        ]
+        self.clips = [[False] * 8 for _ in range(8)]
         for idx, instrument_short_name in enumerate(
             self.get_all_distinct_instrument_short_names_helper()
         ):
             self.last_pad_in_column_pressed[instrument_short_name] = (0, idx)
 
-    def create_dict_from_paths(self, arr):
-        d = dict()
-        for path in arr:
-            parent = d
-            for dir in path.split("/"):
-                filename_arr = dir.split(".")
-                filename = filename_arr[0]
-                if dir not in parent:
-                    if dir.endswith(".fxp"):
-                        parent[filename] = path
-                    else:
-                        parent[filename] = dict()
-                parent = parent[filename]
-
-        return d
-
     def new_instrument_selected(self):
-        self.current_page = 0
-        # self.save_all_presets_to_state()
         self.app.pads_need_update = True
         self.app.buttons_need_update = True
 
     def should_be_enabled(self):
         return True
-
-    def get_current_page(self):
-        return self.current_page
-
-    def get_num_banks(self):
-        # Returns the number of available banks of the selected instrument
-        return self.app.instrument_selection_mode.get_current_instrument_info()[
-            "n_banks"
-        ]
-
-    def get_bank_names(self):
-        # Returns list of bank names
-        return self.app.instrument_selection_mode.get_current_instrument_info()[
-            "bank_names"
-        ]
-
-    def get_num_pages(self):
-        # Returns the number of available preset pages per instrument (2 per bank)
-        return self.get_num_banks() * 2
-
-    def next_page(self):
-        if self.current_page < self.get_num_pages() - 1:
-            self.current_page += 1
-        else:
-            self.current_page = self.get_num_pages() - 1
-        self.app.pads_need_update = True
-        self.app.buttons_need_update = True
-        self.notify_status_in_display()
-
-    def prev_page(self):
-        if self.current_page > 0:
-            self.current_page -= 1
-        else:
-            self.current_page = 0
-        self.app.pads_need_update = True
-        self.app.buttons_need_update = True
-        self.notify_status_in_display()
-
-    def has_prev_next_pages(self):
-        has_next = False
-        has_prev = False
-        if self.get_current_page() < self.get_num_pages() - 1:
-            has_next = True
-        if self.get_current_page() > 0:
-            has_prev = True
-        return (has_prev, has_next)
-
-    def pad_ij_to_bank_and_preset_num(self, pad_ij):
-        preset_num = (self.get_current_page() % 2) * 64 + pad_ij[0] * 8 + pad_ij[1]
-        bank_num = self.get_current_page() // 2
-        return (preset_num, bank_num)
-
-    def notify_status_in_display(self):
-        bank_number = self.get_current_page() // 2 + 1
-        bank_names = self.get_bank_names()
-        if bank_names is not None:
-            bank_name = bank_names[bank_number - 1]
-        else:
-            bank_name = bank_number
-        self.app.add_display_notification(
-            "Preset: bank {0}, presets {1}".format(
-                bank_name, "1-64" if self.get_current_page() % 2 == 0 else "65-128"
-            )
-        )
 
     def list_clips(self):
         """Which clips have a saved file: clips[clip][column]. Asks for each
@@ -174,23 +75,9 @@ class ClipSelectionMode(definitions.PyshaMode):
             pass
 
     def update_buttons(self):
-        show_prev, show_next = self.has_prev_next_pages()
-        if show_prev:
-            self.push.buttons.set_button_color(
-                push2_python.constants.BUTTON_LEFT, definitions.WHITE
-            )
-        else:
-            self.push.buttons.set_button_color(
-                push2_python.constants.BUTTON_LEFT, definitions.BLACK
-            )
-        if show_next:
-            self.push.buttons.set_button_color(
-                push2_python.constants.BUTTON_RIGHT, definitions.WHITE
-            )
-        else:
-            self.push.buttons.set_button_color(
-                push2_python.constants.BUTTON_RIGHT, definitions.BLACK
-            )
+        # One page of clips: nothing to page through
+        self.push.buttons.set_button_color(push2_python.constants.BUTTON_LEFT, definitions.BLACK)
+        self.push.buttons.set_button_color(push2_python.constants.BUTTON_RIGHT, definitions.BLACK)
 
     def update_pads(self):
         instrument_short_name = (
@@ -245,27 +132,11 @@ class ClipSelectionMode(definitions.PyshaMode):
         return True  # Prevent other modes to get this event
 
     def on_button_pressed(self, button_name):
-        if button_name in [
-            push2_python.constants.BUTTON_LEFT,
-            push2_python.constants.BUTTON_RIGHT,
-        ]:
-            show_prev, show_next = self.has_prev_next_pages()
-            if button_name == push2_python.constants.BUTTON_LEFT and show_prev:
-                self.prev_page()
-            elif button_name == push2_python.constants.BUTTON_RIGHT and show_next:
-                self.next_page()
-            return True
-
+        if button_name in (push2_python.constants.BUTTON_LEFT, push2_python.constants.BUTTON_RIGHT):
+            return True  # (one page of clips: nothing to page through)
 
         elif button_name == push2_python.constants.BUTTON_PLAY:
-            metro = self.app.metro_sequencer_mode
-            if metro.sequencer_is_playing == False:
-                metro.start_timeline()
-                metro.sequencer_is_playing = True
-
-            elif metro.sequencer_is_playing == True:
-                metro.stop_timeline()
-                metro.sequencer_is_playing = False
+            self.app.metro_sequencer_mode.toggle_playback()
 
         elif button_name == push2_python.constants.BUTTON_DELETE:
             instrument_short_name = (

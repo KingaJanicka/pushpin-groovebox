@@ -14,8 +14,6 @@ from modes.clip_selection_mode import ClipSelectionMode
 def clip(app, mocker):
     mocker.patch.object(ClipSelectionMode, "initialize")
     mode = ClipSelectionMode(app, settings=None)
-    mode.current_page = 0
-    mode.state = [0] * 8
     return mode
 
 
@@ -32,36 +30,9 @@ def test_list_clips_builds_8x8_boolean_grid(clip):
     assert all(isinstance(cell, bool) for row in clip.clips for cell in row)
 
 
-def test_num_pages_and_navigation(clip, app):
-    assert clip.get_num_pages() == 2
-    clip.current_page = 0
-    clip.next_page()
-    assert clip.current_page == 1
-    clip.prev_page()
-    assert clip.current_page == 0
-
-
-def test_pad_ij_to_bank_and_preset_num(clip):
-    clip.current_page = 0
-    assert clip.pad_ij_to_bank_and_preset_num((2, 3)) == (19, 0)
-
-
-def test_has_prev_next_pages(clip):
-    clip.current_page = 0
-    assert clip.has_prev_next_pages() == (False, True)
-
-
-def test_right_button_navigates(clip):
-    clip.current_page = 0
-    assert clip.on_button_pressed(push2_python.constants.BUTTON_RIGHT) is True
-    assert clip.current_page == 1
-
-
 def test_play_button_toggles_transport(clip, app):
-    app.metro_sequencer_mode.sequencer_is_playing = False
     clip.on_button_pressed(push2_python.constants.BUTTON_PLAY)
-    app.metro_sequencer_mode.start_timeline.assert_called_once()
-    assert app.metro_sequencer_mode.sequencer_is_playing is True
+    app.metro_sequencer_mode.toggle_playback.assert_called_once()
 
 
 # --- issue 194: which clips exist ------------------------------------------------
@@ -99,3 +70,11 @@ def test_the_clip_page_and_the_sequencer_agree_on_file_names():
     seq = SequencerMetro.__new__(SequencerMetro)
     seq.name = "Pushpin 4"
     assert seq.get_state_filename(clip=6) == clip_filename("Pushpin 4", 6)
+
+
+def test_left_and_right_do_nothing_here_and_stay_dark(clip, app):
+    for button in (push2_python.constants.BUTTON_LEFT, push2_python.constants.BUTTON_RIGHT):
+        assert clip.on_button_pressed(button) is True
+    clip.update_buttons()
+    lit = {c.args[0]: c.args[1] for c in app.push.buttons.set_button_color.call_args_list}
+    assert lit[push2_python.constants.BUTTON_LEFT] == lit[push2_python.constants.BUTTON_RIGHT] == "black"

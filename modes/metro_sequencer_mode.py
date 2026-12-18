@@ -472,6 +472,15 @@ class MetroSequencerMode(MelodicMode):
     def stop_timeline(self):
         self.global_timeline.stop()
 
+    def toggle_playback(self):
+        """PLAY, on whichever page: start the sequencer, or stop it."""
+        if self.sequencer_is_playing:
+            self.stop_timeline()
+            self.sequencer_is_playing = False
+        else:
+            self.start_timeline()
+            self.sequencer_is_playing = True
+
     def activate(self):
         self.disable_controls = False
         self.draw_pads = True
@@ -1150,14 +1159,7 @@ class MetroSequencerMode(MelodicMode):
                 for step in self.steps_held:
                     seq.clear_all_locks_for_step(step%8)
         elif button_name == push2_constants.BUTTON_PLAY:
-            
-            if self.sequencer_is_playing == False:
-                self.start_timeline()
-                self.sequencer_is_playing = True
-
-            elif self.sequencer_is_playing == True:
-                self.stop_timeline()
-                self.sequencer_is_playing = False
+            self.toggle_playback()
         elif button_name == push2_constants.BUTTON_SCALE:
             # self.disable_controls = True if self.show_scale_menu == False else False
             # self.show_scale_menu = True if self.show_scale_menu == False else False

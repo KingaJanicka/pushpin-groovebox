@@ -68,6 +68,5 @@ def test_save_to_current_saves_the_sound_while_a_pad_is_held(presets):
 
 def test_play_is_handled_here(presets):
     mode, _ = presets
-    mode.app.metro_sequencer_mode.sequencer_is_playing = False
     assert mode.on_button_pressed(push2_python.constants.BUTTON_PLAY) is True
-    mode.app.metro_sequencer_mode.start_timeline.assert_called_once()
+    mode.app.metro_sequencer_mode.toggle_playback.assert_called_once()
