@@ -346,20 +346,20 @@ class Engine(ABC):
         nodes = filter(
             lambda x: x["type"] == "PipeWire:Interface:Node", self.app.pipewire.copy()
         )
-        client_id = [None]
+        own_client_ids = [None]
         try:
             for client in clients:
                 if client and self.is_own_client(client):
-                    client_id.append(client["id"])
+                    own_client_ids.append(client["id"])
 
             instrument_nodes = []
             for node in nodes:
-                for id in client_id:
+                for own_client_id in own_client_ids:
                     if (
                         node
-                        and id != None
+                        and own_client_id != None
                         and node.get("info", {}).get("props", {}).get("client.id", None)
-                        == (id)
+                        == (own_client_id)
                     ):
                         instrument_nodes.append(node)
             return instrument_nodes
@@ -669,8 +669,8 @@ class SurgeXTEngine(Engine):
             if item["type"] == "PipeWire:Interface:Client":
                 # print(item.get("info", {}).get("props", {}).get("application.process.id",None), self.puredata_process_id)
                 try:
-                    id = item.get("info", {}).get("props", {}).get("application.process.id",None)
-                    if id == self.puredata_process_id:
+                    pid = item.get("info", {}).get("props", {}).get("application.process.id",None)
+                    if pid == self.puredata_process_id:
                         self.duplex_client = item
                         self.puredata_client_id = self.duplex_client.get("id", None)
                 except:
@@ -683,8 +683,8 @@ class SurgeXTEngine(Engine):
         for node in self.app.pipewire:
             if node["type"] == "PipeWire:Interface:Node":
                 try:
-                    id = node.get("info", {}).get("props", {}).get("client.id",None)
-                    if id == self.puredata_client_id:
+                    client_id = node.get("info", {}).get("props", {}).get("client.id",None)
+                    if client_id == self.puredata_client_id:
                         self.duplex_node = node
                 except:
                     pass

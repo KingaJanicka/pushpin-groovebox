@@ -1040,8 +1040,8 @@ class PyshaApp(object):
             if item["type"] == "PipeWire:Interface:Client":
                 # print(item.get("info", {}).get("props", {}).get("application.process.id",None), self.puredata_process_id)
                 try:
-                    id = item.get("info", {}).get("props", {}).get("application.process.id",None)
-                    if id == self.puredata_process_id:
+                    pid = item.get("info", {}).get("props", {}).get("application.process.id",None)
+                    if pid == self.puredata_process_id:
                         self.volume_client = item
                         self.puredata_client_id = self.volume_client.get("id", None)
                 except:
@@ -1056,8 +1056,8 @@ class PyshaApp(object):
         for node in self.pipewire:
             if node["type"] == "PipeWire:Interface:Node":
                 try:
-                    id = node.get("info", {}).get("props", {}).get("client.id",None)
-                    if id == self.puredata_client_id:
+                    client_id = node.get("info", {}).get("props", {}).get("client.id",None)
+                    if client_id == self.puredata_client_id:
                         self.volume_node = node
                 except:
                     pass

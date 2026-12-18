@@ -19,8 +19,8 @@ EMPTY_STRING = " "
 MOD_QUERY_SECONDS = 0.1
 
 
-def is_in_bounds(list, new_value):
-    return 0 <= new_value < len(list)
+def is_in_bounds(items, new_value):
+    return 0 <= new_value < len(items)
 
 
 class ModMatrixDevice(definitions.PyshaMode):
@@ -497,8 +497,8 @@ class ModMatrixDevice(definitions.PyshaMode):
         devices = self.get_all_mod_matrix_devices()
         # Sets Mod source knobs
         for idx_cat, category in enumerate(self.all_mod_src):
-            for idx_type, type in enumerate(category["values"]):
-                if type["address"] == selected_entry[0]:
+            for idx_type, source in enumerate(category["values"]):
+                if source["address"] == selected_entry[0]:
 
                     visible_controls[self.src_cat_column] = idx_cat
                     visible_controls[self.src_type_column] = idx_type

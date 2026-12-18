@@ -452,11 +452,11 @@ class PresetSelectionMode(definitions.PyshaMode):
         d = dict()
         for path in arr:
             parent = d
-            for dir in path.split("/"):
-                filename_arr = dir.split(".")
+            for part in path.split("/"):
+                filename_arr = part.split(".")
                 filename = filename_arr[0]
-                if dir not in parent:
-                    if dir.endswith(".fxp"):
+                if part not in parent:
+                    if part.endswith(".fxp"):
                         parent[filename] = path
                     else:
                         parent[filename] = dict()

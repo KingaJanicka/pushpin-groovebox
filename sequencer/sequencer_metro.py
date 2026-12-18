@@ -78,6 +78,7 @@ TRACK_ATTRIBUTES = dict(zip(
 
 default_number_of_steps = 64
 LOCKS_PER_DEVICE = 18          # the length of each device's list in self.locks
+DEVICE_SLOTS = 17              # the devices (Surge's slots) a step has locks for
 
 # The gate track's 64 steps are 8 stages (pad columns) of 8 pulses each. Every
 # other track holds one value per stage and can be shorter than the gate track
@@ -148,7 +149,7 @@ class SequencerMetro(object):
         # stores values per step
         for step_idx in range(default_number_of_steps):
             self.locks.append([])
-            for device_idx in range(17):
+            for device_idx in range(DEVICE_SLOTS):
                 self.locks[step_idx].append(
                     [None] * LOCKS_PER_DEVICE
                 )
@@ -195,7 +196,7 @@ class SequencerMetro(object):
 
     def get_track_by_name(self, name):
         """The list of track ``name`` (one of TRACK_NAMES_METRO), or None."""
-        attribute = TRACK_ATTRIBUTES.get(name)
+        attribute = TRACK_ATTRIBUTES.get(name) if isinstance(name, str) else None
         return getattr(self, attribute) if attribute is not None else None
 
     def get_state_filename(self, clip=0):
@@ -578,16 +579,14 @@ class SequencerMetro(object):
         self.held_lock_scale = 0 if scale == 0 else scale / 7
         return self.held_lock_scale
 
-    def set_states(self, lane, values):
-        for index, value in enumerate(values):
-            self.set_state(lane, index, value)
-
-    def set_state(self, lane, index, value):
-        """Set step ``index`` of track ``lane[0]`` (the lane comes wrapped
-        in a list) to ``value``; an unknown track is ignored."""
-        track = self.get_track_by_name(lane[0])
-        if track is not None:
-            track[index] = value
+    def set_state(self, track_name, index, value):
+        """Set step ``index`` of track ``track_name`` (one of TRACK_NAMES_METRO)
+        to ``value``. An unknown name raises: it used to take a one-item list
+        and quietly do nothing when given the name itself."""
+        track = self.get_track_by_name(track_name)
+        if track is None:
+            raise ValueError(f"no sequencer track {track_name!r}")
+        track[index] = value
 
     def set_lock_state(self, index, parameter_idx, value):
         device = self.app.osc_mode.get_current_instrument_device()

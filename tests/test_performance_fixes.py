@@ -71,8 +71,8 @@ def test_setting_steps_leaves_the_note_list_alone(app):
     seq.pitch = [0] * 64
     seq.note = ["as loaded"] * 64
     for index in range(64):
-        seq.set_state(["gate"], index, True)
-    seq.set_state(["pitch"], 3, 1)                  # (1 == True: it became note 64)
+        seq.set_state("gate", index, True)
+    seq.set_state("pitch", 3, 1)                  # (1 == True: it became note 64)
     assert seq.gate == [True] * 64
     assert seq.pitch[3] == 1
     assert seq.note == ["as loaded"] * 64

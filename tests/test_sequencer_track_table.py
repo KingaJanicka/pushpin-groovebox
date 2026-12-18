@@ -43,9 +43,12 @@ def test_get_track_by_name(seq):
 
 def test_set_state_reaches_every_track(seq):
     for name, attribute in zip(TRACK_NAMES_METRO, ATTRIBUTES):
-        seq.set_state([name], 5, "x")
+        seq.set_state(name, 5, "x")
         assert getattr(seq, attribute)[5] == "x"
-    seq.set_state(["nonsense"], 5, "y")                 # ignored, as before
+    with pytest.raises(ValueError):
+        seq.set_state("nonsense", 5, "y")
+    with pytest.raises(ValueError):                     # (the old one-item list form)
+        seq.set_state(["pitch"], 5, "y")
 
 
 def test_the_saved_state_keeps_its_keys_and_order(seq):

@@ -1102,11 +1102,11 @@ class OSCGroup(object):
 
                     self.controls.append(control)
 
-    def get_control(self, id: int | str) -> Any:
-        if isinstance(id, int) and id < len(self.controls):
-            return self.controls[id]
-        elif isinstance(id, str):
-            el = next(x for x in self.controls if x.label == id)
+    def get_control(self, key: int | str) -> Any:
+        if isinstance(key, int) and key < len(self.controls):
+            return self.controls[key]
+        elif isinstance(key, str):
+            el = next(x for x in self.controls if x.label == key)
             if el:
                 return el
 
