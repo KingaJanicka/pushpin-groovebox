@@ -44,7 +44,7 @@ shim being on PATH:
 cd pushpin-groovebox                 # the repo
 pyenv local pushpin                  # or: pyenv activate pushpin
 python -m pytest                     # run the suite
-python -m pytest --cov --cov-report=term-missing
+python -m pytest --cov --cov-report=term-missing   # fails below 80% (.coveragerc)
 ```
 
 The repo doesn't pin an interpreter (no `.python-version`), so without
