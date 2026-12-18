@@ -203,7 +203,7 @@
             "Pulse 1"
           ],
           "controls": {
-            "shift": "Hold and tap a pulse to tie it to the next (green). Hold and press a layer button to mute that layer.",
+            "shift": "Hold and tap a pulse to tie it to the one before (green): the same note is held on, another overlaps it. Hold and press a layer button to mute that layer.",
             "select": "Hold and tap a pad to set the stage's length: that many pulses, counted from the bottom."
           }
         },
