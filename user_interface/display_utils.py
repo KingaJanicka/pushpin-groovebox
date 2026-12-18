@@ -1,3 +1,5 @@
+import logging
+
 import cairo
 import definitions
 import push2_python
@@ -108,3 +110,33 @@ def show_notification(ctx, text, opacity=1.0):
     ctx.show_text(text)
 
     ctx.restore()
+
+
+def scroll_list_labels(items, selected_idx, label, around=2, empty=" "):
+    """The labels of the items from ``around`` before ``selected_idx`` to
+    ``around`` after it: ``label(item)`` for each, ``empty`` past either end
+    (or where label() fails, which is logged)."""
+    count = len(items) if items is not None else 0
+    labels = []
+    for idx in range(selected_idx - around, selected_idx + around + 1):
+        text = None
+        if 0 <= idx < count:
+            try:
+                text = label(items[idx])
+            except Exception:
+                logging.getLogger("display_utils").exception("no label for item %s", idx)
+        labels.append(text or empty)
+    return labels
+
+
+def draw_scroll_list(ctx, column, labels, selected_color, top, selected_height, row_height=15):
+    """A column of ``labels`` (from scroll_list_labels) scrolled to the middle
+    one, which is taller and in ``selected_color``; the rest in white."""
+    middle = len(labels) // 2
+    y = top
+    for n, text in enumerate(labels):
+        selected = n == middle
+        height = selected_height if selected else row_height
+        show_text(ctx, column, y, text, height=height,
+                  font_color=selected_color if selected else definitions.WHITE)
+        y += height
