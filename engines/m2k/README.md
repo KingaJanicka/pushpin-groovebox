@@ -369,6 +369,8 @@ mono2k's own sounds:
   is held: copy its sound, put the copied sound in the held slot, or exchange
   the held slot with the copied one. Between any two tracks playing the same
   engine (Surge tracks have the same buttons).
+- **Resetting.** DELETE puts the track's current slot back to its machine's INIT
+  (Init Saw on a Surge track).
 - **Renaming.** Upper button 3, **Rename**, opens a name editor for the slot's
   user preset: Left/Right move the cursor (Right past the end adds a letter),
   Up/Down change the letter, DELETE removes it, SELECT saves, button 3 again

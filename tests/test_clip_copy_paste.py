@@ -212,3 +212,29 @@ def test_with_two_pads_held_the_last_one_counts(clips):
     assert clips.held_clip == ("INST1", 1)
     clips.deactivate()
     assert clips.held_clip is None and not clips.held_long
+
+
+def test_delete_takes_the_held_clip_not_the_selected_tracks(clips):
+    """INST1 is selected; INST2's clip is the one under the finger."""
+    for track in ("INST1", "INST2"):
+        seq(clips, track).octave[0] = 2
+        seq(clips, track).save_state(clip=0)
+    hold(clips, 0, column=1)
+    assert clips.on_button_pressed(B.BUTTON_DELETE) is True
+    assert octave(clips, 0, "INST2") is None and octave(clips, 0) == 2
+    assert said(clips) == "Deleted INST2 clip 1"
+    release(clips, 0, column=1)
+    clips.on_button_pressed(B.BUTTON_DELETE)                  # no pad held: the selected track's
+    assert octave(clips, 0) is None
+
+
+def test_delete_is_lit_on_the_clip_page_only(clips):
+    def light():
+        return [c.args[1] for c in clips.push.buttons.set_button_color.call_args_list
+                if c.args[0] == B.BUTTON_DELETE][-1]
+    clips.activate()
+    assert light() == "white"
+    clips.update_buttons()
+    assert light() == "white"
+    clips.deactivate()
+    assert light() == "black"

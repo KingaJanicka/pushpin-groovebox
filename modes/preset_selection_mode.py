@@ -407,23 +407,57 @@ class PresetSelectionMode(definitions.PyshaMode):
             if kind == "mono2k":
                 self.m2k_sounds.write(self.m2k_slot_path(name, slot), self.clipboard["sound"])
             else:
-                path = self.surge_slot_path(name, slot) + ".fxp"
-                shutil.copyfile(f"{self.surge_state_folder}/{SURGE_CLIPBOARD}.fxp", path + ".tmp")
-                os.replace(path + ".tmp", path)
-                self._write_audio_in(name, slot, self.clipboard["audio_in"])
+                self._write_surge_slot(
+                    name, slot, f"{self.surge_state_folder}/{SURGE_CLIPBOARD}.fxp", self.clipboard["audio_in"])
         except OSError as e:
             log.warning("could not paste into %s slot %s: %s", name, slot, e)
             self.app.add_display_notification("Couldn't paste the copied sound")
             return
-        self.slot_names(kind, name)[slot] = self.clipboard["name"]
+        self._slot_files_replaced(kind, name, slot, self.clipboard["name"])
+        self.app.add_display_notification(f"Pasted into {name} slot {slot + 1}")
+
+    def reset_slot(self):
+        """DELETE: the current slot back to its default sound: Init Saw on
+        Surge (with nothing routed into Audio In), the machine's INIT on mono2k."""
+        name = self.get_current_instrument_short_name_helper()
+        slot = self.current_slot(name)
+        kind = self.slot_kind(name)
+        self._keep_slot_on_release()
+        if self._swapping:
+            self.app.add_display_notification("Still swapping")
+            return
+        try:
+            if kind == "mono2k":
+                path = self.m2k_slot_path(name, slot)
+                if os.path.isfile(path):
+                    os.remove(path)
+            else:
+                self._write_surge_slot(name, slot, self.DEFAULT_PRESET + ".fxp", None)
+        except OSError as e:
+            log.warning("could not reset %s slot %s: %s", name, slot, e)
+            self.app.add_display_notification("Couldn't reset this slot")
+            return
+        self._slot_files_replaced(kind, name, slot, None if kind == "mono2k" else self.DEFAULT_PRESET)
+        self.app.add_display_notification(f"Reset {name} slot {slot + 1} to the default sound")
+
+    def _write_surge_slot(self, instrument_short_name, slot, patch, audio_in):
+        """Make the slot's files a copy of ``patch`` (an .fxp) and this Audio In routing."""
+        path = self.surge_slot_path(instrument_short_name, slot) + ".fxp"
+        shutil.copyfile(patch, path + ".tmp")
+        os.replace(path + ".tmp", path)
+        self._write_audio_in(instrument_short_name, slot, audio_in)
+
+    def _slot_files_replaced(self, kind, instrument_short_name, slot, preset):
+        """The current slot's files are new: name it after ``preset`` and play it."""
+        self.slot_names(kind, instrument_short_name)[slot] = preset
         self.save_slot_names(kind)
-        self._play_replaced_slot(kind, name, slot)
+        self._play_replaced_slot(kind, instrument_short_name, slot)
         if kind == "surge":
-            self._slot_replaced = True
-            self.app.queue.append(self._refresh_after_replacing([name]))
+            # (with no pad held there's no release to keep from refreshing too)
+            self._slot_replaced = bool(self.app.steps_held)
+            self.app.queue.append(self._refresh_after_replacing([instrument_short_name]))
         self.set_knob_postions()
         self.update_pads()
-        self.app.add_display_notification(f"Pasted into {name} slot {slot + 1}")
 
     def swap_with_copy(self):
         """Upper button 6: exchange the held slot with the slot that was copied."""
@@ -850,6 +884,9 @@ class PresetSelectionMode(definitions.PyshaMode):
         self.push.buttons.set_button_color(
             push2_python.constants.BUTTON_SELECT, definitions.BLACK
         )
+        self.push.buttons.set_button_color(
+            push2_python.constants.BUTTON_DELETE, definitions.BLACK
+        )
         self.app.buttons_need_update = True
         self.app.pads_need_update = True
         self.save_all_presets_to_state()
@@ -879,6 +916,10 @@ class PresetSelectionMode(definitions.PyshaMode):
             )
         self.push.buttons.set_button_color(
             push2_python.constants.BUTTON_SELECT, definitions.WHITE
+        )
+        # Resets the current slot
+        self.push.buttons.set_button_color(
+            push2_python.constants.BUTTON_DELETE, definitions.WHITE
         )
         # Dim, not off: Shift + Master is the master volume here too
         self.push.buttons.set_button_color(
@@ -1384,6 +1425,10 @@ class PresetSelectionMode(definitions.PyshaMode):
             )
             return True
         
+        elif button_name == push2_python.constants.BUTTON_DELETE:
+            self.reset_slot()
+            return True
+
         elif button_name == push2_python.constants.BUTTON_PLAY:
             self.app.metro_sequencer_mode.toggle_playback()
             return True

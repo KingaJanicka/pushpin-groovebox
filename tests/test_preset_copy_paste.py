@@ -274,6 +274,77 @@ def test_select_and_pad_opens_on_that_tracks_own_sound(surge):
     assert surge.presets["T2"][0] == "T2/0"
 
 
+# --- DELETE: the slot back to its default -----------------------------------------
+
+@pytest.fixture
+def init_saw(surge, tmp_path):
+    (tmp_path / "Init Saw.fxp").write_text("init saw")
+    surge.DEFAULT_PRESET = str(tmp_path / "Init Saw")
+    return surge.DEFAULT_PRESET
+
+
+def test_delete_resets_the_current_surge_slot(surge, init_saw):
+    track = surge.app.instruments["T1"]
+    hold(surge, 2)
+    release(surge, 2)
+    with open(surge.audio_in_path("T1", 2), "w") as f:
+        f.write("{}")
+    assert surge.on_button_pressed(B.BUTTON_DELETE) is True
+    assert track.sound == on_disk(surge, "T1", 2) == "init saw"
+    assert surge.presets["T1"][2] == init_saw
+    assert json.load(open(surge.presets_filename))["T1"][2] == init_saw
+    assert not os.path.isfile(surge.audio_in_path("T1", 2))
+    assert on_disk(surge, "T1", 3) == "T1 sound 3" and surge.presets["T1"][3] == "T1/3"
+    run_queue(surge)
+    track.init_devices_sync.reset_mock()
+    hold(surge, 3)                                            # no pad was held: the next tap refreshes
+    release(surge, 3)
+    track.init_devices_sync.assert_called_once()
+
+
+def test_delete_while_holding_the_pad_stays_after_letting_go(surge, init_saw):
+    surge.select_button_held = True
+    hold(surge, 2)
+    surge.current_address = "Browser/Choice"
+    surge.on_button_pressed(B.BUTTON_DELETE)
+    release(surge, 2)
+    run_queue(surge)
+    assert surge.presets["T1"][2] == init_saw
+    assert on_disk(surge, "T1", 2) == "init saw"
+
+
+def test_delete_without_the_default_patch_changes_nothing(surge, tmp_path):
+    surge.DEFAULT_PRESET = str(tmp_path / "missing")
+    surge.on_button_pressed(B.BUTTON_DELETE)
+    assert said(surge) == "Couldn't reset this slot"
+    assert on_disk(surge, "T1", 0) == "T1 sound 0" and surge.presets["T1"][0] == "T1/0"
+
+
+def test_delete_is_lit_in_the_presets_only(surge):
+    def light():
+        return [c.args[1] for c in surge.push.buttons.set_button_color.call_args_list
+                if c.args[0] == B.BUTTON_DELETE][-1]
+    surge.update_buttons()
+    assert light() == "white"
+    surge.deactivate()
+    assert light() == "black"
+
+
+def test_delete_resets_a_mono2k_slot_to_its_machines_init(browser):  # noqa: F811
+    mode, instrument, _, _ = browser
+    mode.app.steps_held = []
+    client = instrument.osc["client"]
+    mode.m2k_presets["Pushpin 2"][0] = "User/a"
+    client.send_message("/cc/73", 33.0)
+    mode.save_m2k_slot(instrument)
+    mode.on_button_pressed(B.BUTTON_DELETE)
+    init = mode.m2k_sounds.machine_sound(0).params
+    assert psm.m2k_state.capture(client, mode.m2k_sounds).params == init
+    assert mode.m2k_presets["Pushpin 2"][0] is None
+    mode.autosave_m2k(force=True)                             # doesn't bring the old sound back
+    assert not os.path.isfile(mode.m2k_slot_path("Pushpin 2", 0))
+
+
 # --- mono2k ---------------------------------------------------------------------
 
 def m2k_param(mode, slot):

@@ -237,7 +237,7 @@ class ClipSelectionMode(definitions.PyshaMode):
         self.update_pads()
 
         self.push.buttons.set_button_color(
-            push2_constants.BUTTON_DELETE, definitions.GRAY_DARK
+            push2_constants.BUTTON_DELETE, definitions.WHITE
         )
 
     def deactivate(self):
@@ -262,6 +262,8 @@ class ClipSelectionMode(definitions.PyshaMode):
                 log.exception("could not refresh %s's devices", instrument_shortname)
 
     def update_buttons(self):
+        # Deletes the current (or held) clip
+        self.push.buttons.set_button_color(push2_constants.BUTTON_DELETE, definitions.WHITE)
         # One page of clips: nothing to page through
         self.push.buttons.set_button_color(push2_python.constants.BUTTON_LEFT, definitions.BLACK)
         self.push.buttons.set_button_color(push2_python.constants.BUTTON_RIGHT, definitions.BLACK)
@@ -354,14 +356,14 @@ class ClipSelectionMode(definitions.PyshaMode):
             self.app.metro_sequencer_mode.toggle_playback()
 
         elif button_name == push2_python.constants.BUTTON_DELETE:
-            instrument_short_name = (
-                self.app.instrument_selection_mode.get_current_instrument_short_name()
-            )
-            sequencer = self.app.metro_sequencer_mode.instrument_sequencers[
-                instrument_short_name
-            ]
-            last_pad_pressed = self.last_pad_in_column_pressed[instrument_short_name]
-            sequencer.delete_state(clip=last_pad_pressed[0])
-            self.set_clip_name(instrument_short_name, last_pad_pressed[0], None)
-            self.clips[last_pad_pressed[0]][last_pad_pressed[1]] = False
+            # The clip whose pad is held, on any track; else the selected track's
+            track = self.app.instrument_selection_mode.get_current_instrument_short_name()
+            clip = self.last_pad_in_column_pressed[track][0]
+            if self.held_clip is not None:
+                track, clip = self.held_clip
+            self.sequencer(track).delete_state(clip=clip)
+            self.clips[clip][self.last_pad_in_column_pressed[track][1]] = False
+            self.set_clip_name(track, clip, None)
             self.app.pads_need_update = True
+            self.app.add_display_notification(f"Deleted {track} clip {clip + 1}")
+            return True
