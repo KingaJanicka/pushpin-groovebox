@@ -435,6 +435,8 @@
     lines.push("Hold it for half a second (or hold SELECT and tap it, or Alt/Option-click to keep it held) to open the browser: turn the encoders to choose a sound, then let go to load it into this slot. Let go without browsing and nothing changes.");
     if (on) lines.push(m2k ? "Save to Current (upper button 1) saves the sound into it now; Save to New (button 2) makes it a user preset; Rename (button 3) renames a user preset."
       : "Rename (upper button 3) renames it if it's a Surge user patch.");
+    if (on) lines.push("DELETE resets it to the default sound; DELETE again brings the old one back, until you leave this page.");
+    lines.push("While you hold it, upper buttons 4 to 6 are Copy, Paste and Swap With Copy (exchange it with the slot you copied).");
     return { title: title, lines: lines };
   }
 
@@ -462,7 +464,7 @@
       let title;
       if (on && has) {
         title = `Track ${n}'s current clip`;
-        lines.push(`Track ${n} is playing this clip (its full colour).`, "DELETE (with the track selected) deletes it and empties the pattern.");
+        lines.push(`Track ${n} is playing this clip (its full colour).`, "DELETE (while you hold it, or with the track selected) deletes it and empties the pattern; DELETE again brings it back.");
       } else if (on) {
         title = `Track ${n}'s current clip, still empty`;
         lines.push(`Track ${n} is on this clip, but nothing is written in it yet. Write a pattern and it's kept as clip ${r + 1}; leave it empty and it isn't saved.`);
@@ -475,6 +477,7 @@
         lines.push(`Tap to start an empty pattern for track ${n} here; clip ${DEMO.clipSel[c] + 1} is saved first. It becomes a clip once you write something in it.`);
       }
       lines.push("A clip is a track's whole sequence: every layer and the stages' parameter locks. The sound (Presets), the mutes and the timing page aren't part of it.");
+      lines.push("Hold it for half a second to see the clips' names; while you hold it, upper buttons 3 to 6 are Rename, Copy, Paste and Swap With Copy (exchange it with the clip you copied).");
       return { where: track + ", clip " + (r + 1), title: title, lines: lines, text: "", foot: m.pads };
     }
     if (state.mode === "mutes") {
@@ -631,6 +634,11 @@
     if (id === "delete" && state.mode === "clips" && !state.overlay) {
       const t = state.track;                      // ClipSelectionMode: delete_state on the current clip
       DEMO.clipHas[t] = DEMO.clipHas[t].filter((x) => x !== DEMO.clipSel[t]);
+      return render();
+    }
+    if (id === "delete" && state.mode === "presets" && !state.overlay) {
+      const t = state.track;                      // PresetSelectionMode.reset_slot
+      slotNames(t)[DEMO.slotSel[t]] = trackState(t).engine === "mono2k" ? "-" : "Init Saw";
       return render();
     }
     if (id === "delete" && heldStage() !== null) {
@@ -1119,7 +1127,8 @@
       // MetroSequencerMode.update_delete_button: DELETE clears a held step's locks
       if (state.mode === "seq" && heldStage() !== null) lit.delete = W_;
     }
-    if (state.mode === "presets") Object.assign(lit, { select: W_, left: W_, right: W_ });
+    if (state.mode === "presets") Object.assign(lit, { select: W_, left: W_, right: W_, delete: W_ });
+    if (state.mode === "clips") lit.delete = W_;
     if (state.overlay === "rename" || state.overlay === "device_menu") Object.assign(lit, { left: W_, right: W_, up: W_, down: W_ });
     if (state.overlay === "engine_menu") Object.assign(lit, { left: W_, right: W_ });
     return lit;
@@ -1421,7 +1430,7 @@
           if (Math.abs(idx - sel) > 2) return;
           showText(g, level, 20 * (idx - sel) + 75, name, { color: idx === sel ? "#000" : "#fff", bg: idx === sel ? color("yellow") : color("green"), pct: 1, centerH: true, pad: 1 });
         }));
-        [[0, "Save to Current"], [1, "Save to New"], [2, "Rename"], [6, "Set All to Current"], [7, "Save All to New"]]
+        [[0, "Save to Current"], [1, "Save to New"], [2, "Rename"], [3, "Copy"], [4, "Paste"], [5, "Swap With Copy"], [6, "Set All to Current"], [7, "Save All to New"]]
           .forEach(([i, t]) => showText(g, i, 15, t, { height: 15 }));
       } else {
         S.slots.forEach((_, t) => slotNames(t).forEach((name, i) => {

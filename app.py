@@ -345,6 +345,9 @@ class PyshaApp(object):
             
             self.menu_mode.deactivate()
         else:
+            # From the presets: back to the device pages first, which the menu opens over
+            if self.is_mode_active(self.preset_selection_mode):
+                self.toggle_preset_selection_mode()
             # Activate (replace midi cc and instrument selection mode by ddrm tone selector mode)
             new_active_modes = []
             for mode in self.active_modes:
@@ -388,12 +391,19 @@ class PyshaApp(object):
 
     def _toggle_pad_page(self, page, close_first):
         """Open ``page`` (the preset or the clip page), or close it and go back
-        to the sequencer and the device pages. Opening closes the menu, the
-        device pages and then ``close_first``, in that order."""
+        to the pads mode under it (the sequencer, if none) and the device pages.
+        Opening closes the menu, the device pages and then ``close_first``, in
+        that order, and any other pads mode."""
+        under = [
+            m for m in self.active_modes
+            if m != page and getattr(m, "xor_group", None) == page.xor_group
+        ]
         if self.is_mode_active(page):
-            self.active_modes = [m for m in self.active_modes if m != page] + [self.osc_mode]
+            self.active_modes = [
+                m for m in self.active_modes if m != page and m != self.osc_mode
+            ] + [self.osc_mode]
             page.deactivate()
-            self.metro_sequencer_mode.activate()
+            (under[-1] if under else self.metro_sequencer_mode).activate()
             self.osc_mode.activate()
         else:
             self.active_modes = [
@@ -401,7 +411,7 @@ class PyshaApp(object):
             ] + [page]
             self.menu_mode.deactivate()
             self.osc_mode.deactivate()
-            for mode in close_first:
+            for mode in close_first + [m for m in under if m not in close_first]:
                 mode.deactivate()
             page.activate()
 
@@ -420,6 +430,9 @@ class PyshaApp(object):
         for the same xor_group, these other modes get deactivated. This also stores a reference to the
         latest active mode for xor_group, so once a mode gets unset, the previously active one can be
         automatically set"""
+        if mode_to_set != self.preset_selection_mode and self.is_mode_active(self.preset_selection_mode):
+            # The presets replace the device pages too: close them, to bring those back
+            self.toggle_preset_selection_mode()
         if not self.is_mode_active(mode_to_set):
             # First deactivate all existing modes for that xor group
             new_active_modes = []
@@ -488,10 +501,6 @@ class PyshaApp(object):
         self.set_mode_for_xor_group(self.metro_sequencer_mode)
 
     def set_mute_mode(self):
-        if self.is_mode_active(self.preset_selection_mode):
-            self.toggle_preset_selection_mode()
-        elif self.is_mode_active(self.clip_selection_mode):
-            self.toggle_clip_selection_mode()
         try:
             self.set_mode_for_xor_group(self.mute_mode)
         except Exception as e:
@@ -763,8 +772,12 @@ class PyshaApp(object):
             
 
     def update_push2_pads(self):
+        # Only the pads page on top draws. One can be open under the presets (the
+        # mutes, say), and both drawing in turn flickered on every sequencer step.
+        pages = [m for m in self.active_modes if getattr(m, "xor_group", None) == "pads"]
         for mode in self.active_modes:
-            mode.update_pads()
+            if mode not in pages[:-1]:
+                mode.update_pads()
 
     def update_menu_lights(self):
         """While a menu that takes every button is on top (it has ``lit()``), light

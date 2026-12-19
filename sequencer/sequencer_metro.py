@@ -327,6 +327,26 @@ class SequencerMetro(object):
         except Exception as e:
             logger.exception('Exception in seq save_state')
 
+    def read_clip(self, clip):
+        """The clip's saved file, as its JSON text; None for an empty clip."""
+        try:
+            with open(self.get_state_filename(clip=clip)) as f:
+                return f.read()
+        except FileNotFoundError:
+            return None
+
+    def write_clip(self, clip, text):
+        """Make ``text`` (read_clip's, of any track) the clip's file; None
+        empties the clip. Doesn't touch the sequence playing: load_state does."""
+        seq_filename = self.get_state_filename(clip=clip)
+        # save_state compares with what it last wrote, which this replaces
+        self._saved_text = getattr(self, "_saved_text", None) or {}
+        self._saved_text.pop(seq_filename, None)
+        if text is not None:
+            write_text_atomic(seq_filename, text)
+        elif os.path.exists(seq_filename):
+            os.remove(seq_filename)
+
     def delete_state(self, clip):
         """Delete the clip's file and empty the sequence playing it, so the
         deleted pattern isn't saved back when you switch clips."""

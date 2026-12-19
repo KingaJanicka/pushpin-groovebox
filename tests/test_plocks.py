@@ -382,6 +382,7 @@ def test_closing_a_pads_page_with_nothing_before_it_opens_the_sequencer():
     clips = MagicMock(xor_group="pads")
     app.metro_sequencer_mode = MagicMock(xor_group="pads")
     app.active_modes = [clips]
+    app.preset_selection_mode = MagicMock(xor_group="pads")
     app.previously_active_mode_for_xor_group = {}
     app.unset_mode_for_xor_group(clips)
     assert app.active_modes == [app.metro_sequencer_mode]

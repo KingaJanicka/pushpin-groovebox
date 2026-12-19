@@ -2,6 +2,7 @@ settings.json
 track_engines.json
 m2k_presets.json
 presets.json
+seq_clip_names.json
 .DS_Store
 node_modules
 surge

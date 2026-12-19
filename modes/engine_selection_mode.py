@@ -31,6 +31,18 @@ UNAVAILABLE_ENGINES: dict[str, str] = {}
 LEFT = push2_python.constants.BUTTON_LEFT
 RIGHT = push2_python.constants.BUTTON_RIGHT
 ADD_TRACK = push2_python.constants.BUTTON_ADD_TRACK
+BROWSE = push2_python.constants.BUTTON_BROWSE
+# Buttons that go to another page: they close the menu, then do their own job
+# (it stayed open, with the page drawn over it)
+LEAVING_BUTTONS = [
+    push2_python.constants.BUTTON_NOTE,
+    push2_python.constants.BUTTON_SESSION,
+    push2_python.constants.BUTTON_MUTE,
+    BROWSE,
+    push2_python.constants.BUTTON_SETUP,
+    push2_python.constants.BUTTON_DEVICE,
+    push2_python.constants.BUTTON_ADD_DEVICE,
+]
 
 
 def load_track_engines(path: str = TRACK_ENGINES_FILENAME) -> dict[str, str]:
@@ -208,6 +220,10 @@ class EngineSelectionMode(definitions.PyshaMode):
             self.select(name)                # (does nothing on the track's own engine)
             self.close()
             return True
+        if button_name in LEAVING_BUTTONS:
+            self.close()
+            if button_name == BROWSE and self.app.is_mode_active(self.app.preset_selection_mode):
+                return True              # the presets were open under the menu: there they are
         return None
 
     def on_encoder_rotated(self, encoder_name: str, increment: int) -> bool:
