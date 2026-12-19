@@ -134,6 +134,9 @@ class MainControlsMode(definitions.PyshaMode):
                 push2_constants.ANIMATION_STATIC,
             )
 
+    def presets_showing(self):
+        return self.app.is_mode_active(self.app.preset_selection_mode) == True
+
     def on_button_pressed(self, button_name):
         if button_name == NOTE_BUTTON:
             self.app.toggle_melodic_rhythmic_slice_modes()
@@ -141,7 +144,8 @@ class MainControlsMode(definitions.PyshaMode):
             self.app.buttons_need_update = True
             return True
         elif button_name == MUTE_BUTTON:
-            if self.app.is_mode_active(self.app.mute_mode) != True:
+            # (under the presets, it isn't showing: open it rather than close it)
+            if self.app.is_mode_active(self.app.mute_mode) != True or self.presets_showing():
                 self.app.set_mute_mode()
             else:
                 self.app.set_metro_sequencer_mode()
@@ -151,7 +155,7 @@ class MainControlsMode(definitions.PyshaMode):
             return True
         
         elif button_name == SESSION_BUTTON:
-            if self.app.is_mode_active(self.app.clip_selection_mode) != True:
+            if self.app.is_mode_active(self.app.clip_selection_mode) != True or self.presets_showing():
                 self.app.set_clip_selection_mode()
                 self.app.pads_need_update = True
                 self.app.buttons_need_update = True

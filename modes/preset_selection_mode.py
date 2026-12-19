@@ -948,6 +948,9 @@ class PresetSelectionMode(definitions.PyshaMode):
             self.browser_active = True
             self._opened_by_long_press = False
             self._pad_down_at = None
+            # On this slot's sound: on the slot its track was already on, the knobs
+            # still pointed at another track's (or engine's), which letting go loaded
+            self.set_knob_postions()
         else:
             self._pad_down_at = time.monotonic()
 

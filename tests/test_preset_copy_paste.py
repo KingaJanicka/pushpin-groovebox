@@ -259,6 +259,21 @@ def test_the_labels_show_while_a_pad_is_held(surge, mocker):
     assert (labels[3], labels[4], labels[5]) == ("Copy", "Paste", "Swap With Copy")
 
 
+def test_select_and_pad_opens_on_that_tracks_own_sound(surge):
+    """The knobs still pointed at the last track's sound when the slot was the one
+    its track was already on, and letting go loaded that sound into it."""
+    def point():
+        track = surge.get_current_instrument_short_name_helper()
+        surge.current_address = surge.presets[track][surge.current_slot(track)]
+    surge.set_knob_postions = point
+    surge.select_button_held = True
+    hold(surge, 3)
+    release(surge, 3)
+    hold(surge, 0, track=1)                                   # T2 is on its slot 0 already
+    release(surge, 0, track=1)
+    assert surge.presets["T2"][0] == "T2/0"
+
+
 # --- mono2k ---------------------------------------------------------------------
 
 def m2k_param(mode, slot):
