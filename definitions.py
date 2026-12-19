@@ -5,8 +5,6 @@ import colorsys
 from os import path, makedirs
 from typing import Any
 
-VERSION = "0.25"
-
 DELAYED_ACTIONS_APPLY_TIME = (
     1.0  # Encoder changes won't be applied until this time has passed since last moved
 )

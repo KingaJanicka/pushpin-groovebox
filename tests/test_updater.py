@@ -99,6 +99,14 @@ def test_a_stable_release_is_not_updated_to_a_prerelease():
     assert updater.newest_release(releases, "v1.0.0-rc9") == "v1.1.0-rc1"
 
 
+def test_version_name(pi, tmp_path):
+    assert updater.version_name(pi) == "v1.0.0-rc9"            # on a release: its tag
+    sh(pi, "commit", "-q", "--allow-empty", "-m", "one")
+    sh(pi, "commit", "-q", "--allow-empty", "-m", "two")
+    assert updater.version_name(pi) == "v1.0.0-rc9 +2"         # a development copy
+    assert updater.version_name(str(tmp_path)) == "unknown"    # not a checkout
+
+
 def test_current_tag(pi):
     assert updater.current_tag(pi) == "v1.0.0-rc9"
     sh(pi, "checkout", "-q", "-b", "work")
