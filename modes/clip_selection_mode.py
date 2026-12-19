@@ -1,13 +1,41 @@
 import definitions
 import push2_python
+import json
 import os
 import logging
+import time
 
 log = logging.getLogger("clip_selection_mode")
 from controllers import push2_constants
 from sequencer.sequencer_metro import clip_filename
+from user_interface.display_utils import show_text
+from utilities.atomic_json import write_json_atomic
 
 # log.setLevel(level=logging.DEBUG)
+
+
+# Holding a clip's pad this long (seconds) shows the clip names and what the
+# upper buttons do to the held clip
+PAD_LONG_PRESS_SECONDS = 0.5
+HELD_CLIP_BUTTONS = {
+    push2_python.constants.BUTTON_UPPER_ROW_3: (2, "Rename"),
+    push2_python.constants.BUTTON_UPPER_ROW_4: (3, "Copy"),
+    push2_python.constants.BUTTON_UPPER_ROW_5: (4, "Paste"),
+    push2_python.constants.BUTTON_UPPER_ROW_6: (5, "Swap With Copy"),
+}
+
+
+def has_locks(text):
+    """Whether a clip (its file's text, or None) has any parameter lock."""
+    if text is None:
+        return False
+    return any(value is not None for step in json.loads(text)["locks"] for device in step for value in device)
+
+
+def without_locks(text):
+    state = json.loads(text)
+    state["locks"] = [[[None] * len(device) for device in step] for step in state["locks"]]
+    return json.dumps(state)
 
 
 class ClipSelectionMode(definitions.PyshaMode):
@@ -16,6 +44,18 @@ class ClipSelectionMode(definitions.PyshaMode):
 
     clips = []
     last_pad_in_column_pressed = {}
+    # track -> its 8 clips' names (None: not named). Not in the clips' own
+    # files, so an empty clip can have one. The updater keeps seq_*.json.
+    clip_names = {}
+    clip_names_filename = "seq_clip_names.json"
+    # What Copy took: {"track", "clip", "engine", "name", "text"}. Paste uses the
+    # clip as it was copied; Swap With Copy the place it's from.
+    clipboard = None
+    # The clip whose pad is held, (track, clip), since when, and whether for
+    # long enough to show the buttons
+    held_clip = None
+    _pad_down_at = None
+    held_long = False
 
     def initialize(self, settings=None):
         self.clips = [[False] * 8 for _ in range(8)]
@@ -23,6 +63,154 @@ class ClipSelectionMode(definitions.PyshaMode):
             self.get_all_distinct_instrument_short_names_helper()
         ):
             self.last_pad_in_column_pressed[instrument_short_name] = (0, idx)
+        self.load_clip_names()
+
+    # -------------------------------------------------------------- clip names
+
+    def load_clip_names(self):
+        self.clip_names = {}
+        try:
+            with open(self.clip_names_filename) as f:
+                saved = json.load(f)
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError) as e:
+            log.warning("could not read %s: %s", self.clip_names_filename, e)
+            return
+        if isinstance(saved, dict):
+            self.clip_names = {
+                track: [name if isinstance(name, str) else None for name in (names + [None] * 8)[:8]]
+                for track, names in saved.items() if isinstance(names, list)
+            }
+
+    def clip_name(self, track, clip):
+        names = self.clip_names.get(track)
+        return names[clip] if names else None
+
+    def set_clip_name(self, track, clip, name):
+        """Name a clip (None: no name) and save the names."""
+        if self.clip_name(track, clip) == name:
+            return
+        self.clip_names.setdefault(track, [None] * 8)[clip] = name
+        try:
+            write_json_atomic(self.clip_names_filename, self.clip_names, indent=1)
+        except (OSError, TypeError, ValueError) as e:
+            log.warning("could not save %s: %s", self.clip_names_filename, e)
+
+    def clip_label(self, track, column, clip):
+        """What the display shows for a clip."""
+        return self.clip_name(track, clip) or (f"Clip {clip + 1}" if self.clips[clip][column] else "-")
+
+    # --------------------------------------------- rename, copy, paste and swap
+
+    def sequencer(self, track):
+        return self.app.metro_sequencer_mode.instrument_sequencers[track]
+
+    def engine_name(self, track):
+        return getattr(self.app.instruments.get(track), "active_engine_name", None)
+
+    def read_clip(self, track, clip):
+        """A clip as it is now: the one its track is on is saved first."""
+        sequencer = self.sequencer(track)
+        if self.last_pad_in_column_pressed[track][0] == clip:
+            sequencer.save_state(clip=clip)
+        return sequencer.read_clip(clip)
+
+    def replace_clip(self, track, clip, text, name):
+        """Write a clip, and play it if its track is on it."""
+        sequencer = self.sequencer(track)
+        sequencer.write_clip(clip, text)
+        self.set_clip_name(track, clip, name)
+        if self.last_pad_in_column_pressed[track][0] == clip:
+            sequencer.load_state(clip=clip)
+
+    def rename_clip(self):
+        """Upper button 3: name the held clip on the Push."""
+        track, clip = self.held_clip
+        current = self.clip_name(track, clip)
+        # The editor gets the pad's release, so the hold ends here
+        self.forget_held_clip()
+
+        def rename(new_name):
+            self.set_clip_name(track, clip, new_name)
+            self.app.add_display_notification(f"Renamed to {new_name}")
+
+        self.app.rename_mode.start(
+            f"Rename {track} clip {clip + 1}" + (f": {current}" if current else ""),
+            current or f"Clip {clip + 1}",
+            rename,
+            cancel_button=push2_python.constants.BUTTON_UPPER_ROW_3,
+        )
+
+    def copy_clip(self):
+        """Upper button 4: copy the held clip as it is now."""
+        track, clip = self.held_clip
+        self.clipboard = {
+            "track": track, "clip": clip, "engine": self.engine_name(track),
+            "name": self.clip_name(track, clip), "text": self.read_clip(track, clip),
+        }
+        return f"Copied {track} clip {clip + 1}"
+
+    def paste_clip(self):
+        """Upper button 5: the copied clip into the held one. On another synth
+        its parameter locks would turn unrelated controls, so they stay behind
+        (as they do when a track changes engine)."""
+        if self.clipboard is None:
+            return "Nothing copied yet"
+        track, clip = self.held_clip
+        text, note = self.clipboard["text"], ""
+        if self.clipboard["engine"] != self.engine_name(track) and has_locks(text):
+            text, note = without_locks(text), " without its locks (another synth)"
+        self.replace_clip(track, clip, text, self.clipboard["name"])
+        return f"Pasted into {track} clip {clip + 1}{note}"
+
+    def swap_with_copy(self):
+        """Upper button 6: exchange the held clip with the one that was copied."""
+        if self.clipboard is None:
+            return "Nothing copied yet"
+        held, copied = self.held_clip, (self.clipboard["track"], self.clipboard["clip"])
+        if held == copied:
+            return "This is the copied clip"
+        texts = [self.read_clip(*held), self.read_clip(*copied)]
+        if self.engine_name(held[0]) != self.engine_name(copied[0]) and any(map(has_locks, texts)):
+            return "Can't swap locks between different synths"
+        names = [self.clip_name(*held), self.clip_name(*copied)]
+        self.replace_clip(*held, texts[1], names[1])
+        self.replace_clip(*copied, texts[0], names[0])
+        return f"Swapped {held[0]} clip {held[1] + 1} with {copied[0]} clip {copied[1] + 1}"
+
+    def forget_held_clip(self):
+        self.held_clip = None
+        self._pad_down_at = None
+        self.held_long = False
+
+    def check_for_delayed_actions(self, now=None):
+        """A clip's pad held long enough shows the names and the buttons."""
+        if self.held_clip is None or self.held_long:
+            return
+        now = time.monotonic() if now is None else now
+        self.held_long = now - self._pad_down_at >= PAD_LONG_PRESS_SECONDS
+
+    def update_display(self, ctx, w, h):
+        if not self.held_long or self.held_clip is None:
+            return
+        # Over the device page, down to the tracks' names
+        ctx.set_source_rgb(0, 0, 0)
+        ctx.rectangle(0, 0, w, h - 20)
+        ctx.fill()
+        for column, label in HELD_CLIP_BUTTONS.values():
+            show_text(ctx, column, 0, label, height=15, font_color=definitions.WHITE)
+        names = self.get_all_distinct_instrument_short_names_helper()
+        for column, track in enumerate(list(names)[:8]):
+            color = self.app.instrument_selection_mode.instruments_info[column]["color"]
+            for clip in range(8):
+                held = self.held_clip == (track, clip)
+                current = self.last_pad_in_column_pressed[track][0] == clip
+                show_text(
+                    ctx, column, 19 + 15 * clip, self.clip_label(track, column, clip), height=15,
+                    font_color=definitions.BLACK if held else definitions.WHITE if current else color,
+                    background_color=definitions.YELLOW if held else None,
+                )
 
     def new_instrument_selected(self):
         self.app.pads_need_update = True
@@ -53,6 +241,7 @@ class ClipSelectionMode(definitions.PyshaMode):
         )
 
     def deactivate(self):
+        self.forget_held_clip()
         self.app.push.pads.set_all_pads_to_color(color=definitions.BLACK)
         self.push.buttons.set_button_color(
             push2_constants.BUTTON_DELETE, definitions.BLACK
@@ -124,14 +313,42 @@ class ClipSelectionMode(definitions.PyshaMode):
 
         sequencer.load_state(clip=pad_ij[0])
 
+        self.held_clip = (selected_pad_instrument_shortname, pad_ij[0])
+        self._pad_down_at = time.monotonic()
+        self.held_long = False
+
         return True  # Prevent other modes to get this event
 
     def on_pad_released(self, pad_n, pad_ij, velocity):
+        # (with two pads held, the one pressed last is the held clip)
+        names = list(self.get_all_distinct_instrument_short_names_helper())
+        if self.held_clip is not None and self.held_clip == (names[pad_ij[1]], pad_ij[0]):
+            self.forget_held_clip()
         return True  # Prevent other modes to get this event
 
     def on_button_pressed(self, button_name):
         if button_name in (push2_python.constants.BUTTON_LEFT, push2_python.constants.BUTTON_RIGHT):
             return True  # (one page of clips: nothing to page through)
+
+        elif button_name in HELD_CLIP_BUTTONS and self.held_long and self.held_clip is not None:
+            # Only while their labels show; otherwise they're the device page's
+            if button_name == push2_python.constants.BUTTON_UPPER_ROW_3:
+                self.rename_clip()
+                return True
+            action = {
+                push2_python.constants.BUTTON_UPPER_ROW_4: self.copy_clip,
+                push2_python.constants.BUTTON_UPPER_ROW_5: self.paste_clip,
+                push2_python.constants.BUTTON_UPPER_ROW_6: self.swap_with_copy,
+            }[button_name]
+            try:
+                message = action()
+            except (OSError, ValueError, KeyError, TypeError) as e:     # (a disk or file problem)
+                log.warning("%s failed: %s", HELD_CLIP_BUTTONS[button_name][1], e)
+                message = f"{HELD_CLIP_BUTTONS[button_name][1]} failed"
+            self.list_clips()
+            self.update_pads()
+            self.app.add_display_notification(message)
+            return True
 
         elif button_name == push2_python.constants.BUTTON_PLAY:
             self.app.metro_sequencer_mode.toggle_playback()
@@ -145,5 +362,6 @@ class ClipSelectionMode(definitions.PyshaMode):
             ]
             last_pad_pressed = self.last_pad_in_column_pressed[instrument_short_name]
             sequencer.delete_state(clip=last_pad_pressed[0])
+            self.set_clip_name(instrument_short_name, last_pad_pressed[0], None)
             self.clips[last_pad_pressed[0]][last_pad_pressed[1]] = False
             self.app.pads_need_update = True
