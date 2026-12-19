@@ -51,6 +51,9 @@ class ClipSelectionMode(definitions.PyshaMode):
     # What Copy took: {"track", "clip", "engine", "name", "text"}. Paste uses the
     # clip as it was copied; Swap With Copy the place it's from.
     clipboard = None
+    # What DELETE removed, for DELETE again: (track, clip) -> the same, until
+    # something else is put in the clip
+    deleted_clips = {}
     # The clip whose pad is held, (track, clip), since when, and whether for
     # long enough to show the buttons
     held_clip = None
@@ -63,6 +66,7 @@ class ClipSelectionMode(definitions.PyshaMode):
             self.get_all_distinct_instrument_short_names_helper()
         ):
             self.last_pad_in_column_pressed[instrument_short_name] = (0, idx)
+        self.deleted_clips = {}
         self.load_clip_names()
 
     # -------------------------------------------------------------- clip names
@@ -118,6 +122,7 @@ class ClipSelectionMode(definitions.PyshaMode):
 
     def replace_clip(self, track, clip, text, name):
         """Write a clip, and play it if its track is on it."""
+        self.deleted_clips.pop((track, clip), None)
         sequencer = self.sequencer(track)
         sequencer.write_clip(clip, text)
         self.set_clip_name(track, clip, name)
@@ -178,6 +183,24 @@ class ClipSelectionMode(definitions.PyshaMode):
         self.replace_clip(*held, texts[1], names[1])
         self.replace_clip(*copied, texts[0], names[0])
         return f"Swapped {held[0]} clip {held[1] + 1} with {copied[0]} clip {copied[1] + 1}"
+
+    def delete_clip(self, track, clip):
+        """DELETE: empty a clip and drop its name. On a clip that's still
+        empty since, DELETE brings back what was in it."""
+        text, name = self.read_clip(track, clip), self.clip_name(track, clip)
+        removed = self.deleted_clips.get((track, clip))
+        if text is None and removed is not None:
+            text = removed["text"]
+            if removed["engine"] != self.engine_name(track) and has_locks(text):
+                text = without_locks(text)           # (changing engine drops a track's locks)
+            self.replace_clip(track, clip, text, removed["name"])
+            return f"Restored {track} clip {clip + 1}"
+        if text is None and name is None:
+            return f"{track} clip {clip + 1} is already empty"
+        self.sequencer(track).delete_state(clip=clip)
+        self.set_clip_name(track, clip, None)
+        self.deleted_clips[(track, clip)] = {"text": text, "name": name, "engine": self.engine_name(track)}
+        return f"Deleted {track} clip {clip + 1}. DELETE again to undo"
 
     def forget_held_clip(self):
         self.held_clip = None
@@ -361,9 +384,12 @@ class ClipSelectionMode(definitions.PyshaMode):
             clip = self.last_pad_in_column_pressed[track][0]
             if self.held_clip is not None:
                 track, clip = self.held_clip
-            self.sequencer(track).delete_state(clip=clip)
-            self.clips[clip][self.last_pad_in_column_pressed[track][1]] = False
-            self.set_clip_name(track, clip, None)
+            try:
+                message = self.delete_clip(track, clip)
+            except (OSError, ValueError, KeyError, TypeError) as e:
+                log.warning("could not delete %s clip %s: %s", track, clip, e)
+                message = "Delete failed"
+            self.list_clips()
             self.app.pads_need_update = True
-            self.app.add_display_notification(f"Deleted {track} clip {clip + 1}")
+            self.app.add_display_notification(message)
             return True

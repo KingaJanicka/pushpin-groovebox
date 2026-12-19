@@ -435,7 +435,7 @@
     lines.push("Hold it for half a second (or hold SELECT and tap it, or Alt/Option-click to keep it held) to open the browser: turn the encoders to choose a sound, then let go to load it into this slot. Let go without browsing and nothing changes.");
     if (on) lines.push(m2k ? "Save to Current (upper button 1) saves the sound into it now; Save to New (button 2) makes it a user preset; Rename (button 3) renames a user preset."
       : "Rename (upper button 3) renames it if it's a Surge user patch.");
-    if (on) lines.push("DELETE resets it to the default sound.");
+    if (on) lines.push("DELETE resets it to the default sound; DELETE again brings the old one back, until you leave this page.");
     lines.push("While you hold it, upper buttons 4 to 6 are Copy, Paste and Swap With Copy (exchange it with the slot you copied).");
     return { title: title, lines: lines };
   }
@@ -464,7 +464,7 @@
       let title;
       if (on && has) {
         title = `Track ${n}'s current clip`;
-        lines.push(`Track ${n} is playing this clip (its full colour).`, "DELETE (while you hold it, or with the track selected) deletes it and empties the pattern.");
+        lines.push(`Track ${n} is playing this clip (its full colour).`, "DELETE (while you hold it, or with the track selected) deletes it and empties the pattern; DELETE again brings it back.");
       } else if (on) {
         title = `Track ${n}'s current clip, still empty`;
         lines.push(`Track ${n} is on this clip, but nothing is written in it yet. Write a pattern and it's kept as clip ${r + 1}; leave it empty and it isn't saved.`);

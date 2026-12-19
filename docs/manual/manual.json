@@ -279,7 +279,7 @@
       },
       "pads": "Each column is a track and each pad one of its clips. The clip a track is on shows in its full colour, the other clips it has in a darker shade, and empty pads are dark. Tap a pad to switch the track to that clip; the clip you leave is saved first. Hold a pad for half a second to see every clip's name, and to rename, copy, paste or swap the clip you hold.",
       "controls": {
-        "delete": "Deletes the clip you hold or, with no pad held, the selected track's current clip, and its name. The pattern it was playing is emptied. Lit while this page is open.",
+        "delete": "Deletes the clip you hold or, with no pad held, the selected track's current clip, and its name. The pattern it was playing is emptied. Press it again to bring the clip back, as long as it's still empty. Lit while this page is open.",
         "upper_row_3": "Rename, while you hold a clip: opens the name editor for it.",
         "upper_row_4": "Copy, while you hold a clip: copies it, with its name.",
         "upper_row_5": "Paste, while you hold a clip: puts the copied clip in it, replacing what was there. On a track playing another synth, the parameter locks are left out.",
@@ -349,7 +349,7 @@
       "pads": "Each column is a track and each pad one of its eight slots, in the track's colour; the slot a track is on is white. Tap a slot to load it. Hold it (or hold SELECT and tap it) to open the browser, turn the encoders to choose a sound, and let go to load it into the slot.",
       "controls": {
         "select": "Hold and tap a slot to open the browser straight away.",
-        "delete": "Resets the selected track's current slot to its default sound: Init Saw on Surge, the machine's INIT on mono2k. What was in the slot is gone. Lit while this page is open.",
+        "delete": "Resets the selected track's current slot to its default sound: Init Saw on Surge, the machine's INIT on mono2k. Press it again to bring the old sound back, until you leave this page. Lit while this page is open.",
         "device": "Closes Presets, back to the synth's device pages.",
         "upper_row_1": "Save to Current: saves the track's sound into the slot in use.",
         "upper_row_2": "Save to New (mono2k tracks): saves the sound as a new user preset and names the slot after it.",

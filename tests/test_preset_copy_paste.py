@@ -290,6 +290,7 @@ def test_delete_resets_the_current_surge_slot(surge, init_saw):
     with open(surge.audio_in_path("T1", 2), "w") as f:
         f.write("{}")
     assert surge.on_button_pressed(B.BUTTON_DELETE) is True
+    run_queue(surge)
     assert track.sound == on_disk(surge, "T1", 2) == "init saw"
     assert surge.presets["T1"][2] == init_saw
     assert json.load(open(surge.presets_filename))["T1"][2] == init_saw
@@ -316,8 +317,87 @@ def test_delete_while_holding_the_pad_stays_after_letting_go(surge, init_saw):
 def test_delete_without_the_default_patch_changes_nothing(surge, tmp_path):
     surge.DEFAULT_PRESET = str(tmp_path / "missing")
     surge.on_button_pressed(B.BUTTON_DELETE)
+    run_queue(surge)
     assert said(surge) == "Couldn't reset this slot"
     assert on_disk(surge, "T1", 0) == "T1 sound 0" and surge.presets["T1"][0] == "T1/0"
+
+
+def delete(mode):
+    mode.on_button_pressed(B.BUTTON_DELETE)
+    run_queue(mode)
+
+
+def test_delete_again_brings_the_surge_sound_back(surge, init_saw):
+    track = surge.app.instruments["T1"]
+    track.sound = "edited, not saved"
+    with open(surge.audio_in_path("T1", 0), "w") as f:
+        json.dump({"columns": [{"source": "T2", "port": None}], "gains": [1.0]}, f)
+    routed = psm.audio_in_state.load(surge.audio_in_path("T1", 0))
+    for _ in range(2):                                        # and it keeps alternating
+        delete(surge)
+        assert track.sound == "init saw" and "DELETE again to undo" in said(surge)
+        delete(surge)
+        assert track.sound == on_disk(surge, "T1", 0) == "edited, not saved"
+        assert surge.presets["T1"][0] == "T1/0"
+        assert psm.audio_in_state.load(surge.audio_in_path("T1", 0)) == routed
+
+
+def test_each_slot_has_its_own_undo(surge, init_saw):
+    delete(surge)
+    hold(surge, 3)
+    release(surge, 3)
+    delete(surge)
+    hold(surge, 0)
+    release(surge, 0)
+    delete(surge)
+    assert (on_disk(surge, "T1", 0), on_disk(surge, "T1", 3)) == ("T1 sound 0", "init saw")
+
+
+def test_delete_after_something_new_is_in_the_slot_resets_it_again(surge, init_saw):
+    hold(surge, 2)
+    surge.on_button_pressed(COPY)
+    release(surge, 2)
+    hold(surge, 0)
+    delete(surge)
+    surge.on_button_pressed(PASTE)
+    delete(surge)
+    assert on_disk(surge, "T1", 0) == "init saw"
+    delete(surge)
+    assert on_disk(surge, "T1", 0) == "T1 sound 2"            # what was pasted, not the first one
+
+
+def test_leaving_the_presets_ends_the_undo(surge, init_saw):
+    """The reset sound can be edited on the device pages: DELETE resets it, it
+    doesn't swap the edits for the old sound."""
+    delete(surge)
+    surge.deactivate()
+    surge.activate()
+    surge.app.instruments["T1"].sound = "a new sound"
+    delete(surge)
+    assert surge.app.instruments["T1"].sound == "init saw"
+    delete(surge)
+    assert surge.app.instruments["T1"].sound == "a new sound"
+
+
+def test_surge_not_saving_means_no_reset(surge, init_saw):
+    surge.app.instruments["T1"].saves = False
+    delete(surge)
+    assert "Couldn't reset" in said(surge)
+    assert on_disk(surge, "T1", 0) == "T1 sound 0" and surge.presets["T1"][0] == "T1/0"
+    assert surge._swapping is False
+
+
+def test_delete_again_brings_the_mono2k_sound_back(browser):  # noqa: F811
+    mode, instrument, _, _ = browser
+    mode.app.steps_held = []
+    client = instrument.osc["client"]
+    mode.m2k_presets["Pushpin 2"][0] = "User/a"
+    client.send_message("/cc/73", 33.0)                       # (not saved yet)
+    mode.on_button_pressed(B.BUTTON_DELETE)
+    assert psm.m2k_state.capture(client, mode.m2k_sounds).params[17] != 33.0
+    mode.on_button_pressed(B.BUTTON_DELETE)
+    assert psm.m2k_state.capture(client, mode.m2k_sounds).params[17] == 33.0
+    assert mode.m2k_presets["Pushpin 2"][0] == "User/a" and m2k_param(mode, 0) == 33.0
 
 
 def test_delete_is_lit_in_the_presets_only(surge):

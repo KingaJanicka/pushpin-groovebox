@@ -65,7 +65,11 @@ class PresetSelectionMode(definitions.PyshaMode):
     clipboard = None
     # A paste or swap is changing the held slot: it refreshes the devices itself
     _slot_replaced = False
+    # (a swap or a reset is waiting for Surge)
     _swapping = False
+    # What DELETE took out of slots, for DELETE again: (kind, track, slot) ->
+    # {"name", and "sound" | "patch", "audio_in"}. Dropped when the page closes.
+    reset_slots = {}
     # mono2k: each track's slot names (browser ids), its sound catalogue, and
     # what was last saved for each track (to autosave only changes)
     m2k_presets = {}
@@ -390,7 +394,7 @@ class PresetSelectionMode(definitions.PyshaMode):
         if self.clipboard["kind"] != kind:
             return "Can't mix Surge and mono2k slots"
         if self._swapping:
-            return "Still swapping"
+            return "Still working on the last one"
         return None
 
     def paste_slot(self):
@@ -408,7 +412,8 @@ class PresetSelectionMode(definitions.PyshaMode):
                 self.m2k_sounds.write(self.m2k_slot_path(name, slot), self.clipboard["sound"])
             else:
                 self._write_surge_slot(
-                    name, slot, f"{self.surge_state_folder}/{SURGE_CLIPBOARD}.fxp", self.clipboard["audio_in"])
+                    name, slot, self._read_patch(f"{self.surge_state_folder}/{SURGE_CLIPBOARD}"),
+                    self.clipboard["audio_in"])
         except OSError as e:
             log.warning("could not paste into %s slot %s: %s", name, slot, e)
             self.app.add_display_notification("Couldn't paste the copied sound")
@@ -418,37 +423,91 @@ class PresetSelectionMode(definitions.PyshaMode):
 
     def reset_slot(self):
         """DELETE: the current slot back to its default sound: Init Saw on
-        Surge (with nothing routed into Audio In), the machine's INIT on mono2k."""
+        Surge (with nothing routed into Audio In), the machine's INIT on mono2k.
+        DELETE again brings the sound back, until the presets are closed (the
+        reset sound can't be edited before that, so undoing loses nothing)."""
         name = self.get_current_instrument_short_name_helper()
         slot = self.current_slot(name)
         kind = self.slot_kind(name)
         self._keep_slot_on_release()
         if self._swapping:
-            self.app.add_display_notification("Still swapping")
+            self.app.add_display_notification("Still working on the last one")
             return
+        removed = self.reset_slots.get((kind, name, slot))
+        default = None if kind == "mono2k" else self.DEFAULT_PRESET
         try:
-            if kind == "mono2k":
+            if removed is not None and self.slot_names(kind, name)[slot] == default:
+                self._undo_reset(kind, name, slot, removed)
+            elif kind == "mono2k":
+                self.save_m2k_slot(self.m2k_instrument(name), slot)
                 path = self.m2k_slot_path(name, slot)
+                removed = {"name": self.slot_names(kind, name)[slot], "sound": self.m2k_sounds.read(path)}
                 if os.path.isfile(path):
                     os.remove(path)
+                self._slot_files_replaced(kind, name, slot, default)
+                self._slot_was_reset(kind, name, slot, removed)
             else:
-                self._write_surge_slot(name, slot, self.DEFAULT_PRESET + ".fxp", None)
+                # Surge has to write the live sound first, to undo to: wait off the button handler
+                self._swapping = True
+                self._slot_replaced = bool(self.app.steps_held)
+                self.app.queue.append(self._reset_surge_slot(name, slot))
         except OSError as e:
             log.warning("could not reset %s slot %s: %s", name, slot, e)
             self.app.add_display_notification("Couldn't reset this slot")
-            return
-        self._slot_files_replaced(kind, name, slot, None if kind == "mono2k" else self.DEFAULT_PRESET)
-        self.app.add_display_notification(f"Reset {name} slot {slot + 1} to the default sound")
+
+    async def _reset_surge_slot(self, name, slot):
+        try:
+            playing = [(name, slot)] if self.current_slot(name) == slot else []
+            if not await self._save_surge_slots(playing):
+                self.app.add_display_notification("Couldn't reset: Surge didn't save the sound")
+                self.app.queue.append(self._refresh_after_replacing([name]))
+                return
+            removed = {
+                "name": self.slot_names("surge", name)[slot],
+                "patch": self._read_patch(self.surge_slot_path(name, slot)),
+                "audio_in": audio_in_state.load(self.audio_in_path(name, slot)),
+            }
+            self._write_surge_slot(name, slot, self._read_patch(self.DEFAULT_PRESET), None)
+            self._slot_files_replaced("surge", name, slot, self.DEFAULT_PRESET)
+            self._slot_was_reset("surge", name, slot, removed)
+        except OSError as e:
+            log.warning("could not reset %s slot %s: %s", name, slot, e)
+            self.app.add_display_notification("Couldn't reset this slot")
+            self.app.queue.append(self._refresh_after_replacing([name]))
+        finally:
+            self._swapping = False
+
+    def _slot_was_reset(self, kind, name, slot, removed):
+        undo = ""
+        if self.app.is_mode_active(self):             # (else the presets closed while Surge saved)
+            self.reset_slots[(kind, name, slot)] = removed
+            undo = ". DELETE again to undo"
+        self.app.add_display_notification(f"Reset {name} slot {slot + 1}{undo}")
+
+    def _undo_reset(self, kind, name, slot, removed):
+        if kind == "surge":
+            self._write_surge_slot(name, slot, removed["patch"], removed["audio_in"])
+        elif removed["sound"] is not None:
+            self.m2k_sounds.write(self.m2k_slot_path(name, slot), removed["sound"])
+        self._slot_files_replaced(kind, name, slot, removed["name"])
+        self.app.add_display_notification(f"Restored {name} slot {slot + 1}")
+
+    @staticmethod
+    def _read_patch(path):
+        with open(path + ".fxp", "rb") as f:
+            return f.read()
 
     def _write_surge_slot(self, instrument_short_name, slot, patch, audio_in):
-        """Make the slot's files a copy of ``patch`` (an .fxp) and this Audio In routing."""
+        """The slot's files: ``patch`` (an .fxp's bytes) and this Audio In routing."""
         path = self.surge_slot_path(instrument_short_name, slot) + ".fxp"
-        shutil.copyfile(patch, path + ".tmp")
+        with open(path + ".tmp", "wb") as f:
+            f.write(patch)
         os.replace(path + ".tmp", path)
         self._write_audio_in(instrument_short_name, slot, audio_in)
 
     def _slot_files_replaced(self, kind, instrument_short_name, slot, preset):
         """The current slot's files are new: name it after ``preset`` and play it."""
+        self.reset_slots.pop((kind, instrument_short_name, slot), None)
         self.slot_names(kind, instrument_short_name)[slot] = preset
         self.save_slot_names(kind)
         self._play_replaced_slot(kind, instrument_short_name, slot)
@@ -566,6 +625,7 @@ class PresetSelectionMode(definitions.PyshaMode):
         names_held[held[1]], names_copied[copied[1]] = names_copied[copied[1]], names_held[held[1]]
         self.save_slot_names(kind)
         for place in (held, copied):
+            self.reset_slots.pop((kind, *place), None)
             self._play_replaced_slot(kind, *place)
         self.set_knob_postions()
         self.update_pads()
@@ -867,6 +927,7 @@ class PresetSelectionMode(definitions.PyshaMode):
         )
 
     def activate(self):
+        self.reset_slots = {}
         self.update_pads()
         self.notify_status_in_display()
         self.set_knob_postions()
@@ -889,6 +950,7 @@ class PresetSelectionMode(definitions.PyshaMode):
         )
         self.app.buttons_need_update = True
         self.app.pads_need_update = True
+        self.reset_slots = {}
         self.save_all_presets_to_state()
         for instrument_shortname, instrument in self.app.instruments.items():
             try:
@@ -1033,6 +1095,8 @@ class PresetSelectionMode(definitions.PyshaMode):
         for idx, instrument_shortname in enumerate(self.app.instruments):
             if idx == pad_ij[1]:
                 preset_number = self.last_pad_in_column_pressed[instrument_shortname][0]
+                if self.browser_choice_wanted():
+                    self.reset_slots.pop((self.slot_kind(instrument_shortname), instrument_shortname, preset_number), None)
 
                 m2k_instrument = self.m2k_instrument(instrument_shortname)
                 if m2k_instrument is not None:

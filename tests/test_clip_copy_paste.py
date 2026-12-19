@@ -222,7 +222,7 @@ def test_delete_takes_the_held_clip_not_the_selected_tracks(clips):
     hold(clips, 0, column=1)
     assert clips.on_button_pressed(B.BUTTON_DELETE) is True
     assert octave(clips, 0, "INST2") is None and octave(clips, 0) == 2
-    assert said(clips) == "Deleted INST2 clip 1"
+    assert "Deleted INST2 clip 1" in said(clips)
     release(clips, 0, column=1)
     clips.on_button_pressed(B.BUTTON_DELETE)                  # no pad held: the selected track's
     assert octave(clips, 0) is None
@@ -238,3 +238,50 @@ def test_delete_is_lit_on_the_clip_page_only(clips):
     assert light() == "white"
     clips.deactivate()
     assert light() == "black"
+
+
+def test_delete_again_brings_the_clip_back(clips):
+    seq(clips).octave[0] = 2                                  # (not saved yet)
+    clips.set_clip_name("INST1", 0, "Intro")
+    for _ in range(2):
+        clips.on_button_pressed(B.BUTTON_DELETE)
+        assert octave(clips, 0) is None and clips.clip_name("INST1", 0) is None
+        assert "DELETE again to undo" in said(clips)
+        clips.on_button_pressed(B.BUTTON_DELETE)
+        assert seq(clips).octave[0] == octave(clips, 0) == 2
+        assert clips.clip_name("INST1", 0) == "Intro" and clips.clips[0][0] is True
+
+
+def test_delete_after_a_new_pattern_deletes_that_one(clips):
+    seq(clips).octave[0] = 2
+    clips.on_button_pressed(B.BUTTON_DELETE)
+    seq(clips).octave[0] = 3
+    clips.on_button_pressed(B.BUTTON_DELETE)
+    assert octave(clips, 0) is None
+    clips.on_button_pressed(B.BUTTON_DELETE)
+    assert octave(clips, 0) == 3
+
+
+def test_delete_undo_works_after_visiting_another_clip(clips):
+    seq(clips).octave[0] = 2
+    clips.on_button_pressed(B.BUTTON_DELETE)
+    for clip in (4, 0):
+        hold(clips, clip)
+        release(clips, clip)
+    clips.on_button_pressed(B.BUTTON_DELETE)
+    assert seq(clips).octave[0] == 2
+
+
+def test_delete_on_an_empty_clip_says_so(clips):
+    clips.on_button_pressed(B.BUTTON_DELETE)
+    assert "already empty" in said(clips)
+    assert clips.deleted_clips == {}
+
+
+def test_undo_on_another_engine_leaves_the_locks_out(clips):
+    seq(clips).locks[0][0][0] = 0.5
+    seq(clips).octave[0] = 2
+    clips.on_button_pressed(B.BUTTON_DELETE)
+    clips.app.instruments["INST1"].active_engine_name = "mono2k"
+    clips.on_button_pressed(B.BUTTON_DELETE)
+    assert octave(clips, 0) == 2 and not csm.has_locks(seq(clips).read_clip(0))
