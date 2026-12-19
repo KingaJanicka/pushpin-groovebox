@@ -61,13 +61,16 @@
           and live tweakability.</li>
         <li><strong>Performance-focused sequencer</strong>: Stage-based design, reimagined by utilizing Push pads for
           immediate visual feedback</li>
-        <li><strong>Intuitive preset selection</strong>: each preset can be seleted and switched independently of
+        <li><strong>Intuitive preset selection</strong>: each preset can be selected and switched independently of
           sequencer and other tracks.
         </li>
-        <li><strong>Inter-track audio routing</strong>: audio can be routed betwen tracks and <a
+        <li><strong>Clips and sounds you can rearrange</strong>: hold a pad to copy, paste or swap clips and presets,
+          name them on the Push, and undo a delete.
+        </li>
+        <li><strong>Inter-track audio routing</strong>: audio can be routed between tracks and <a
             href="https://github.com/dagargo/overwitch">Overwitch</a>, enabling complex
           routing paths — using tracks as sends and busses.</li>
-        <li><strong>Made to be changed</strong>: devices and layouts are JSON files, the app is Python. Architechted
+        <li><strong>Made to be changed</strong>: devices and layouts are JSON files, the app is Python. Architected
           with adding other synthesizer engines in mind.</li>
         <li><strong>Expanded mono2k voices</strong>: Mono2k, LXR-02 and one-sample feedback paths, all in one
           place.
@@ -222,9 +225,12 @@
         its other clips in a darker shade. A clip is the track's whole sequence, every layer and its parameter locks.
         Tap a pad
         to switch that track to the clip; the one you leave is saved first, and an empty pad starts a new pattern.
-        <kbd>Delete</kbd> deletes the clip you're holding, or the selected track's current one; press it again to undo. Hold a pad to see the clips' names; the upper
-        buttons then rename, copy, paste or swap the clip you're holding.
       </p>
+      <p>Hold a pad for half a second to see every clip's name. While you hold it, four of the upper buttons work on that
+        clip: <em>Rename</em>, <em>Copy</em>, <em>Paste</em> and <em>Swap With Copy</em>, which exchanges it with the
+        clip you copied. They work between tracks too; a track playing another synth gets the clip without its
+        parameter locks. <kbd>Delete</kbd> deletes the clip you're holding, or the selected track's current one. Press
+        it again to bring the clip back, as long as it's still empty.</p>
 
       <h3 id="mutes">Mutes</h3>
       <p><kbd>Mute</kbd> shows a column per track and a row per sequencer layer. Tap a pad to mute that layer of that
@@ -245,8 +251,11 @@
         seconds and before you switch away. The upper buttons save a mono2k sound into its slot or as a new preset, and
         rename user
         presets, with <kbd>◀</kbd> <kbd>▶</kbd> and the arrows to edit the name.
-        <kbd>Delete</kbd> resets the selected track's current slot to its default sound; press it again before leaving the page to undo.
       </p>
+      <p>While you hold a slot, the upper buttons also have <em>Copy</em>, <em>Paste</em> and <em>Swap With Copy</em>.
+        They work between any two tracks on the same synth, and take the slot's name along. <kbd>Delete</kbd> resets the
+        selected track's current slot to its default sound: Init Saw on Surge XT, the machine's own start sound on
+        mono2k. Press it again before you leave Presets to bring the old sound back.</p>
 
       <h3 id="settings">Settings and MIDI</h3>
       <p><kbd>Setup</kbd> opens Settings and steps through its pages: Performance (root note and aftertouch), MIDI, and
@@ -374,7 +383,7 @@ python -m pytest --cov --cov-report=term-missing</code></pre>
   </footer>
 
   <script src="assets/push-drawing.js?v=3" defer></script>
-  <script src="assets/manual.js?v=30" defer></script>
+  <script src="assets/manual.js?v=31" defer></script>
 </body>
 
 </html>

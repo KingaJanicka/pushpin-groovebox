@@ -321,6 +321,20 @@ p.pads_need_update = True`);
     await H.hit(0, 4); await H.sleep(150);
     await H.press("session", 150);
   });
+  await check("Clips: hold to copy and paste, DELETE and DELETE again", async () => {
+    const pitch = (track) => H.py(`str(m.instrument_sequencers['${track}'].get_state() == m.instrument_sequencers['Pushpin 0'].get_state())`);
+    await H.press("session", 150);
+    await H.padDown(0, 0, 800); await H.press("upper_row_4", 150); await H.padUp(0, 0, 150);
+    await H.padDown(6, 1, 800); await H.press("upper_row_5", 200);
+    expect(pitch("Pushpin 1") === "True", "not pasted");
+    await H.press("delete", 200);
+    expect(pitch("Pushpin 1") === "False", "not deleted");
+    await H.press("delete", 200);
+    expect(pitch("Pushpin 1") === "True", "not back");
+    await H.padUp(6, 1, 150);
+    await H.hit(0, 1); await H.sleep(150);
+    await H.press("session", 150);
+  });
   await check("Mutes: a pad mutes one layer of one track", async () => {
     await H.press("mute", 150);
     await H.hit(1, 3); await H.sleep(100);
@@ -335,6 +349,18 @@ p.pads_need_update = True`);
     await H.padDown(4, 0, 800); await H.turn("enc_1", 2, 120); await H.turn("enc_2", 3, 120); await H.padUp(4, 0, 300);
     expect(H.json("ps.current_slot('Pushpin 0')") === 4, "slot (the pad's row)");
     expect(H.json("machine('Pushpin 0')") !== was, "same sound");
+  });
+  await check("Presets: hold to copy and paste, DELETE and DELETE again", async () => {
+    const sound = () => H.py("str(__import__('m2k_state').capture(p.instruments['Pushpin 0'].osc['client'], ps.m2k_sounds).params)");
+    const was = sound();
+    await H.padDown(4, 0, 800); await H.press("upper_row_4", 150); await H.padUp(4, 0, 200);
+    await H.padDown(5, 0, 800); await H.press("upper_row_5", 200); await H.padUp(5, 0, 200);
+    expect(sound() === was, "not pasted");
+    await H.press("delete", 200);
+    expect(sound() !== was, "not reset");
+    await H.press("delete", 200);
+    expect(sound() === was, "not back");
+    await H.hit(4, 0); await H.sleep(150);
   });
   await check("Presets: Save to New, then Rename", async () => {
     const list = () => H.json("sorted(__import__('os').listdir(ps.m2k_sounds.user_folder)) if __import__('os').path.isdir(ps.m2k_sounds.user_folder) else []");
