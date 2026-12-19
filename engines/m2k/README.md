@@ -365,6 +365,10 @@ mono2k's own sounds:
   sound into the slot; upper button 2, **Save to New**, saves it as a new user
   preset (`~/.local/share/pushpin/m2k_presets/<MACHINE> <n>.json`) and names the
   slot after it. Upper button 7 names the slot after the browsed sound.
+- **Copy, Paste, Swap With Copy.** Upper buttons 4, 5 and 6 while a slot's pad
+  is held: copy its sound, put the copied sound in the held slot, or exchange
+  the held slot with the copied one. Between any two tracks playing the same
+  engine (Surge tracks have the same buttons).
 - **Renaming.** Upper button 3, **Rename**, opens a name editor for the slot's
   user preset: Left/Right move the cursor (Right past the end adds a letter),
   Up/Down change the letter, DELETE removes it, SELECT saves, button 3 again

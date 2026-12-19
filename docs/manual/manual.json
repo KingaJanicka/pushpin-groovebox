@@ -277,9 +277,13 @@
           "Clip 1"
         ]
       },
-      "pads": "Each column is a track and each pad one of its clips. The clip a track is on shows in its full colour, the other clips it has in a darker shade, and empty pads are dark. Tap a pad to switch the track to that clip; the clip you leave is saved first.",
+      "pads": "Each column is a track and each pad one of its clips. The clip a track is on shows in its full colour, the other clips it has in a darker shade, and empty pads are dark. Tap a pad to switch the track to that clip; the clip you leave is saved first. Hold a pad for half a second to see every clip's name, and to rename, copy, paste or swap the clip you hold.",
       "controls": {
-        "delete": "Deletes the selected track's current clip and empties the pattern it was playing.",
+        "delete": "Deletes the selected track's current clip and its name, and empties the pattern it was playing.",
+        "upper_row_3": "Rename, while you hold a clip: opens the name editor for it.",
+        "upper_row_4": "Copy, while you hold a clip: copies it, with its name.",
+        "upper_row_5": "Paste, while you hold a clip: puts the copied clip in it, replacing what was there. On a track playing another synth, the parameter locks are left out.",
+        "upper_row_6": "Swap With Copy, while you hold a clip: exchanges it with the clip you copied. Press it again to swap them back.",
         "left": "Moves a page counter left over from the preset browser; the pads show the same eight clips per track on every page.",
         "right": "Moves a page counter left over from the preset browser; the pads show the same eight clips per track on every page."
       },
@@ -335,9 +339,9 @@
           "Save to Current",
           "Save to New",
           "Rename",
-          "",
-          "",
-          "",
+          "Copy",
+          "Paste",
+          "Swap With Copy",
           "",
           ""
         ]
@@ -349,6 +353,9 @@
         "upper_row_1": "Save to Current: saves the track's sound into the slot in use.",
         "upper_row_2": "Save to New (mono2k tracks): saves the sound as a new user preset and names the slot after it.",
         "upper_row_3": "Rename: opens the name editor for the slot's preset.",
+        "upper_row_4": "Copy, while you hold a slot: copies its sound, as it plays now.",
+        "upper_row_5": "Paste, while you hold a slot: puts the copied sound in it, replacing what was there. Works on any track playing the same synth.",
+        "upper_row_6": "Swap With Copy, while you hold a slot: exchanges it with the slot you copied. Press it again to swap them back.",
         "upper_row_7": "Makes the sound you browsed to this slot's preset.",
         "left": "The previous page of presets.",
         "right": "The next page of presets.",

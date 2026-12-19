@@ -435,6 +435,7 @@
     lines.push("Hold it for half a second (or hold SELECT and tap it, or Alt/Option-click to keep it held) to open the browser: turn the encoders to choose a sound, then let go to load it into this slot. Let go without browsing and nothing changes.");
     if (on) lines.push(m2k ? "Save to Current (upper button 1) saves the sound into it now; Save to New (button 2) makes it a user preset; Rename (button 3) renames a user preset."
       : "Rename (upper button 3) renames it if it's a Surge user patch.");
+    lines.push("While you hold it, upper buttons 4 to 6 are Copy, Paste and Swap With Copy (exchange it with the slot you copied).");
     return { title: title, lines: lines };
   }
 
@@ -475,6 +476,7 @@
         lines.push(`Tap to start an empty pattern for track ${n} here; clip ${DEMO.clipSel[c] + 1} is saved first. It becomes a clip once you write something in it.`);
       }
       lines.push("A clip is a track's whole sequence: every layer and the stages' parameter locks. The sound (Presets), the mutes and the timing page aren't part of it.");
+      lines.push("Hold it for half a second to see the clips' names; while you hold it, upper buttons 3 to 6 are Rename, Copy, Paste and Swap With Copy (exchange it with the clip you copied).");
       return { where: track + ", clip " + (r + 1), title: title, lines: lines, text: "", foot: m.pads };
     }
     if (state.mode === "mutes") {
@@ -1421,7 +1423,7 @@
           if (Math.abs(idx - sel) > 2) return;
           showText(g, level, 20 * (idx - sel) + 75, name, { color: idx === sel ? "#000" : "#fff", bg: idx === sel ? color("yellow") : color("green"), pct: 1, centerH: true, pad: 1 });
         }));
-        [[0, "Save to Current"], [1, "Save to New"], [2, "Rename"], [6, "Set All to Current"], [7, "Save All to New"]]
+        [[0, "Save to Current"], [1, "Save to New"], [2, "Rename"], [3, "Copy"], [4, "Paste"], [5, "Swap With Copy"], [6, "Set All to Current"], [7, "Save All to New"]]
           .forEach(([i, t]) => showText(g, i, 15, t, { height: 15 }));
       } else {
         S.slots.forEach((_, t) => slotNames(t).forEach((name, i) => {
