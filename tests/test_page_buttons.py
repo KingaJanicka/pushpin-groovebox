@@ -37,6 +37,9 @@ class Page:
     def deactivate(self):
         self.showing = False
 
+    def save_all_presets_to_state(self):
+        """(the preset page's: the menu saves the sounds as it opens)"""
+
     def on_button_pressed(self, button):
         return None
 
