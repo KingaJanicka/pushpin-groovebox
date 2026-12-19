@@ -130,3 +130,26 @@ def test_a_page_under_the_presets_opens_rather_than_closes(make_app, button, pag
     assert getattr(app, page).showing and app.preset_selection_mode not in app.active_modes
     press(app, button)                                       # and then closes, as before
     assert app.metro_sequencer_mode.showing
+
+
+@pytest.mark.parametrize("under", [SESSION, MUTE, NOTE])
+def test_only_the_page_on_top_draws_the_pads(make_app, under):
+    """Pushpin redraws the pads on every sequencer step: the page under the
+    presets drew too, and the pads flickered between the two."""
+    app = make_app()
+    drawn = []
+    for mode in (app.metro_sequencer_mode, app.melodic_mode, app.clip_selection_mode, app.mute_mode,
+                 app.preset_selection_mode, app.osc_mode, app.menu_mode):
+        mode.update_pads = lambda mode=mode: drawn.append(mode)
+    press(app, under)
+    page = next(m for m in app.active_modes if getattr(m, "xor_group", None) == "pads")
+    app.update_push2_pads()
+    assert page in drawn
+    press(app, BROWSE)
+    drawn.clear()
+    app.update_push2_pads()
+    assert [m for m in drawn if m.xor_group == "pads"] == [app.preset_selection_mode]
+    press(app, BROWSE)
+    drawn.clear()
+    app.update_push2_pads()
+    assert [m for m in drawn if m.xor_group == "pads"] == [page]

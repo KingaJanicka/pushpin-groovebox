@@ -772,8 +772,12 @@ class PyshaApp(object):
             
 
     def update_push2_pads(self):
+        # Only the pads page on top draws. One can be open under the presets (the
+        # mutes, say), and both drawing in turn flickered on every sequencer step.
+        pages = [m for m in self.active_modes if getattr(m, "xor_group", None) == "pads"]
         for mode in self.active_modes:
-            mode.update_pads()
+            if mode not in pages[:-1]:
+                mode.update_pads()
 
     def update_menu_lights(self):
         """While a menu that takes every button is on top (it has ``lit()``), light

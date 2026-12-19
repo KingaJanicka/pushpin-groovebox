@@ -897,13 +897,15 @@ class PresetSelectionMode(definitions.PyshaMode):
                 instrument_short_name = instrument_info["instrument_short_name"]
                 cell_color = instrument_info["color"]
 
-                if self.slot_is_empty(instrument_short_name, i):
-                    cell_color = f"{cell_color}_darker1"  # An empty slot: a darker version of the track's colour
-                elif (
+                if (
                     i == self.last_pad_in_column_pressed[instrument_short_name][0]
                     and j == self.last_pad_in_column_pressed[instrument_short_name][1]
                 ):
+                    # The slot the track is on, empty or not (a mono2k slot is
+                    # until a preset is put in it, so tapping them showed nothing)
                     cell_color = definitions.WHITE
+                elif self.slot_is_empty(instrument_short_name, i):
+                    cell_color = f"{cell_color}_darker1"  # An empty slot: a darker version of the track's colour
                 row_colors.append(cell_color)
             color_matrix.append(row_colors)
         self.push.pads.set_pads_color(color_matrix)

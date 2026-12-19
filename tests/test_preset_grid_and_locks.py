@@ -54,6 +54,14 @@ def test_a_full_column_isnt_dimmed_by_another_slot(presets):
     assert colors[0][3] == "green_darker1"
 
 
+def test_the_slot_a_track_is_on_is_white_even_when_empty(presets):
+    presets.presets["T2"] = [None] * 8
+    presets.last_pad_in_column_pressed["T2"] = (3, 2)
+    presets.update_pads()
+    column = [row[2] for row in pad_colors(presets)]
+    assert column == ["green_darker1"] * 3 + [definitions.WHITE] + ["green_darker1"] * 4
+
+
 # --- issue 192 ------------------------------------------------------------------
 
 @pytest.fixture
