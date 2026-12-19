@@ -115,6 +115,21 @@ def current_tag(root: str = ROOT) -> str | None:
     return max(tags, key=version_key) if tags else None  # type: ignore[type-var]
 
 
+def version_name(root: str = ROOT) -> str:
+    """Pushpin's version, to show: the release's tag ("v1.2.0"), or on a
+    development copy the last release before it and how many commits it has
+    since ("v1.2.0 +3"). "unknown" without git or any release."""
+    try:
+        tag = current_tag(root)
+        if tag:
+            return tag
+        described = git("describe", "--tags", "--long", "--match", "v[0-9]*", root=root).strip()
+    except (subprocess.SubprocessError, OSError):
+        return "unknown"
+    tag, commits, _ = described.rsplit("-", 2)
+    return tag if commits == "0" else f"{tag} +{commits}"
+
+
 # ------------------------------------------------------------ finding a release
 
 def fetch_releases(root: str = ROOT) -> list[dict[str, Any]]:

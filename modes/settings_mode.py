@@ -467,9 +467,9 @@ class SettingsMode(definitions.PyshaMode):
                 if i == 0:  # Save button
                     show_title(ctx, part_x, h, "SAVE")
 
-                elif i == 1:  # definitions.VERSION info
+                elif i == 1:  # Pushpin's version
                     show_title(ctx, part_x, h, "VERSION")
-                    show_value(ctx, part_x, h, self.installed_version or "Pysha " + definitions.VERSION, color)
+                    show_value(ctx, part_x, h, self.installed_version or "unknown", color)
 
                 elif i == 2:  # Software update
                     show_title(ctx, part_x, h, "SW UPDATE")
@@ -796,11 +796,11 @@ def restart_program():
 
 
 def release_name():
-    """The installed release's tag; "" on a development copy."""
+    """Pushpin's version: the release's tag, or how far past one a development copy is."""
     try:
-        return updater.current_tag() or ""
+        return updater.version_name()
     except Exception:          # no git
-        return ""
+        return "unknown"
 
 
 def run_sw_update(mode):
