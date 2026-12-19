@@ -348,15 +348,12 @@ class PyshaApp(object):
             # From the presets: back to the device pages first, which the menu opens over
             if self.is_mode_active(self.preset_selection_mode):
                 self.toggle_preset_selection_mode()
+            else:
+                # Closing the presets saves every track's sound; so does this,
+                # before the menu changes a device
+                self.preset_selection_mode.save_all_presets_to_state()
             # Activate (replace midi cc and instrument selection mode by ddrm tone selector mode)
-            new_active_modes = []
-            for mode in self.active_modes:
-                if mode != self.preset_selection_mode:
-                    new_active_modes.append(mode)
-
-            new_active_modes.append(self.menu_mode)
-            self.active_modes = new_active_modes
-            self.preset_selection_mode.deactivate()
+            self.active_modes = self.active_modes + [self.menu_mode]
             self.menu_mode.activate()
 
     # TODO: preset sel/trig edit get wonky when switching from one to another

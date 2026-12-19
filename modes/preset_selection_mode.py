@@ -935,6 +935,12 @@ class PresetSelectionMode(definitions.PyshaMode):
 
 
     def deactivate(self):
+        # A pad or SELECT still down is released on the next page, not here: left
+        # held, knobs there wrote p-locks and the next tap here reloaded a slot
+        refresh_held_track = bool(self.app.steps_held) and not self._slot_replaced
+        self.app.steps_held = []
+        self._forget_hold()
+        self.select_button_held = False
         self.app.push.pads.set_all_pads_to_color(color=definitions.BLACK)
         self.push.buttons.set_button_color(
             push2_python.constants.BUTTON_LEFT, definitions.BLACK
@@ -957,6 +963,12 @@ class PresetSelectionMode(definitions.PyshaMode):
                 instrument.update_current_devices()
             except Exception:
                 log.exception("could not refresh %s's devices", instrument_shortname)
+        if refresh_held_track:
+            # As letting go of the pad here would have
+            try:
+                self._refresh_devices_after_hold()
+            except Exception:
+                log.exception("could not refresh the held slot's devices")
 
     def update_buttons(self):
         show_prev, show_next = self.has_prev_next_pages()
@@ -1493,6 +1505,9 @@ class PresetSelectionMode(definitions.PyshaMode):
             self.reset_slot()
             return True
 
+        elif button_name == push2_python.constants.BUTTON_SCALE:
+            return True  # (the sequencer under this page would open its scale menu)
+
         elif button_name == push2_python.constants.BUTTON_PLAY:
             self.app.metro_sequencer_mode.toggle_playback()
             return True
@@ -1512,6 +1527,14 @@ class PresetSelectionMode(definitions.PyshaMode):
         if button_name == push2_python.constants.BUTTON_SELECT:
             self.select_button_held = False
             return True
+
+    # The track encoders stop here: the sequencer under this page took a held
+    # slot's pad for a held step, and wrote or cleared that step's p-locks
+    def on_encoder_touched(self, encoder_name):
+        return True if encoder_name in push2_constants.TRACK_ENCODERS else None
+
+    def on_encoder_released(self, encoder_name):
+        return True if encoder_name in push2_constants.TRACK_ENCODERS else None
 
     def on_encoder_rotated(self, encoder_name, increment):
         if self.browser_active:
@@ -1540,9 +1563,10 @@ class PresetSelectionMode(definitions.PyshaMode):
 
                 self.state[encoder_idx] += increment * 0.1
                 self.current_address = self.selected_address()
+            return True
 
         except ValueError:
-            pass  # Encoder not in list
+            return None  # Encoder not in list
 
     def send_osc(self, *args, instrument_shortname=None):
         instrument = self.app.instruments.get(

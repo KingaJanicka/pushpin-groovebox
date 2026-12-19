@@ -34,12 +34,18 @@ def test_opening_and_closing_the_menu_keeps_the_history_a_dict(pysha):
     assert isinstance(pysha.previously_active_mode_for_xor_group, dict)
 
 
+def test_opening_the_menu_saves_the_sounds_without_closing_presets_that_arent_open(pysha):
+    """deactivate() ends a held pad, which here is the sequencer's."""
+    pysha.toggle_menu_mode()
+    pysha.preset_selection_mode.save_all_presets_to_state.assert_called_once()
+    pysha.preset_selection_mode.deactivate.assert_not_called()
+
+
 def test_browse_long_press_after_the_menu_goes_back_to_the_sequencer(pysha):
     pysha.toggle_menu_mode()
     pysha.toggle_menu_mode()
     pysha.set_preset_selection_mode()
     assert pysha.previously_active_mode_for_xor_group == {"pads": pysha.metro_sequencer_mode}
-    pysha.preset_selection_mode.deactivate.reset_mock()   # (opening the menu deactivates it too)
 
     pysha.unset_preset_selection_mode()
 
