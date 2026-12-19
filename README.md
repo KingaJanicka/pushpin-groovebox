@@ -1,9 +1,13 @@
-# Pushpin: The Hackable Groovebox
+# Pushpin: the hackable groovebox
 
-## Linux distribution for creating a portable electronic instrument using a Raspberry Pi and an Ableton Push 2
+Pushpin turns an Ableton Push 2 and a Raspberry Pi 5 into a standalone instrument: eight tracks of
+[Surge XT](https://surge-synthesizer.github.io/) and [mono2k](https://github.com/InigoHernandez/mono2k), a sequencer
+built for the pads, and no laptop.
 
-Coming Soon
+- [Play it in your browser](https://pushpin.kinga.dev/demo/)
+- [Interactive manual and guide](https://pushpin.kinga.dev/)
+- [Download the image](https://github.com/KingaJanicka/pushpin-groovebox/releases/latest) and [set it up](https://pushpin.kinga.dev/#get-started)
+- [Join the Discord](https://discord.gg/CDCUF9uePy)
 
-Please see docs site at https://pushpin.kinga.dev
-
-$ pw-dump | jq -r '.[] | select(.info.props["application.process.binary"] == "surge-xt-cli")'
+Devices and layouts are JSON files and the app is Python, made to be changed: see
+[Developers](https://pushpin.kinga.dev/#developers).

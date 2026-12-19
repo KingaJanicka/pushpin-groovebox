@@ -20,6 +20,8 @@
     seqs: [],              // each track's sequencer (MetroSequencerMode.instrument_sequencers), made when first shown
     // ClipSelectionMode: which clips each track has a file for, and the clip it's on
     clipHas: [[0, 1, 2], [0, 1], [0, 1, 2, 3], [0], [0, 1], [0], [0, 1, 2, 3], [0, 1]], clipSel: [0, 1, 2, 0, 1, 0, 3, 0],
+    clipNames: { "0,0": "Intro", "0,1": "Verse", "0,2": "Chorus", "2,2": "Breakdown", "6,3": "Outro" },   // "track,clip"
+    undo: {},                               // what DELETE took, for DELETE again: "clips|presets,track,row"
     slotSel: [0, 2, 1, 0, 4, 0, 3, 7],      // each track's current slot (last_pad_in_column_pressed)
     muted: { "3,2": 1, "0,5": 1, "4,1": 1, "1,6": 1 },
   };
@@ -520,7 +522,7 @@
       onPad(p, r, c) {
         p.addEventListener("pointerenter", () => hoverPad(r, c));
         p.addEventListener("focus", () => hoverPad(r, c));
-        p.addEventListener("click", () => { if (state.mode !== "seq" && state.mode !== "presets") pressPad(r, c); });
+        p.addEventListener("click", () => { if (!["seq", "presets", "clips"].includes(state.mode)) pressPad(r, c); });
         p.addEventListener("pointerdown", (e) => padDown(e, r, c));
         p.addEventListener("keydown", (e) => padKeys(e, r, c));
       },
@@ -633,12 +635,28 @@
     }
     if (id === "delete" && state.mode === "clips" && !state.overlay) {
       const t = state.track;                      // ClipSelectionMode: delete_state on the current clip
-      DEMO.clipHas[t] = DEMO.clipHas[t].filter((x) => x !== DEMO.clipSel[t]);
+      const r = DEMO.clipSel[t], at = t + "," + r, key = "clips," + at;
+      if (DEMO.clipHas[t].includes(r)) {
+        DEMO.undo[key] = DEMO.clipNames[at] || "";
+        DEMO.clipHas[t] = DEMO.clipHas[t].filter((x) => x !== r);
+        delete DEMO.clipNames[at];
+      } else if (key in DEMO.undo) {              // again: it comes back
+        DEMO.clipHas[t].push(r);
+        if (DEMO.undo[key]) DEMO.clipNames[at] = DEMO.undo[key];
+        delete DEMO.undo[key];
+      }
       return render();
     }
     if (id === "delete" && state.mode === "presets" && !state.overlay) {
       const t = state.track;                      // PresetSelectionMode.reset_slot
-      slotNames(t)[DEMO.slotSel[t]] = trackState(t).engine === "mono2k" ? "-" : "Init Saw";
+      const r = DEMO.slotSel[t], key = "presets," + t + "," + r, reset = trackState(t).engine === "mono2k" ? "-" : "Init Saw";
+      if (key in DEMO.undo && slotNames(t)[r] === reset) {
+        slotNames(t)[r] = DEMO.undo[key];
+        delete DEMO.undo[key];
+      } else {
+        DEMO.undo[key] = slotNames(t)[r];
+        slotNames(t)[r] = reset;
+      }
       return render();
     }
     if (id === "delete" && heldStage() !== null) {
@@ -810,6 +828,8 @@
 
   function setMode(m) {
     state.mode = m;
+    if (state.clipHold) { clearTimeout(state.clipHold.timer); state.clipHold = null; }
+    Object.keys(DEMO.undo).forEach((k) => { if (k.startsWith("presets,")) delete DEMO.undo[k]; });   // ends with the page
     state.held.shift = state.held.select = false;
   }
 
@@ -885,6 +905,7 @@
   function padDown(e, r, c) {
     if (e.button !== 0) return;
     if (state.mode === "presets") { e.preventDefault(); return presetDown(e, r, c); }
+    if (state.mode === "clips") { e.preventDefault(); return clipDown(e, r, c); }
     if (state.mode !== "seq") return;
     e.preventDefault();
     if (setsLength()) { setLength(c); hoverPad(r, c); render(); return; }   // not a held step
@@ -920,6 +941,21 @@
       }, PAD_LONG_PRESS);
     }
     hoverPad(r, c);
+    render();
+  }
+  // ClipSelectionMode: a press switches to the clip; held as long, the display
+  // shows every clip's name and what the upper buttons do to the held one
+  function clipDown(e, r, c) {
+    const h = state.clipHold;
+    if (h && h.latched) { clipRelease(); if (h.r === r && h.c === c) return; }
+    const hold = state.clipHold = { r: r, c: c, latched: e.altKey, shown: false };
+    hold.timer = setTimeout(() => { if (state.clipHold === hold) { hold.shown = true; render(); } }, PAD_LONG_PRESS);
+    pressPad(r, c);
+  }
+  function clipRelease() {
+    if (!state.clipHold) return;
+    clearTimeout(state.clipHold.timer);
+    state.clipHold = null;
     render();
   }
   function presetRelease() {
@@ -966,6 +1002,7 @@
   function padUp() {
     const p = state.presetHold;
     if (p && !p.latched) presetRelease();
+    if (state.clipHold && !state.clipHold.latched) clipRelease();
     const h = state.heldStep;
     if (!h || h.latched) return;
     state.heldStep = null;
@@ -1453,6 +1490,16 @@
     }
     // the device page, under the menus that draw over it
     drawDevicePage(g);
+    if (state.mode === "clips" && state.clipHold && state.clipHold.shown && !o) {
+      // ClipSelectionMode.update_display: the names, the held clip in yellow, each track's current one white
+      const h = state.clipHold;
+      svg("rect", { x: 0, y: 0, width: SW, height: SH - 20, fill: "#000" }, g);
+      [[2, "Rename"], [3, "Copy"], [4, "Paste"], [5, "Swap With Copy"]].forEach(([i, t]) => showText(g, i, 0, t, { height: 15 }));
+      for (let t = 0; t < 8; t++) for (let i = 0; i < 8; i++) {
+        const held = h.c === t && h.r === i, name = DEMO.clipNames[t + "," + i] || (DEMO.clipHas[t].includes(i) ? "Clip " + (i + 1) : "-");
+        showText(g, t, 19 + 15 * i, name, { height: 15, color: held ? "#000" : DEMO.clipSel[t] === i ? "#fff" : trackColor(t), bg: held ? color("yellow") : undefined });
+      }
+    }
     drawTrackBar(g);
     if (kind === "device_menu") {
       // MenuMode.update_display: rows of eight at 20, 45, 70 and 95, a fifth at 110

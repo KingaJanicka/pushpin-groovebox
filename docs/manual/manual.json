@@ -263,7 +263,7 @@
     "clips": {
       "name": "Clips",
       "enter": "Press SESSION.",
-      "summary": "Every track has eight clips, each a whole sequence. Switch a track to another clip without stopping the others.",
+      "summary": "Every track has eight clips, each a whole sequence. Switch a track to another clip without stopping the others. Name, copy and swap clips by holding their pads.",
       "display": {
         "title": "Clips",
         "labels": [
@@ -284,8 +284,8 @@
         "upper_row_4": "Copy, while you hold a clip: copies it, with its name.",
         "upper_row_5": "Paste, while you hold a clip: puts the copied clip in it, replacing what was there. On a track playing another synth, the parameter locks are left out.",
         "upper_row_6": "Swap With Copy, while you hold a clip: exchanges it with the clip you copied. Press it again to swap them back.",
-        "left": "Moves a page counter left over from the preset browser; the pads show the same eight clips per track on every page.",
-        "right": "Moves a page counter left over from the preset browser; the pads show the same eight clips per track on every page."
+        "left": "Does nothing here: every clip fits on one page.",
+        "right": "Does nothing here: every clip fits on one page."
       },
       "screen": "device"
     },
@@ -346,7 +346,7 @@
           ""
         ]
       },
-      "pads": "Each column is a track and each pad one of its eight slots, in the track's colour; the slot a track is on is white. Tap a slot to load it. Hold it (or hold SELECT and tap it) to open the browser, turn the encoders to choose a sound, and let go to load it into the slot.",
+      "pads": "Each column is a track and each pad one of its eight slots, in the track's colour; the slot a track is on is white. Tap a slot to load it. Hold it (or hold SELECT and tap it) to open the browser, turn the encoders to choose a sound, and let go to load it into the slot. While you hold it, the upper buttons also rename, copy, paste and swap slots.",
       "controls": {
         "select": "Hold and tap a slot to open the browser straight away.",
         "delete": "Resets the selected track's current slot to its default sound: Init Saw on Surge, the machine's INIT on mono2k. Press it again to bring the old sound back, until you leave this page. Lit while this page is open.",
@@ -533,9 +533,9 @@
     },
     "rename": {
       "name": "Name editor",
-      "enter": "Rename, in Presets",
+      "enter": "Rename, in Presets or Clips",
       "hidesDevices": true,
-      "summary": "Name a preset from the Push.",
+      "summary": "Name a preset or a clip from the Push.",
       "display": {
         "title": "Rename",
         "labels": [

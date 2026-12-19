@@ -72,14 +72,15 @@
   <div id="push"></div>
   <svg id="leaders"></svg>
   <img class="logo" src="../../docs/logo_v2.png" alt="Pushpin, the hackable groovebox">
-  <div class="title"><strong>Cheat sheet · v1.1</strong><br>Pushpin on an Ableton Push 2</div>
+  <div class="title"><strong>Cheat sheet · v1.2</strong><br>Pushpin on an Ableton Push 2</div>
 
   <div id="new">
-    <h2>New in 1.1</h2>
-    <p><b>Shift + pad</b> on any layer but the gate: the layer plays up to that column, then loops on its
-      own. Shift + the last column: all 8 again.</p>
-    <p><b>Shift + a layer button:</b> mute or unmute that layer of this track.</p>
-    <p><b>Layer buttons:</b> this layer bright (dimmed when muted), the others light gray (dark gray when muted).</p>
+    <h2>New in 1.2</h2>
+    <p><b>Hold a pad in Clips or Presets,</b> then press a button above the display: <b>3</b> Rename, <b>4</b> Copy,
+      <b>5</b> Paste, <b>6</b> Swap With Copy.</p>
+    <p><b>Delete</b> in Clips deletes the clip you hold (or the track's current one). In Presets it resets the
+      track's slot.</p>
+    <p><b>Delete again</b> brings it back.</p>
   </div>
 
   <div class="layers-head">Sequencer layers <span>· the buttons right of the pads pick the layer; each column of pads is a stage</span></div>
@@ -114,9 +115,9 @@
     [["enc_master"], "<b>Synth volume</b><br>Shift + turn: master volume", "top", 760, 52, 150, { elbow: 104 }],
 
     [range("upper_row_", 8), "<b>Choose the device</b> on the display; press again for its next page", "left", 24, 182, 220, { elbow: 252 }],
-    [["delete"], "<b>Hold a step + Delete:</b><br>clear its parameter locks", "left", 24, 222, 220, { elbow: 252 }],
+    [["delete"], "<b>Hold a step + Delete:</b> clear its locks<br><b>In Clips, Presets:</b> delete, undo <span class=new>1.2</span>", "left", 24, 222, 220, { elbow: 252 }],
     [["mute"], "<b>Mutes:</b> any layer of any track on or off", "left", 24, 262, 220, { elbow: 252 }],
-    [range("lower_row_", 8), "<b>Select the track</b>", "left", 24, 302, 220, { elbow: 252 }],
+    [range("lower_row_", 8), "<b>Select the track;</b> with Shift, mute it", "left", 24, 302, 220, { elbow: 252 }],
     [["play"], "<b>Start / stop</b> the sequencer", "left", 24, 563, 220, { elbow: 252 }],
 
     // Pairs of buttons side by side: the left one's line runs low across its
@@ -133,7 +134,7 @@
     [["note"], "<b>Play</b> (a keyboard) <b>⇄ Sequencer</b>", "right", 880, 466, 220, { elbow: 868, at: 0.75 }],
     [["page_left", "page_right"], "<b>Previous / next page</b> of the device", "right", 880, 506, 220, { elbow: 864 }],
     [["select"], "<b>Select + pad</b> (gate): the stage's pulses", "right", 880, 548, 225, { elbow: 860, at: 0.4 }],
-    [["shift"], "<b>Shift + pad:</b> a tie on the gate layer, the layer's length on the others <span class=new>1.1</span><br><b>Shift + a layer button:</b> mute it <span class=new>1.1</span>", "right", 880, 574, 225, { elbow: 868, at: 0.75 }],
+    [["shift"], "<b>Shift + pad:</b> a tie on the gate layer, the layer's length on the others<br><b>Shift + a layer button:</b> mute it", "right", 880, 574, 225, { elbow: 868, at: 0.75 }],
   ];
 
   const pushEl = document.getElementById("push");
