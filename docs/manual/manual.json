@@ -27,7 +27,9 @@
     "lime": "#bad80a"
   },
   "global": {
-    "note": "Switches the pads between Play (a keyboard) and the Sequencer.",
+    "note": "Shows the Sequencer on the pads, from any page.",
+    "layout": "Opens Play: the pads become a keyboard, to play the selected track live. NOTE goes back to the Sequencer.",
+    "scale": "Opens the Sequencer's timing page, from any page: the selected track's gate length, and its clip's speed, length and main reset.",
     "session": "Opens Clips, where each track picks one of its eight clips. Press again to go back to the Sequencer.",
     "mute": "Opens Mutes, where you switch each track's sequencer layers on and off. Press again to go back to the Sequencer.",
     "browse": "Opens Presets: eight sound slots for every track. Press again to close.",
@@ -73,7 +75,7 @@
   "modes": {
     "play": {
       "name": "Play",
-      "enter": "Press NOTE until the pads show a keyboard.",
+      "enter": "LAYOUT",
       "summary": "Play the selected track live from the pads. This can't be recorded into the sequencer",
       "display": {
         "title": "Device controls",
@@ -100,7 +102,7 @@
     },
     "seq": {
       "name": "Sequencer",
-      "enter": "Press NOTE until the pads show steps. The buttons right of the pads pick the layer you edit.",
+      "enter": "Press NOTE. The buttons right of the pads pick the layer you edit.",
       "summary": "Each track has an eight-stage sequencer, edited one layer at a time. Each column of pads is a stage. Pink is the playhead: the pulse it's on in the gate layer, its stage's lit pads in the others. Lit pads blink white on stages with parameter locks, so the step still shows (gray on a layer shorter than the gate layer, since locks play on the gate layer's stages). Hold a pad (or Alt/Option-click to keep it held) to see its stage's locks on the screen; turn an encoder meanwhile to lock that control there, or press DELETE to clear them. Hold SHIFT and press a layer's button to mute that layer of the track shown. The layer buttons show it: the layer shown in its colour (dimmed when muted), the others light gray, or dark gray when muted.",
       "display": {
         "title": "Device controls",
@@ -122,7 +124,7 @@
         "1_16": "Gate layer: how many pulses each stage has and which of them play. Hold SHIFT and press it to mute or unmute the layer instead, staying on this one.",
         "1_8t": "Skip layer: skip a stage, or give it a chance of playing. Hold SHIFT and press it to mute or unmute the layer instead, staying on this one.",
         "1_8": "Lock amount layer: how much of each stage's parameter locks it plays. Hold SHIFT and press it to mute or unmute the layer instead, staying on this one.",
-        "scale": "Opens the track's timing page: gate length on encoder 1; the sequencer's time scale and length on 5 and 6; the main clock's time scale and length on 7 and 8. Press again to close.",
+        "scale": "Opens the timing page: the track's gate length on encoder 1; the clip's time scale, length and main reset on 4, 5 and 6; the main clock's time scale and length on 7 and 8. Press again to close.",
         "delete": "While you hold a step: clears all of its stage's parameter locks.",
         "enc_1": "Turns the first control on the display. While you hold a step, records a parameter lock on that step instead.",
         "enc_2": "Turns the second control, or locks it on the step you hold.",
@@ -504,16 +506,16 @@
       "name": "Timing page",
       "enter": "SCALE",
       "hidesDevices": true,
-      "summary": "The selected track's timing.",
+      "summary": "The selected track's timing. Seq Time Scale, Seq Steps and Main Reset are saved with each clip.",
       "display": {
         "title": "Timing",
         "labels": [
           "Gate Len",
           "",
           "",
-          "",
           "Seq Time Scale",
           "Seq Steps",
+          "Main Reset",
           "Main Time Scale",
           "Main Steps"
         ]
@@ -521,10 +523,11 @@
       "controls": {
         "scale": "Closes the timing page.",
         "enc_1": "Gate length: how long each note is held (a quarter of it, in beats).",
-        "enc_5": "Sequencer time scale: how many 32nds each of this track's steps lasts, from 1/32 to 32/32.",
-        "enc_6": "Sequencer steps: how many steps this track runs before it starts again (2/32 up to 1+32/32), or INF to never start over.",
+        "enc_4": "Sequencer time scale: how many 32nds each of this clip's steps lasts, from 1/32 to 32/32.",
+        "enc_5": "Sequencer steps: how many steps this clip runs before it starts again (2/32 up to 1+32/32), or INF to never start over.",
+        "enc_6": "Main reset: whether this clip starts over with the main pattern (On), or plays on through it (Off).",
         "enc_7": "Main time scale: the main clock's step length. Turning it changes every track.",
-        "enc_8": "Main steps: how long the main pattern runs before every track starts over (or INF). Turning it changes every track.",
+        "enc_8": "Main steps: how long the main pattern runs before every clip with Main Reset on starts over (or INF). Turning it changes every track.",
         "enc_tempo": "Tempo: one BPM a click, for every track. The display shows the new tempo for a moment.",
         "enc_master": "The selected track's synth volume: Surge XT's master volume, or the mono2k sound's level, one percent a click. It's the second number in the track's box at the bottom of the display (Trk 1 80 / 100). Hold SHIFT and turn it for the master volume, every track at once (it starts at the top).",
         "enc_swing": "Not used on the timing page."
@@ -583,7 +586,8 @@
           },
           "controls": {
             "mix": "Closes the mixer.",
-            "note": "Closes the mixer and switches the pads, as anywhere else.",
+            "note": "Closes the mixer and shows the sequencer, as anywhere else.",
+            "layout": "Closes the mixer and opens the keyboard, as anywhere else.",
             "browse": "Closes the mixer and opens Presets.",
             "session": "Closes the mixer and opens Clips.",
             "mute": "Closes the mixer and opens Mutes.",
@@ -627,7 +631,8 @@
           },
           "controls": {
             "mix": "Closes the mixer.",
-            "note": "Closes the mixer and switches the pads, as anywhere else.",
+            "note": "Closes the mixer and shows the sequencer, as anywhere else.",
+            "layout": "Closes the mixer and opens the keyboard, as anywhere else.",
             "browse": "Closes the mixer and opens Presets.",
             "session": "Closes the mixer and opens Clips.",
             "mute": "Closes the mixer and opens Mutes.",
@@ -671,7 +676,8 @@
           },
           "controls": {
             "mix": "Closes the mixer.",
-            "note": "Closes the mixer and switches the pads, as anywhere else.",
+            "note": "Closes the mixer and shows the sequencer, as anywhere else.",
+            "layout": "Closes the mixer and opens the keyboard, as anywhere else.",
             "browse": "Closes the mixer and opens Presets.",
             "session": "Closes the mixer and opens Clips.",
             "mute": "Closes the mixer and opens Mutes.",
@@ -715,7 +721,8 @@
           },
           "controls": {
             "mix": "Closes the mixer.",
-            "note": "Closes the mixer and switches the pads, as anywhere else.",
+            "note": "Closes the mixer and shows the sequencer, as anywhere else.",
+            "layout": "Closes the mixer and opens the keyboard, as anywhere else.",
             "browse": "Closes the mixer and opens Presets.",
             "session": "Closes the mixer and opens Clips.",
             "mute": "Closes the mixer and opens Mutes.",
@@ -759,7 +766,8 @@
           },
           "controls": {
             "mix": "Closes the mixer.",
-            "note": "Closes the mixer and switches the pads, as anywhere else.",
+            "note": "Closes the mixer and shows the sequencer, as anywhere else.",
+            "layout": "Closes the mixer and opens the keyboard, as anywhere else.",
             "browse": "Closes the mixer and opens Presets.",
             "session": "Closes the mixer and opens Clips.",
             "mute": "Closes the mixer and opens Mutes.",
@@ -976,7 +984,6 @@
       },
       null,
       null,
-      null,
       {
         "t": "menu",
         "label": "Seq Time Scale",
@@ -1086,6 +1093,15 @@
           "INF"
         ],
         "value": 63
+      },
+      {
+        "t": "menu",
+        "label": "Main Reset",
+        "items": [
+          "Off",
+          "On"
+        ],
+        "value": 1
       },
       {
         "t": "menu",

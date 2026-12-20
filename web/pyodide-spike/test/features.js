@@ -37,7 +37,7 @@ def mutes(track):
       if (has(want)) await H.press(b, 120);
     }
   };
-  const toMode = async (mode) => { await toDevices(); for (let i = 0; i < 2 && !has(mode); i++) await H.press("note", 150); };
+  const toMode = async (mode) => { await toDevices(); if (!has(mode)) await H.press(mode === "MelodicMode" ? "layout" : "note", 150); };
 
   const results = { passed: [], failed: [] };
   const check = async (name, fn) => {
@@ -56,9 +56,11 @@ def mutes(track):
   await toMode("MelodicMode");
 
   // ── global buttons ──────────────────────────────────────────────────────
-  await check("Note switches Play and the Sequencer", async () => {
+  await check("Note goes to the Sequencer, Layout to Play", async () => {
     await H.press("note", 150); expect(has("MetroSequencerMode"), "no sequencer");
-    await H.press("note", 150); expect(has("MelodicMode"), "no keyboard");
+    await H.press("note", 150); expect(has("MetroSequencerMode"), "NOTE left the sequencer");
+    await H.press("layout", 150); expect(has("MelodicMode"), "no keyboard");
+    await H.press("layout", 150); expect(has("MelodicMode"), "LAYOUT left the keyboard");
   });
   for (const [b, mode] of [["session", "ClipSelectionMode"], ["mute", "MuteMode"], ["browse", "PresetSelectionMode"]]) {
     await check(`${b} opens and closes ${mode}`, async () => {
@@ -303,13 +305,28 @@ p.pads_need_update = True`);
     await H.sleep(150);
     expect(blinking().length === 0, `still blinking: ${blinking()}`);
   });
+  await check("Scale opens the timing page from any page", async () => {
+    for (const from of ["layout", "session", "mute", "browse", "mix", "add_track", "setup"]) {
+      await H.press("note", 150); await H.press(from, 150); await H.press("scale", 150);
+      expect(has("MetroSequencerMode") && H.py("m.show_scale_menu"), `not from ${from}`);
+      expect(!has("MixerMode") && !has("SettingsMode") && !has("EngineSelectionMode"), `${from} still open`);
+      await H.press("scale", 150); expect(!H.py("m.show_scale_menu"), "didn't close");
+    }
+  });
+  await check("A page opened over the timing page closes it", async () => {
+    for (const [b, mode] of [["mix", "MixerMode"], ["add_track", "EngineSelectionMode"], ["add_device", "MenuMode"], ["setup", "SettingsMode"]]) {
+      await H.press("scale", 150); await H.press(b, 150);
+      expect(has(mode) && !H.py("m.show_scale_menu"), `${b}: ${H.S().modes}`);
+      await H.press("scale", 150); await H.press("scale", 150);         // back to the devices
+    }
+  });
   await check("Timing page: Scale shows it, the encoders change it", async () => {
     await H.press("scale", 120);
     const t = () => H.json("[float(getattr(c, 'value', 0) or 0) for c in m.instrument_scale_edit_controls['Pushpin 0']]");
-    const before = t(); await H.turn("enc_1", 3); await H.turn("enc_5", 3);
+    const before = t(); await H.turn("enc_1", 3); await H.turn("enc_4", 3);
     const after = t();
-    expect(after[0] > before[0] && after[4] > before[4], "unchanged");
-    await H.turn("enc_1", -3); await H.turn("enc_5", -3);
+    expect(after[0] > before[0] && after[3] > before[3], "unchanged");
+    await H.turn("enc_1", -3); await H.turn("enc_4", -3);
     await H.press("scale", 120);
   });
 

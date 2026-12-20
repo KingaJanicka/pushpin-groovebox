@@ -15,8 +15,9 @@ from modes.main_controls_mode import MainControlsMode
 from modes.mixer_mode import MixerMode
 
 BROWSE, ADD_TRACK, ADD_DEVICE = B.BUTTON_BROWSE, B.BUTTON_ADD_TRACK, B.BUTTON_ADD_DEVICE
-SESSION, NOTE, MUTE, DEVICE, MIX = B.BUTTON_SESSION, B.BUTTON_NOTE, B.BUTTON_MUTE, B.BUTTON_DEVICE, B.BUTTON_MIX
-PAGE_BUTTONS = [BROWSE, ADD_TRACK, ADD_DEVICE, SESSION, NOTE, MUTE, DEVICE, MIX]
+SESSION, NOTE, LAYOUT, MUTE, DEVICE, MIX = B.BUTTON_SESSION, B.BUTTON_NOTE, B.BUTTON_LAYOUT, B.BUTTON_MUTE, B.BUTTON_DEVICE, B.BUTTON_MIX
+SCALE = B.BUTTON_SCALE
+PAGE_BUTTONS = [BROWSE, ADD_TRACK, ADD_DEVICE, SESSION, NOTE, LAYOUT, SCALE, MUTE, DEVICE, MIX]
 
 
 class Page:
@@ -36,6 +37,12 @@ class Page:
 
     def deactivate(self):
         self.showing = False
+        self.show_scale_menu = False            # (the sequencer's, whose page it is)
+
+    show_scale_menu = False
+
+    def set_scale_menu(self, shown):
+        self.show_scale_menu = shown
 
     def save_all_presets_to_state(self):
         """(the preset page's: the menu saves the sounds as it opens)"""
@@ -60,7 +67,7 @@ def make_app(mocker):
         app.instrument_selection_mode = MagicMock()
         for name in ("metro_sequencer", "melodic", "clip_selection", "preset_selection", "mute"):
             setattr(app, f"{name}_mode", Page(name, "pads"))
-        app.osc_mode, app.menu_mode = Page("osc"), Page("menu")
+        app.osc_mode, app.menu_mode, app.settings_mode = Page("osc"), Page("menu"), Page("settings")
         app.main_controls_mode = MainControlsMode.__new__(MainControlsMode)
         app.engine_selection_mode = EngineSelectionMode.__new__(EngineSelectionMode)
         app.mixer_mode = MixerMode.__new__(MixerMode)
@@ -126,6 +133,47 @@ def test_browse_over_the_add_track_menu_goes_back_to_the_presets(make_app):
     assert app.active_modes == [app.main_controls_mode, app.metro_sequencer_mode, app.osc_mode]
 
 
+@pytest.mark.parametrize("before", [(), (NOTE,), (LAYOUT,), (SESSION,), (MUTE,), (BROWSE,), (LAYOUT, BROWSE), (MIX,)])
+def test_note_shows_the_sequencer_and_layout_the_keyboard_from_anywhere(make_app, before):
+    """Pressed again, they stay: neither button switches to the other's page."""
+    for button, page, other in ((NOTE, "metro_sequencer_mode", "melodic_mode"),
+                                (LAYOUT, "melodic_mode", "metro_sequencer_mode")):
+        app = make_app()
+        press(app, *before)
+        for _ in range(3):
+            press(app, button)
+            assert getattr(app, page).showing and not getattr(app, other).showing
+
+
+@pytest.mark.parametrize("before", [(), (NOTE,), (LAYOUT,), (SESSION,), (MUTE,), (BROWSE,), (LAYOUT, BROWSE), (MIX,),
+                                    (ADD_TRACK,), (ADD_DEVICE,), (BROWSE, MIX), (SCALE, MIX), (SCALE, ADD_TRACK),
+                                    (SCALE, ADD_DEVICE)])
+def test_scale_opens_the_sequencers_timing_page_from_anywhere(make_app, before):
+    app = make_app()
+    press(app, *before, SCALE)
+    assert app.metro_sequencer_mode.showing and app.metro_sequencer_mode.show_scale_menu
+    assert set(app.active_modes) == {app.main_controls_mode, app.osc_mode, app.metro_sequencer_mode}
+    press(app, SCALE)                                        # on the page itself: closed
+    assert app.metro_sequencer_mode.showing and not app.metro_sequencer_mode.show_scale_menu
+
+
+@pytest.mark.parametrize("button, page", [(MIX, "mixer_mode"), (ADD_TRACK, "engine_selection_mode"),
+                                          (ADD_DEVICE, "menu_mode"), (B.BUTTON_SETUP, "settings_mode")])
+def test_a_page_opened_over_the_scale_menu_closes_it(make_app, button, page):
+    """It's drawn on top of every page, and hid the mixer whose faders the knobs turned."""
+    app = make_app()
+    press(app, SCALE, button)
+    assert getattr(app, page) in app.active_modes
+    assert app.metro_sequencer_mode.showing and not app.metro_sequencer_mode.show_scale_menu
+
+
+def test_scale_closes_the_settings(make_app):
+    app = make_app()
+    app.active_modes.append(app.settings_mode)
+    press(app, SCALE)
+    assert app.settings_mode not in app.active_modes and app.metro_sequencer_mode.show_scale_menu
+
+
 @pytest.mark.parametrize("button, page", [(SESSION, "clip_selection_mode"), (MUTE, "mute_mode")])
 def test_a_page_under_the_presets_opens_rather_than_closes(make_app, button, page):
     app = make_app()
@@ -135,7 +183,7 @@ def test_a_page_under_the_presets_opens_rather_than_closes(make_app, button, pag
     assert app.metro_sequencer_mode.showing
 
 
-@pytest.mark.parametrize("under", [SESSION, MUTE, NOTE])
+@pytest.mark.parametrize("under", [SESSION, MUTE, LAYOUT])
 def test_only_the_page_on_top_draws_the_pads(make_app, under):
     """Pushpin redraws the pads on every sequencer step: the page under the
     presets drew too, and the pads flickered between the two."""

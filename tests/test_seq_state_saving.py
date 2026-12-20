@@ -19,6 +19,7 @@ from modes.metro_sequencer_mode import (
 from osc_controls import ControlSpacer
 import sequencer.sequencer_metro as sequencer_metro
 from sequencer.sequencer_metro import SequencerMetro
+from sequencer.sequencer_params import DEFAULT_TIMING
 
 
 def empty_state():
@@ -188,8 +189,8 @@ def metro(app, mocker):
     return mode
 
 
-def set_scale(controls, gate, seq_scale, seq_steps, main_scale, main_steps):
-    for idx, value in zip((0, 4, 5, 6, 7), (gate, seq_scale, seq_steps, main_scale, main_steps)):
+def set_scale(controls, gate, main_scale, main_steps):
+    for idx, value in zip((0, 6, 7), (gate, main_scale, main_steps)):
         controls[idx].value = value
 
 
@@ -197,22 +198,22 @@ def scale_values(controls):
     return [None if isinstance(c, ControlSpacer) else c.value for c in controls]
 
 
-def test_scale_page_saves_every_track_with_spacers_as_none(metro, in_tmp_dir):
-    set_scale(metro.instrument_scale_edit_controls["INST1"], 0.5, 3, 14, 4, 30)
-    set_scale(metro.instrument_scale_edit_controls["INST2"], 0.25, 1, 6, 2, 62)
+def test_scale_page_saves_every_track_without_the_clips_own_timing(metro, in_tmp_dir):
+    set_scale(metro.instrument_scale_edit_controls["INST1"], 0.5, 4, 30)
+    set_scale(metro.instrument_scale_edit_controls["INST2"], 0.25, 2, 62)
     metro.save_scale_state()
 
     with open(in_tmp_dir / metro.scale_menu_filename) as f:
         saved = json.load(f)
     assert saved == {
-        "INST1": [0.5, None, None, None, 3, 14, 4, 30],
-        "INST2": [0.25, None, None, None, 1, 6, 2, 62],
+        "INST1": [0.5, None, None, None, None, None, 4, 30],
+        "INST2": [0.25, None, None, None, None, None, 2, 62],
     }
 
 
 def test_scale_page_round_trip(metro, app, mocker):
-    set_scale(metro.instrument_scale_edit_controls["INST1"], 0.5, 3, 14, 4, 30)
-    set_scale(metro.instrument_scale_edit_controls["INST2"], 0.25, 1, 6, 2, 62)
+    set_scale(metro.instrument_scale_edit_controls["INST1"], 0.5, 4, 30)
+    set_scale(metro.instrument_scale_edit_controls["INST2"], 0.25, 2, 62)
     metro.save_scale_state()
 
     fresh = MetroSequencerMode(app, settings=None, send_osc_func=app.send_osc)
@@ -232,7 +233,7 @@ def test_track_missing_from_file_keeps_defaults_and_others_still_load(metro, in_
     metro.load_scale_state()
 
     assert scale_values(metro.instrument_scale_edit_controls["INST2"]) == [
-        0.75, None, None, None, 5, 9, 6, 20]
+        0.75, None, None, 3, 63, 1, 6, 20]
     assert scale_values(metro.instrument_scale_edit_controls["INST1"]) == scale_values(
         _make_track_controls(lambda: "cyan"))
 
@@ -242,7 +243,7 @@ def test_old_file_with_values_in_spacer_slots_still_loads(metro, in_tmp_dir):
         json.dump({"INST1": [0.3, 2, 2, 1.8, 3.1, 6.2, 3.1, 6.2]}, f)
     metro.load_scale_state()
     controls = metro.instrument_scale_edit_controls["INST1"]
-    assert scale_values(controls) == [0.3, None, None, None, 3.1, 6.2, 3.1, 6.2]
+    assert scale_values(controls) == [0.3, None, None, 3, 63, 1, 3.1, 6.2]
     assert not hasattr(controls[1], "value")
 
 
@@ -263,12 +264,12 @@ def test_autosave_only_when_changed_and_at_most_every_interval(metro, in_tmp_dir
     metro.autosave_scale_state(now=100.0)
     assert path.exists() and metro.scale_state_dirty is False
 
-    metro.instrument_scale_edit_controls["INST1"][5].value = 20
+    metro.instrument_scale_edit_controls["INST1"][7].value = 20
     metro.scale_state_dirty = True
     metro.autosave_scale_state(now=100.0 + SCALE_AUTOSAVE_SECONDS / 2)
-    assert json.loads(path.read_text())["INST1"][5] != 20   # too soon
+    assert json.loads(path.read_text())["INST1"][7] != 20   # too soon
     metro.autosave_scale_state(now=100.0 + SCALE_AUTOSAVE_SECONDS)
-    assert json.loads(path.read_text())["INST1"][5] == 20
+    assert json.loads(path.read_text())["INST1"][7] == 20
 
 
 def test_turning_a_scale_encoder_marks_the_page_for_saving(metro, app):
@@ -276,7 +277,7 @@ def test_turning_a_scale_encoder_marks_the_page_for_saving(metro, app):
     metro.steps_held = []
     metro.encoder_incr_since_held = [False] * 8
     metro.show_scale_menu = True
-    metro.on_encoder_rotated(push2_python.constants.ENCODER_TRACK5_ENCODER, 10)
+    metro.on_encoder_rotated(push2_python.constants.ENCODER_TRACK1_ENCODER, 10)
     assert metro.scale_state_dirty is True
 
 
@@ -357,10 +358,10 @@ def test_saving_an_unchanged_clip_again_does_not_rewrite_it(app, in_tmp_dir):
         assert json.load(f)["gate"][0] is False
 
 
-def test_saved_file_is_the_same_json_as_before(app, in_tmp_dir):
+def test_saved_file_is_the_same_json_as_before_plus_the_timing(app, in_tmp_dir):
     # json.dumps writes what json.dump did: files from older versions compare equal
     seq = make_seq(app)
     seq.octave[2] = 5
     seq.save_state(clip=0)
     with open(in_tmp_dir / seq.get_state_filename(0)) as f:
-        assert f.read() == json.dumps(seq.get_state())
+        assert f.read() == json.dumps({**seq.get_state(), "timing": DEFAULT_TIMING})

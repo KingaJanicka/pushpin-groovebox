@@ -36,6 +36,7 @@ BROWSE = push2_python.constants.BUTTON_BROWSE
 # (it stayed open, with the page drawn over it)
 LEAVING_BUTTONS = [
     push2_python.constants.BUTTON_NOTE,
+    push2_python.constants.BUTTON_LAYOUT,
     push2_python.constants.BUTTON_SESSION,
     push2_python.constants.BUTTON_MUTE,
     BROWSE,
@@ -219,6 +220,10 @@ class EngineSelectionMode(definitions.PyshaMode):
                 return True
             self.select(name)                # (does nothing on the track's own engine)
             self.close()
+            return True
+        if button_name == push2_python.constants.BUTTON_SCALE:
+            self.close()
+            self.app.show_scale_page()
             return True
         if button_name in LEAVING_BUTTONS:
             self.close()

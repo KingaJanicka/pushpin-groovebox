@@ -72,6 +72,7 @@ UPPER_ROW = list(push2_constants.UPPER_ROW_BUTTONS)
 # (those modes rebuild the mode stack and would end up under or over it)
 LEAVING_BUTTONS = [
     push2_python.constants.BUTTON_NOTE,
+    push2_python.constants.BUTTON_LAYOUT,
     push2_python.constants.BUTTON_SESSION,
     push2_python.constants.BUTTON_MUTE,
     push2_python.constants.BUTTON_BROWSE,
@@ -440,6 +441,10 @@ class MixerMode(definitions.PyshaMode):
             return True
         if button_name == BROWSE and self.app.is_mode_active(self.app.preset_selection_mode):
             self.close()                # the presets were open under the mixer: there they are
+            return True
+        if button_name == push2_python.constants.BUTTON_SCALE:
+            self.close()
+            self.app.show_scale_page()
             return True
         if button_name in LEAVING_BUTTONS:
             self.close()

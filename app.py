@@ -327,6 +327,7 @@ class PyshaApp(object):
                 ]
                 self.settings_mode.deactivate()
         else:
+            self.close_scale_menu()
             self.active_modes.append(self.settings_mode)
             self.settings_mode.activate()
 
@@ -345,6 +346,7 @@ class PyshaApp(object):
             
             self.menu_mode.deactivate()
         else:
+            self.close_scale_menu()
             # From the presets: back to the device pages first, which the menu opens over
             if self.is_mode_active(self.preset_selection_mode):
                 self.toggle_preset_selection_mode()
@@ -365,6 +367,7 @@ class PyshaApp(object):
             self.active_modes = [m for m in self.active_modes if m != self.engine_selection_mode]
             self.engine_selection_mode.deactivate()
         else:
+            self.close_scale_menu()
             if self.is_mode_active(self.menu_mode):
                 self.toggle_menu_mode()
             self.active_modes = self.active_modes + [self.engine_selection_mode]
@@ -378,6 +381,7 @@ class PyshaApp(object):
             self.mixer_mode.deactivate()
         else:
             # One overlay at a time over the device pages
+            self.close_scale_menu()
             if self.is_mode_active(self.engine_selection_mode):
                 self.toggle_engine_selection_mode()
             if self.is_mode_active(self.menu_mode):
@@ -472,15 +476,6 @@ class PyshaApp(object):
                 if mode_to_unset.xor_group == "pads":
                     self.set_mode_for_xor_group(self.metro_sequencer_mode)
 
-    def toggle_melodic_rhythmic_slice_modes(self):
-        if self.is_mode_active(self.metro_sequencer_mode):
-            self.set_melodic_mode()
-        elif self.is_mode_active(self.melodic_mode):
-            self.set_metro_sequencer_mode()
-        else:
-            # If none of melodic or rhythmic or slice modes were active, enable melodic by default
-            self.set_metro_sequencer_mode()
-
     def set_melodic_mode(self):
         self.set_mode_for_xor_group(self.melodic_mode)
 
@@ -496,6 +491,24 @@ class PyshaApp(object):
     def set_metro_sequencer_mode(self):
         # pass
         self.set_mode_for_xor_group(self.metro_sequencer_mode)
+
+    def close_scale_menu(self):
+        """Before another page opens over the sequencer: the scale menu is drawn
+        on top of every page, so it hid the one whose knobs were already live."""
+        if self.metro_sequencer_mode.show_scale_menu:
+            self.metro_sequencer_mode.set_scale_menu(False)
+
+    def show_scale_page(self):
+        """SCALE: the sequencer with its timing page, from whatever is showing."""
+        if self.is_mode_active(self.settings_mode):
+            self.active_modes = [m for m in self.active_modes if m != self.settings_mode]
+            self.settings_mode.deactivate()
+        if self.is_mode_active(self.menu_mode):
+            self.toggle_menu_mode()
+        self.set_metro_sequencer_mode()
+        self.metro_sequencer_mode.set_scale_menu(True)
+        self.pads_need_update = True
+        self.buttons_need_update = True
 
     def set_mute_mode(self):
         try:

@@ -149,7 +149,7 @@
         track's own output. Press <kbd>Mix</kbd> again to close it.</p>
 
       <h3 id="play">Playing live</h3>
-      <p><kbd>Note</kbd> switches the pads between the keyboard and the sequencer. The keyboard is laid out in fourths,
+      <p><kbd>Layout</kbd> turns the pads into a keyboard, and <kbd>Note</kbd> goes back to the sequencer. The keyboard is laid out in fourths,
         like a bass
         guitar: the root note is lit in the track's colour and the major scale in white. <kbd>Octave ▲</kbd> <kbd>Octave
           ▼</kbd>
@@ -215,14 +215,16 @@
         stage, and the columns past it go dim. Say the octave layer is three stages long against eight stages of gates:
         the octaves cycle under the notes and line up again only when the pattern resets. <kbd>Shift</kbd> and the last
         column puts the layer back to all eight. Lengths are saved with the clip.</p>
-      <p><strong>Timing.</strong> <kbd>Scale</kbd> opens the track's timing page: gate length, how fast and how long
-        this track's
-        sequencer runs, and the main clock's own length. Tracks with different lengths drift against each other, which
-        is the point.</p>
+      <p><strong>Timing.</strong> <kbd>Scale</kbd> opens the timing page, from any page: the track's gate length, how fast and how long
+        its clip runs, and the main clock's own length. Clips with different lengths drift against each other, which
+        is the point. The main clock brings them back together each time it comes round; turn a clip's <em>Main
+          Reset</em> off and it plays on through that, so a kick and a snare can start over together while everything
+        else moves around them. <em>Seq Time Scale</em>, <em>Seq Steps</em> and <em>Main Reset</em> are saved with the
+        clip.</p>
 
       <h3 id="clips">Clips</h3>
       <p><kbd>Session</kbd> shows every track's clips, one column per track: the clip a track is on in its full colour,
-        its other clips in a darker shade. A clip is the track's whole sequence, every layer and its parameter locks.
+        its other clips in a darker shade. A clip is the track's whole sequence: every layer, its parameter locks and its timing.
         Tap a pad
         to switch that track to the clip; the one you leave is saved first, and an empty pad starts a new pattern.
       </p>

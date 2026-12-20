@@ -9,7 +9,7 @@ import os
 import traceback
 from pythonosc.udp_client import SimpleUDPClient
 from definitions import TRACK_NAMES_METRO
-from sequencer.sequencer_params import INF_STEPS, SequencerParams
+from sequencer.sequencer_params import DEFAULT_TIMING, INF_STEPS, SequencerParams
 from utilities.atomic_json import write_text_atomic
 
 logger = logging.getLogger(__name__)
@@ -153,6 +153,12 @@ class SequencerMetro(object):
     # and how many stages the playhead has moved since the last reset.
     track_lengths: dict[str, int] | None = None
     stages_advanced: int = 0
+    # The clip's SCALE page settings, as DEFAULT_TIMING; None on a clip saved
+    # before clips had their own (MetroSequencerMode.show_clip_timing fills it in)
+    timing: dict[str, Any] | None = None
+    # Clips loaded so far, and how many of them the clock thread has seen
+    clip_loads: int = 0
+    _clip_loads_played: int = 0
     # Every stage skipped: the playhead stays put and the track plays nothing
     # (set each time the next step is looked for)
     nothing_playable: bool = False
@@ -227,10 +233,12 @@ class SequencerMetro(object):
             if os.path.exists(seq_filename):
                 with open(seq_filename) as f:
                     dump = json.load(f)
+                timing = dump.get("timing")
             else:
                 dump = init_state()
                 if dump is None:
                     return
+                timing = dict(DEFAULT_TIMING)
             self.locks = dump["locks"]
             self.note = dump["note"]
             for name, attribute in TRACK_ATTRIBUTES.items():
@@ -243,6 +251,10 @@ class SequencerMetro(object):
             self.track_lengths = {}
             for name, length in (dump.get("track_lengths") or {}).items():
                 self.set_track_length(name, length)
+
+            self.timing = timing if isinstance(timing, dict) else None
+            self.app.metro_sequencer_mode.show_clip_timing(self.name)
+            self.clip_loads += 1
 
             self.app.metro_sequencer_mode.update_pads_to_seq_state(self.name)
         except Exception as e:
@@ -264,6 +276,10 @@ class SequencerMetro(object):
         if lengths:
             state["track_lengths"] = lengths
         return state
+
+    def is_empty(self):
+        """Whether the clip is as an empty one starts: no steps, no timing of its own."""
+        return self.timing in (None, DEFAULT_TIMING) and self.get_state() == init_state()
 
     def get_track_length(self, name):
         """How many stages track ``name`` plays before looping (1-8). The gate
@@ -312,9 +328,12 @@ class SequencerMetro(object):
         doesn't leave empty clip files behind."""
         seq_filename = self.get_state_filename(clip=clip)
         try:
-            sequencer_state = self.get_state()
-            if not os.path.exists(seq_filename) and sequencer_state == init_state():
+            if not os.path.exists(seq_filename) and self.is_empty():
                 return
+            sequencer_state = self.get_state()
+            # Always, on the defaults too: a file without it is from before clips had a timing
+            if self.timing is not None:
+                sequencer_state["timing"] = self.timing
             # json.dumps: the C encoder (json.dump to a file is the pure-Python one,
             # ~10x slower for a sequence's nested lists)
             text = json.dumps(sequencer_state)
@@ -364,8 +383,10 @@ class SequencerMetro(object):
 
         if self.main_ticks_to_reset <= 0:
             self.main_ticks_to_reset = self.params.main_pattern_len * self.params.main_seq_time_scale
-            # Sets this to zero so it resets in the fuction below
-            self.seq_ticks_to_reset = 0
+            # Sets this to zero so it resets in the fuction below. A clip with Main
+            # Reset off plays on; the countdown still runs, in step with the other tracks'
+            if self.params.main_reset:
+                self.seq_ticks_to_reset = 0
             
         self.main_ticks_to_reset -= 1
         
@@ -376,6 +397,12 @@ class SequencerMetro(object):
         # Seq Steps on INF: the track keeps stepping and never goes back to
         # its first step (only a main-pattern reset or stop/start does that)
         infinite = self.params.pattern_len == INF_STEPS
+        if self.params.clip_loads != self._clip_loads_played:
+            # Another clip: what's left of a longer one's loop isn't this one's to play out
+            self._clip_loads_played = self.params.clip_loads
+            loop = self.params.seq_time_scale * self.params.pattern_len
+            if not infinite and self.seq_ticks_to_reset > loop:
+                self.seq_ticks_to_reset %= loop
         if self.seq_ticks_to_reset == 0:
             pattern_len = 1 if infinite else self.params.pattern_len
             self.seq_ticks_to_reset = self.params.seq_time_scale * pattern_len

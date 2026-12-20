@@ -5,6 +5,10 @@ from dataclasses import dataclass
 # Seq Steps / Main Steps value meaning "INF": that loop never resets.
 INF_STEPS = 0
 
+# An empty clip's timing (SequencerMetro.timing): Seq Time Scale in 32nds, Seq
+# Steps, and whether Main Steps starts the clip over.
+DEFAULT_TIMING = {"seq_time_scale": 4, "seq_steps": INF_STEPS, "main_reset": True}
+
 
 @dataclass(frozen=True)
 class SequencerParams:
@@ -36,16 +40,23 @@ class SequencerParams:
     # Gate length in beats (controls[0].value)
     gate_len: float = 1.0
 
-    # Sequencer time subdivision (controls[4] menu value)
+    # The clip's time subdivision (controls[3] menu value)
     seq_time_scale: int = 1
 
-    # Number of active steps in this instrument's pattern (controls[5]);
+    # Number of steps in the clip's pattern (controls[4]);
     # INF_STEPS = the track never jumps back to its first step
     pattern_len: int = 16
+
+    # Whether the main pattern resets this clip (controls[5])
+    main_reset: bool = True
+
+    # SequencerMetro.clip_loads when these were read: a new number means the
+    # timing above is another clip's
+    clip_loads: int = 0
 
     # Global pattern time subdivision (controls[6])
     main_seq_time_scale: int = 1
 
     # Global pattern length in steps (controls[7]); INF_STEPS = the main
-    # pattern never resets the track
+    # pattern never resets any track
     main_pattern_len: int = 64

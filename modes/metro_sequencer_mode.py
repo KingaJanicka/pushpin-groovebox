@@ -2,7 +2,7 @@ import definitions
 from controllers import push2_constants
 import push2_python
 from sequencer.sequencer_metro import Gate, SequencerMetro, LENGTH_TRACKS, STAGES
-from sequencer.sequencer_params import INF_STEPS
+from sequencer.sequencer_params import DEFAULT_TIMING, INF_STEPS
 from utilities.atomic_json import write_json_atomic
 from modes.melodic_mode import MelodicMode
 import isobar as iso
@@ -121,11 +121,24 @@ _STEP_ITEMS = [
     }
 ]
 
+_MAIN_RESET_ITEMS = [
+    {"$type": "menu-item", "label": label, "onselect": {"$type": "message", "address": "/", "value": value}}
+    for value, label in enumerate(("Off", "On"))
+]
+MAIN_RESET_CLICKS = 4           # encoder clicks from one to the other
+
+# The SCALE page's controls that are the clip's own, by position, and their
+# names in SequencerMetro.timing. The rest are the track's, or every track's.
+CLIP_TIMING_CONTROLS = {3: "seq_time_scale", 4: "seq_steps", 5: "main_reset"}
+# Where scale_menu_metro.json has a track's Seq Time Scale and Seq Steps from
+# before they were saved in its clips: what a clip without its own plays at.
+SAVED_TRACK_TIMING = {4: "seq_time_scale", 5: "seq_steps"}
+
 # What a new track's SCALE page starts on. scale_menu_metro.json, which a fresh
 # image starts with, has the same for every track.
 DEFAULT_GATE_LEN = 0.5
-DEFAULT_TIME_SCALE = 4          # 4/32, for Seq and Main Time Scale
-DEFAULT_STEPS = INF_STEPS       # for Seq and Main Steps
+DEFAULT_TIME_SCALE = DEFAULT_TIMING["seq_time_scale"]      # Main Time Scale's too
+DEFAULT_STEPS = DEFAULT_TIMING["seq_steps"]                # Main Steps' too
 
 
 def _item_position(items, value):
@@ -138,9 +151,10 @@ def _make_track_controls(color_func):
 
     Index map (relied upon by refresh_sequencer_params):
       0 = Gate Len (OSCControl range 0-1)
-      1-3 = spacers
-      4 = Seq Time Scale (menu, 1-32)
-      5 = Seq Steps     (menu, 2-64 steps or INF)
+      1-2 = spacers
+      3 = Seq Time Scale (menu, 1-32)
+      4 = Seq Steps     (menu, 2-64 steps or INF)
+      5 = Main Reset    (menu, off or on)
       6 = Main Time Scale (menu, 1-32)
       7 = Main Steps    (menu, 2-64 steps or INF)
     """
@@ -154,6 +168,11 @@ def _make_track_controls(color_func):
     )
     seq_steps = OSCControlMenu(
         {"$type": "control-menu", "menu_label": "Seq Steps", "items": _STEP_ITEMS},
+        color_func, None,
+    )
+    main_reset = OSCControlMenu(
+        {"$type": "control-menu", "menu_label": "Main Reset", "items": _MAIN_RESET_ITEMS,
+         "step": 1 / MAIN_RESET_CLICKS},
         color_func, None,
     )
     main_time_scale = OSCControlMenu(
@@ -170,9 +189,23 @@ def _make_track_controls(color_func):
         menu.value = _item_position(_SCALE_ITEMS, DEFAULT_TIME_SCALE)
     for menu in (seq_steps, main_steps):
         menu.value = _item_position(_STEP_ITEMS, DEFAULT_STEPS)
+    main_reset.value = _item_position(_MAIN_RESET_ITEMS, int(DEFAULT_TIMING["main_reset"]))
 
-    return [gate_len, ControlSpacer(), ControlSpacer(), ControlSpacer(),
-            seq_time_scale, seq_steps, main_time_scale, main_steps]
+    return [gate_len, ControlSpacer(), ControlSpacer(),
+            seq_time_scale, seq_steps, main_reset, main_time_scale, main_steps]
+
+
+def _menu_value(control, default):
+    """What a SCALE page menu is on."""
+    item = control.get_active_menu_item()
+    return int(item.value) if item is not None and item.value is not None else default
+
+
+def _clip_timing(controls):
+    """The SCALE page's clip settings, as a clip keeps them (DEFAULT_TIMING)."""
+    timing = {name: _menu_value(controls[idx], DEFAULT_TIMING[name]) for idx, name in CLIP_TIMING_CONTROLS.items()}
+    timing["main_reset"] = bool(timing["main_reset"])
+    return timing
 
 
 class MetroSequencerMode(MelodicMode):
@@ -194,6 +227,10 @@ class MetroSequencerMode(MelodicMode):
     # SCALE page changed since it was last saved; when it was last autosaved
     scale_state_dirty = False
     _scale_autosave_at = 0.0
+    # Tracks whose clip's timing changed since (saved with their clip)
+    clip_timing_dirty = frozenset()
+    # {track: {position in scale_menu_metro.json: value}}, see SAVED_TRACK_TIMING
+    saved_track_timing = {}
     # Pads pressed with Shift to set a track's length (not steps to edit).
     # Immutable: replaced, never changed in place.
     length_pads_held = frozenset()
@@ -216,6 +253,8 @@ class MetroSequencerMode(MelodicMode):
         self.disable_controls = False
         self.draw_pads = True
         self.instrument_scale_edit_controls = {}
+        self.saved_track_timing = {}
+        self.clip_timing_dirty = frozenset()
         self.scale_edit_controls = []
         self.metro_seq_pad_state = {}
         self.steps_held = []
@@ -268,12 +307,6 @@ class MetroSequencerMode(MelodicMode):
             if not controls:
                 continue
 
-            def _menu_int(idx: int, default: int) -> int:
-                item = controls[idx].get_active_menu_item()
-                if item is not None and item.value is not None:
-                    return int(item.value)
-                return default
-
             tracks_active = self.app.mute_mode.tracks_active.get(name, {})
 
             seq.params = SequencerParams(
@@ -285,10 +318,12 @@ class MetroSequencerMode(MelodicMode):
                 mutes_skips_track_active=bool(tracks_active.get("mutes_skips", True)),
                 lock_scale_track_active=bool(tracks_active.get("lock_scale", True)),
                 gate_len=float(controls[0].value),
-                seq_time_scale=_menu_int(4, 1),
-                pattern_len=_menu_int(5, 16),
-                main_seq_time_scale=_menu_int(6, 1),
-                main_pattern_len=_menu_int(7, 64),
+                seq_time_scale=_menu_value(controls[3], 1),
+                pattern_len=_menu_value(controls[4], 16),
+                main_reset=bool(_menu_value(controls[5], 1)),
+                clip_loads=seq.clip_loads,
+                main_seq_time_scale=_menu_value(controls[6], 1),
+                main_pattern_len=_menu_value(controls[7], 64),
             )
 
     def update_pads_to_seq_state(self, instrument_short_name=None):
@@ -329,6 +364,8 @@ class MetroSequencerMode(MelodicMode):
             return 0
 
     def load_state(self):
+        # (first: a clip saved without a timing takes its track's from it)
+        self.load_scale_state()
         # Each track's sequence, from the clip it's on
         for (
             instrument_short_name
@@ -336,11 +373,32 @@ class MetroSequencerMode(MelodicMode):
             self.instrument_sequencers[instrument_short_name].load_state(
                 clip=self.current_clip(instrument_short_name)
             )
-        self.load_scale_state()
+
+    def show_clip_timing(self, instrument_short_name):
+        """Put the timing of the clip a track just loaded on its SCALE page. A
+        clip saved before clips had one gets what its track was on."""
+        controls = self.instrument_scale_edit_controls.get(instrument_short_name)
+        if not controls:
+            return
+        seq = self.instrument_sequencers[instrument_short_name]
+        timing = seq.timing
+        if timing is None:
+            timing = {}
+            for position, value in self.saved_track_timing.get(instrument_short_name, {}).items():
+                name = SAVED_TRACK_TIMING[position]
+                items = _SCALE_ITEMS if name == "seq_time_scale" else _STEP_ITEMS
+                timing[name] = items[min(max(int(value), 0), len(items) - 1)]["onselect"]["value"]
+        for idx, name in CLIP_TIMING_CONTROLS.items():
+            menu = controls[idx]
+            values = [item.value for item in menu.items]
+            value = timing.get(name, DEFAULT_TIMING[name])
+            menu.value = values.index(value if value in values else DEFAULT_TIMING[name])
+        seq.timing = _clip_timing(controls)
 
     def load_scale_state(self):
-        """The SCALE page's settings (global, not per clip). A track missing
-        from the file keeps its defaults; the others still load."""
+        """The SCALE page's settings that aren't a clip's: Gate Len and the
+        main clock's. A track missing from the file keeps its defaults; the
+        others still load."""
         if not os.path.exists(self.scale_menu_filename):
             return
         try:
@@ -355,21 +413,29 @@ class MetroSequencerMode(MelodicMode):
             saved = dump.get(instrument_short_name)
             if not isinstance(saved, list):
                 continue
-            for control, value in zip(controls, saved):
-                if isinstance(control, ControlSpacer) or value is None:
+            for idx, (control, value) in enumerate(zip(controls, saved)):
+                if isinstance(control, ControlSpacer) or idx in CLIP_TIMING_CONTROLS or value is None:
                     continue
                 control.value = value
+            self.saved_track_timing = {**self.saved_track_timing, instrument_short_name: {
+                idx: saved[idx] for idx in SAVED_TRACK_TIMING
+                if idx < len(saved) and isinstance(saved[idx], (int, float))
+            }}
         self.scale_state_dirty = False
 
     def get_scale_state(self):
-        """Each track's SCALE page values, by control position (None for spacers)."""
-        return {
-            instrument_short_name: [
-                None if isinstance(control, ControlSpacer) else control.value
-                for control in controls
+        """Each track's SCALE page values, by control position (None for spacers
+        and the clip's own), with the timing its older clips play at where the
+        file always had it."""
+        state = {}
+        for instrument_short_name, controls in self.instrument_scale_edit_controls.items():
+            state[instrument_short_name] = values = [
+                None if isinstance(control, ControlSpacer) or idx in CLIP_TIMING_CONTROLS else control.value
+                for idx, control in enumerate(controls)
             ]
-            for instrument_short_name, controls in self.instrument_scale_edit_controls.items()
-        }
+            for idx, value in self.saved_track_timing.get(instrument_short_name, {}).items():
+                values[idx] = value
+        return state
 
     def save_scale_state(self):
         try:
@@ -379,14 +445,19 @@ class MetroSequencerMode(MelodicMode):
             log.warning("could not save %s: %s", self.scale_menu_filename, e)
 
     def autosave_scale_state(self, now=None):
-        """Save the SCALE page when it changed (at most every SCALE_AUTOSAVE_SECONDS)."""
-        if not self.scale_state_dirty:
+        """Save the SCALE page when it changed (at most every
+        SCALE_AUTOSAVE_SECONDS), and the clips whose timing did."""
+        if not self.scale_state_dirty and not self.clip_timing_dirty:
             return
         now = time.monotonic() if now is None else now
         if now - self._scale_autosave_at < SCALE_AUTOSAVE_SECONDS:
             return
         self._scale_autosave_at = now
-        self.save_scale_state()
+        if self.scale_state_dirty:
+            self.save_scale_state()
+        changed, self.clip_timing_dirty = self.clip_timing_dirty, frozenset()
+        for name in changed:
+            self.instrument_sequencers[name].save_state(clip=self.current_clip(name))
 
     def save_sequences(self):
         """Each track's sequence, into the clip it's on."""
@@ -433,9 +504,20 @@ class MetroSequencerMode(MelodicMode):
         self.draw_pads = False
         self.disable_controls = False
         self.all_track_buttons_off()
-        self.push.buttons.set_button_color(push2_constants.BUTTON_SCALE, definitions.BLACK)
+        self.push.buttons.set_button_color(push2_constants.BUTTON_SCALE, definitions.GRAY_DARK)
         self.push.buttons.set_button_color(push2_constants.BUTTON_SHIFT, definitions.OFF_BTN_COLOR)
         self.update_delete_button()
+
+    def set_scale_menu(self, shown):
+        """Show the SCALE page over the devices, or close it (MainControlsMode
+        has the button, which opens it from any page)."""
+        self.disable_controls = shown
+        self.show_scale_menu = shown
+        if shown:
+            self.push.buttons.set_button_color(
+                push2_constants.BUTTON_SCALE, definitions.WHITE, animation=definitions.DEFAULT_ANIMATION)
+        else:
+            self.push.buttons.set_button_color(push2_constants.BUTTON_SCALE, definitions.GRAY_DARK)
 
     def update_delete_button(self):
         """DELETE lights white while a step is held: it then clears that
@@ -1057,21 +1139,6 @@ class MetroSequencerMode(MelodicMode):
                 self.locks_changed()
         elif button_name == push2_constants.BUTTON_PLAY:
             self.toggle_playback()
-        elif button_name == push2_constants.BUTTON_SCALE:
-            # self.disable_controls = True if self.show_scale_menu == False else False
-            # self.show_scale_menu = True if self.show_scale_menu == False else False
-            try:
-                if self.show_scale_menu == False:
-                    self.disable_controls = True
-                    self.show_scale_menu = True
-                    self.push.buttons.set_button_color(push2_constants.BUTTON_SCALE, definitions.WHITE, animation=definitions.DEFAULT_ANIMATION)
-                
-                else: 
-                    self.disable_controls = False
-                    self.show_scale_menu = False
-                    self.push.buttons.set_button_color(push2_constants.BUTTON_SCALE, definitions.GRAY_DARK)
-            except Exception as e:
-                log.warning('Error in on_button_pressed, metro %s', e)
         else:
             # For the other buttons, refer to the base class
             super().on_button_pressed(button_name)
@@ -1177,14 +1244,21 @@ class MetroSequencerMode(MelodicMode):
                             # x = control.get_active_menu_item()
                
                         incr = increment * span / 100
-                        if low < control.value + incr < high:
-                            control.value = control.value + incr
-                        if low >= (control.value + incr):
-                            control.value = low
-                        if high < (control.value + incr):
-                            control.value = high
+                        if getattr(control, "step", None):
+                            control.update_value(increment)         # (it has a speed of its own)
+                        else:
+                            if low < control.value + incr < high:
+                                control.value = control.value + incr
+                            if low >= (control.value + incr):
+                                control.value = low
+                            if high < (control.value + incr):
+                                control.value = high
+                        if encoder_idx in CLIP_TIMING_CONTROLS:
+                            self.instrument_sequencers[instrument_name].timing = _clip_timing(controls)
+                            self.clip_timing_dirty |= {instrument_name}
 
-                    self.scale_state_dirty = True  # autosaved by the app loop
+                    if encoder_idx not in CLIP_TIMING_CONTROLS:
+                        self.scale_state_dirty = True  # autosaved by the app loop
                     self.update_pads()
             except Exception as e:
                 log.exception('%s', e)
