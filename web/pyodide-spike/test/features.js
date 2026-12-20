@@ -60,6 +60,7 @@ def mutes(track):
     await H.press("note", 150); expect(has("MetroSequencerMode"), "no sequencer");
     await H.press("note", 150); expect(has("MetroSequencerMode"), "NOTE left the sequencer");
     await H.press("layout", 150); expect(has("MelodicMode"), "no keyboard");
+    await H.press("layout", 150); expect(has("MelodicMode"), "LAYOUT left the keyboard");
   });
   for (const [b, mode] of [["session", "ClipSelectionMode"], ["mute", "MuteMode"], ["browse", "PresetSelectionMode"]]) {
     await check(`${b} opens and closes ${mode}`, async () => {

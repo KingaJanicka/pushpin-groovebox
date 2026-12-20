@@ -127,13 +127,18 @@ def test_browse_over_the_add_track_menu_goes_back_to_the_presets(make_app):
 
 
 @pytest.mark.parametrize("before", [(), (NOTE,), (LAYOUT,), (SESSION,), (MUTE,), (BROWSE,), (LAYOUT, BROWSE), (MIX,)])
-def test_note_shows_the_sequencer_from_anywhere(make_app, before):
-    app = make_app()
-    press(app, *before, NOTE)
-    assert app.metro_sequencer_mode.showing and not app.melodic_mode.showing
+def test_note_shows_the_sequencer_and_layout_the_keyboard_from_anywhere(make_app, before):
+    """Pressed again, they stay: neither button switches to the other's page."""
+    for button, page, other in ((NOTE, "metro_sequencer_mode", "melodic_mode"),
+                                (LAYOUT, "melodic_mode", "metro_sequencer_mode")):
+        app = make_app()
+        press(app, *before)
+        for _ in range(3):
+            press(app, button)
+            assert getattr(app, page).showing and not getattr(app, other).showing
 
 
-@pytest.mark.parametrize("button, page", [(SESSION, "clip_selection_mode"), (MUTE, "mute_mode"), (LAYOUT, "melodic_mode")])
+@pytest.mark.parametrize("button, page", [(SESSION, "clip_selection_mode"), (MUTE, "mute_mode")])
 def test_a_page_under_the_presets_opens_rather_than_closes(make_app, button, page):
     app = make_app()
     press(app, button, BROWSE, button)

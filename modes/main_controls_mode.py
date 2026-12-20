@@ -143,11 +143,9 @@ class MainControlsMode(definitions.PyshaMode):
             self.app.buttons_need_update = True
             return True
         elif button_name == LAYOUT_BUTTON:
-            # Its own button, so a stray press of Note can't leave the sequencer (#246)
-            if self.app.is_mode_active(self.app.melodic_mode) != True or self.presets_showing():
-                self.app.set_melodic_mode()
-            else:
-                self.app.set_metro_sequencer_mode()
+            # Its own button, so a stray press of Note can't leave the sequencer. It
+            # doesn't go back either: each of the two always shows its own (#246)
+            self.app.set_melodic_mode()
             self.app.pads_need_update = True
             self.app.buttons_need_update = True
             return True

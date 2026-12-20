@@ -668,7 +668,7 @@
         closeMenusForPads();
         setMode("seq");
         break;
-      case "layout": closeMenusForPads(); setMode(state.mode === "play" ? "seq" : "play"); break;
+      case "layout": closeMenusForPads(); setMode("play"); break;
       case "session": closeMenusForPads(); setMode(state.mode === "clips" ? "seq" : "clips"); break;
       case "mute": closeMenusForPads(); setMode(state.mode === "mutes" ? "seq" : "mutes"); break;
       case "browse": closeMenusForPads(); setMode(state.mode === "presets" ? "seq" : "presets"); break;
