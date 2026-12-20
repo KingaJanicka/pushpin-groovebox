@@ -79,6 +79,8 @@ Push a `v*` tag (`git tag v1.0.0-rc6 && git push origin v1.0.0-rc6`).
 `.github/workflows/release.yml` builds the image, checks and compresses it
 (`scripts/image/pack-image.sh`) and attaches the `.img.xz` and its SHA-256 to
 the tag's GitHub release. Tags with a hyphen (`-rc6`) become pre-releases.
+Nothing is announced by itself. To tell the Discord about a new x.y version, run
+the *Announce on Discord* workflow by hand, only with the maintainer's approval.
 GitHub's limit is 2 GiB per file, so the build fails if the image outgrows it.
 PRs that touch the image scripts, and manual runs of the workflow, build the
 image and report its size without publishing.

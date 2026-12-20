@@ -1,0 +1,45 @@
+name: Announce on Discord
+
+# Tells the Discord about a new x.y version. Only ever by hand: GitHub, Actions,
+# Announce on Discord, Run workflow. Publishing a release announces nothing.
+# The channel's webhook URL is the repository secret DISCORD_RELEASE_WEBHOOK.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The published release to announce, like v1.3.0"
+        required: true
+
+permissions:
+  contents: read # to look the release up
+
+jobs:
+  discord:
+    runs-on: ubuntu-latest
+    steps:
+      - name: check the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.0$ ]] || { echo "::error::Only x.y versions are announced (v1.3.0), not $TAG"; exit 1; }
+          ready=$(gh release view "$TAG" --json isDraft,assets \
+            -q '(.isDraft | not) and any(.assets[]; .name | endswith(".img.xz"))')
+          [ "$ready" = true ] || { echo "::error::$TAG isn't published with its image yet"; exit 1; }
+      - name: post
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
+          TAG: ${{ inputs.tag }}
+          RELEASE: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ inputs.tag }}
+        run: |
+          [ -n "$WEBHOOK" ] || { echo "::error::There's no DISCORD_RELEASE_WEBHOOK secret"; exit 1; }
+          version="${TAG#v}"; version="${version%.0}"
+          # The <> around the links keep Discord from adding a preview for each
+          jq -n --arg version "$version" --arg release "$RELEASE" '{
+            content: ("**Pushpin \($version) is out!**\n"
+              + "What is new, and the image: <\($release)>\n"
+              + "Already have Pushpin? Press SW UPDATE in Setup → About. Your clips and sounds stay.\n"
+              + "Or try it in your browser: <https://pushpin.kinga.dev/demo/>"),
+            allowed_mentions: {parse: []}
+          }' | curl -fsS -H 'Content-Type: application/json' --data-binary @- "$WEBHOOK"
