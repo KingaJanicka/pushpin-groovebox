@@ -1,9 +1,8 @@
 """RECORD and UNDO: record what's played on the keyboard into the clip (#247).
 
-RECORD opens the keyboard and waits; the first note starts the recording. With
-the sequencer stopped that note starts it, and is step 1; with it playing, the
-recording starts at the top of the note's bar. The track's old pattern is silent
-meanwhile. RECORD again turns what was played into the clip's new pattern, which
+RECORD opens the keyboard. With the sequencer stopped it waits: the first note
+starts it, and is step 1. With it playing, the recording counts from the press, on
+the beat. The track's old pattern is silent meanwhile. RECORD again turns what was played into the clip's new pattern, which
 plays on in time. UNDO swaps the pattern from before back in.
 """
 
@@ -24,6 +23,9 @@ from sequencer.sequencer_metro import TRACK_ATTRIBUTES, default_number_of_steps,
 from sequencer.sequencer_params import DEFAULT_TIMING, INF_STEPS
 
 log = logging.getLogger("live_record")
+
+# RECORD pressed up to this long after a beat counts from it, later from the next
+LATE_PRESS = TICKS_PER_BEAT // 8
 
 RECORD_BUTTON = push2_python.constants.BUTTON_RECORD
 UNDO_BUTTON = push2_python.constants.BUTTON_UNDO
@@ -51,8 +53,8 @@ class LiveRecord:
         # What UNDO puts back: track, clip, engine, the clip's text, and where
         # its first step was (None: wherever the playhead is)
         self.undo_state: dict | None = None
-        # Where bars are counted from (a recording that started the clock moves it)
-        self.bar_origin = 0
+        # Where beats are counted from (a recording that started the clock moves it)
+        self.beat_origin = 0
         # Pads, buttons and MIDI in come on other threads than the main loop
         self._lock = threading.RLock()
         self._shown = None
@@ -87,10 +89,13 @@ class LiveRecord:
                 self.armed = False
                 self.app.add_display_notification("Recording cancelled")
             else:
-                self.armed = True
                 self.app.set_melodic_mode()
                 self.app.pads_need_update = True
-                self.app.add_display_notification("Ready to record: play a note to start")
+                if self.metro.sequencer_is_playing:
+                    self.start(self.app.instrument_selection_mode.get_current_instrument_short_name())
+                else:
+                    self.armed = True
+                    self.app.add_display_notification("Ready to record: play a note to start")
         self.app.buttons_need_update = True
 
     def light(self):
@@ -123,6 +128,11 @@ class LiveRecord:
             recording = self.recording
             if recording is None or recording.track != track:
                 return
+            if not recording.notes:
+                # Played before the beat the count was to start on: from the one before
+                early = live_recorder.pulse_ticks(self.time_scale(track)) / 2
+                while self.position - 0.5 < recording.origin - early:
+                    recording.origin -= TICKS_PER_BEAT
             at = self.played_at(recording)
             self.end_note(recording, note, at)
             recording.notes.append(Note(at, note, velocity))
@@ -143,20 +153,19 @@ class LiveRecord:
                 played.end = at
 
     def start(self, track):
-        """The first note: start recording its track, from step 1."""
+        """Start recording the track. Step 1 is about now: the next beat, or the
+        one just gone; with the sequencer stopped, the moment it starts."""
         self.armed = False
         metro = self.metro
         position = self.position
         playing = metro.sequencer_is_playing
         if playing:
-            bars_from = self.bar_origin if self.bar_origin <= position else 0
-            # (a note a little before the bar line is that bar's first)
-            early = live_recorder.pulse_ticks(self.time_scale(track)) // 2
-            origin = bars_from + (position + early - bars_from) // BAR * BAR
+            since = position - LATE_PRESS - self.beat_origin
+            origin = self.beat_origin - (-since // TICKS_PER_BEAT) * TICKS_PER_BEAT
         else:
             # From a sequencer tick
             origin = step_tick(position) * TICKS_PER_STEP_TICK
-            self.bar_origin = origin
+            self.beat_origin = origin
         self.recording = Recording(track, metro.current_clip(track), origin, position)
         metro.instrument_sequencers[track].live_recording = True
         if not playing:
@@ -175,6 +184,10 @@ class LiveRecord:
                 return
             self.app.buttons_need_update = True
             sequencer = self.metro.instrument_sequencers[recording.track]
+            if not recording.notes:                 # nothing played: the pattern stays
+                sequencer.live_recording = False
+                self.app.add_display_notification("Recording cancelled")
+                return
             try:
                 position = self.position
                 # The clock went back to 0 (MIDI stop): what was played counts up to then
@@ -186,6 +199,8 @@ class LiveRecord:
                 pages = self.write_pattern(recording.track, stages)
                 # Play on from where the loop is by now, or from the top once it starts
                 origin = 0 if was_reset else recording.origin
+                if was_reset:
+                    self.beat_origin = 0
                 if not self.metro.sequencer_is_playing:
                     origin = position
                 sequencer.follow_from = step_tick(origin)

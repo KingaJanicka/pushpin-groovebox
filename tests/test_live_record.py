@@ -231,29 +231,57 @@ def test_ended_a_little_late_the_loop_is_still_in_time(rig, late):
     assert all((at % SIXTEENTH) == 0 for at, _ in rig.synth.events)
 
 
-def test_with_the_sequencer_playing_it_lines_up_with_the_bar(rig):
+def start_playing(rig, until):
     rig.metro.toggle_playback()
     rig.metro.refresh_sequencer_params()
-    rig.clock.to(2 * BAR + 10)
+    rig.clock.to(until)
+    rig.app.instrument_selection_mode.get_current_instrument_short_name.return_value = TRACK
+
+
+BEAT = TICKS_PER_BEAT
+
+
+@pytest.mark.parametrize("pressed, beat", [
+    (-30, 0), (-5, 0), (0, 0), (1, 0), (6, 0),             # before a beat, on it or just after
+    (8, 1), (12, 1), (40, 1),
+])
+def test_with_the_sequencer_playing_it_counts_from_the_press(rig, pressed, beat):
+    start_playing(rig, 2 * BAR + BEAT + pressed)            # (not at a bar line)
     rig.live.press_record()
-    rig.play((4, 1, 60), (12, 1, 62), start=3 * BAR)        # the bar's second beat
-    assert rig.live.recording.origin == 3 * BAR
-    rig.clock.to(4 * BAR)
+    origin = 2 * BAR + BEAT + beat * BEAT
+    assert rig.live.recording.origin == origin and not rig.live.armed
+    rig.play((0, 1, 60), (8, 1, 62), start=origin)
+    rig.clock.to(origin + BAR)
     rig.live.press_record()
     rig.synth.events.clear()
-    rig.clock.to(5 * BAR)
-    assert ons(rig.synth, 4 * BAR, 5 * BAR) == [(4, 60), (12, 62)]
+    rig.clock.to(origin + 3 * BAR)
+    for bar in (1, 2):
+        assert ons(rig.synth, origin + bar * BAR, origin + (bar + 1) * BAR) == [(0, 60), (8, 62)]
 
 
-def test_a_first_note_just_before_the_bar_is_on_the_bar(rig):
-    rig.metro.toggle_playback()
-    rig.metro.refresh_sequencer_params()
+def test_a_note_before_the_next_beat_is_kept_where_it_was_played(rig):
+    start_playing(rig, 2 * BAR + 16)
     rig.live.press_record()
-    rig.clock.to(2 * BAR - 3)
-    rig.live.note_on(TRACK, 60, 100)
+    assert rig.live.recording.origin == 2 * BAR + BEAT
+    rig.play((2, 1, 60), start=2 * BAR)
     assert rig.live.recording.origin == 2 * BAR
+    rig.clock.to(3 * BAR)
+    rig.live.press_record()
+    rig.synth.events.clear()
+    rig.clock.to(4 * BAR)
+    assert ons(rig.synth, 3 * BAR, 4 * BAR) == [(2, 60)]
+
+
+def test_a_take_with_no_notes_leaves_the_pattern(rig):
+    before = rig.seq.get_state()
+    start_playing(rig, BAR)
+    rig.live.press_record()
+    assert rig.seq.live_recording
+    rig.clock.to(3 * BAR)
     rig.live.poll()
-    assert rig.live.recording is not None
+    rig.live.press_record()
+    assert rig.seq.get_state() == before and not rig.seq.live_recording
+    assert rig.live.undo_state is None and rig.live.recording is None
 
 
 def test_other_tracks_play_on(rig):
@@ -308,6 +336,7 @@ def test_stopping_ends_the_recording_and_play_starts_it_from_the_top(rig):
 
 
 def test_choosing_another_track_or_clip_keeps_what_was_played(rig):
+    rig.app.instrument_selection_mode.get_current_instrument_short_name.return_value = TRACK
     for leave in (lambda: rig.live.track_selected(OTHER), lambda: rig.live.clip_leaving(TRACK)):
         rig.live.press_record()
         rig.live.note_on(TRACK, 61, 100)

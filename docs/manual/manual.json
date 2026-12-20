@@ -40,7 +40,7 @@
     "setup": "Opens Settings. Each press moves on a page (Performance, MIDI, About); the fourth press closes it.",
     "user": "Turns the Push 2's display off, and on again.",
     "play": "Starts and stops the sequencer. While you record, stopping also ends the recording.",
-    "record": "Records what you play on the keyboard into the selected track's clip. It opens the keyboard and blinks red: your first note starts recording, and the sequencer if it's stopped. While the sequencer plays, recording lines up with its bars. Press RECORD again to end it: the take is rounded to whole bars, replaces the clip's pattern and loops on in time. One note at a time, the newest. Before the first note, RECORD again cancels.",
+    "record": "Records what you play on the keyboard into the selected track's clip. It opens the keyboard. With the sequencer stopped it blinks red and waits: your first note starts both, as step 1. While the sequencer plays, recording counts from the beat you press it on. Press RECORD again to end it: the take is rounded to whole bars, replaces the clip's pattern and loops on in time. One note at a time, the newest. If you haven't played a note, RECORD again cancels.",
     "undo": "After a recording: brings the clip's old pattern back. Press it again for the recording. Lit when there is one to undo.",
     "lower_row_1": "Selects track 1. Each button is lit in its track's colour, dimmed while the track's gate is muted. Hold SHIFT and press it to mute or unmute track 1's gate instead, staying on the track shown.",
     "lower_row_2": "Selects track 2. Hold SHIFT and press it to mute or unmute track 2's gate instead.",
