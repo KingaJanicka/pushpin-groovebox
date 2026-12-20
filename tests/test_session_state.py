@@ -17,10 +17,13 @@ GATE = TRACK_NAMES_METRO[3]
 class Track:
     """The volume part of the real Instrument, with a stand-in Surge."""
     set_global_volume = Instrument.set_global_volume
-    resend_global_volume = Instrument.resend_global_volume
+    sync_global_volume = Instrument.sync_global_volume
+    instrument_global_volume = Instrument.instrument_global_volume
+    plays_surge = True
 
     def __init__(self):
-        self.instrument_global_volume, self.global_volume_turned = 1.0, False
+        self._global_volume = self._patch_volume = 1.0
+        self.global_volume_turned = False
         self.surge = MagicMock()
         self.voices = {"surge-xt-cli": SimpleNamespace(osc={"client": self.surge})}
 
@@ -65,8 +68,8 @@ def test_a_volume_never_turned_leaves_the_patchs_own(path):
     SessionState(started(), path).save()
     new = started()
     SessionState(new, path).restore()
-    new.instruments["T1"].resend_global_volume()
-    new.instruments["T1"].surge.send_message.assert_not_called()
+    new.instruments["T1"].sync_global_volume()
+    new.instruments["T1"].surge.send_message.assert_called_once_with("/q/param/global/volume", None)     # only asks
 
 
 def test_the_first_start_is_on_the_defaults(path, caplog):

@@ -768,7 +768,7 @@ class PresetSelectionMode(definitions.PyshaMode):
         self.send_osc("/patch/load", preset_path, instrument_shortname=instrument_shortname)
         # print("loading preset", preset_path)
         await asyncio.sleep(0.5)
-        instrument.resend_global_volume()
+        instrument.sync_global_volume()
         if not getattr(instrument, "plays_surge", True):
             # The patch went to the track's Surge; the pages showing are another
             # engine's, and re-selecting them would reset its sound
@@ -1046,10 +1046,10 @@ class PresetSelectionMode(definitions.PyshaMode):
         # route it as the new slot was saved (starting a node restores itself)
         self.restore_audio_in(instrument_short_name, pad_ij[0])
 
-    async def _resend_volume_after_load(self, instrument_short_name):
-        """The track's Master volume again: Surge's patch brought its own."""
+    async def _sync_volume_after_load(self, instrument_short_name):
+        """Surge's patch brought its own volume."""
         await asyncio.sleep(SURGE_BROWSED_LOAD_SECONDS)
-        self.app.instruments[instrument_short_name].resend_global_volume()
+        self.app.instruments[instrument_short_name].sync_global_volume()
 
     def load_matching_preset(self, instrument_short_name, pad_ij):
         """SHIFT + a clip (the Clips page): the track's slot of the same number."""
@@ -1062,8 +1062,8 @@ class PresetSelectionMode(definitions.PyshaMode):
         self.app.queue.append(self._refresh_after_matching(instrument_short_name, pad_ij))
 
     async def _refresh_after_matching(self, instrument_short_name, pad_ij):
-        """The track's volume and pages, once Surge has loaded the slot's patch."""
-        await self._resend_volume_after_load(instrument_short_name)
+        """The track's pages, once Surge has loaded the slot's patch."""
+        await asyncio.sleep(SURGE_BROWSED_LOAD_SECONDS)
         if self.last_pad_in_column_pressed[instrument_short_name] == pad_ij:     # (not on another since)
             await self._refresh_devices_after_preset_load(instrument_short_name)
 
@@ -1077,8 +1077,7 @@ class PresetSelectionMode(definitions.PyshaMode):
         if self.last_pad_in_column_pressed[instrument_short_name] != pad_ij:
             self.switch_slot(instrument_short_name, pad_ij)
             self.set_knob_postions()
-            if self.app.instruments[instrument_short_name].global_volume_turned:
-                self.app.queue.append(self._resend_volume_after_load(instrument_short_name))
+            self.app.queue.append(self._sync_volume_after_load(instrument_short_name))
         if self.app.shift_held:
             # SHIFT + slot: the track's clip of the same number too
             self.app.shift_combo_used = True
@@ -1183,6 +1182,7 @@ class PresetSelectionMode(definitions.PyshaMode):
         query_slots() and update_current_devices() to let the OSC replies arrive.
         """
         instrument = self.app.instruments[instrument_shortname]
+        instrument.sync_global_volume()
         if not getattr(instrument, "plays_surge", True):
             return  # the preset is Surge's; another engine's pages are showing
         instrument.query_slots()

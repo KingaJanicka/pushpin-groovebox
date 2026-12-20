@@ -139,6 +139,48 @@ def test_master_without_m2k_voice_only_touches_surge(app):
     surge_client.send_message.assert_called_once_with("/param/global/volume", 0.3)
 
 
+# ------------------------------------------- the volume a Surge patch comes with
+
+
+def surge_answers(instrument, value):
+    """Surge's reply, through the track's real dispatcher."""
+    for handler in instrument.voices[engine.DEFAULT_ENGINE].osc["dispatcher"].handlers_for_address("/param/global/volume"):
+        handler.callback("/param/global/volume", value, "-23.0 dB")
+
+
+@pytest.fixture
+def surge_track(app):
+    instrument, _ = make_instrument(app, m2k_built=False)
+    client = instrument.voices[engine.DEFAULT_ENGINE].osc["client"] = MagicMock()
+    return instrument, client
+
+
+def test_the_volume_shown_is_the_patchs_so_the_knob_starts_there(surge_track):
+    instrument, client = surge_track
+    instrument.sync_global_volume()
+    client.send_message.assert_called_once_with("/q/param/global/volume", None)
+    surge_answers(instrument, 0.52)
+    assert instrument.instrument_global_volume == 0.52 and not instrument.global_volume_turned
+    surge_answers(instrument, 0.9)                             # another preset
+    assert instrument.instrument_global_volume == 0.9
+
+
+def test_a_turned_volume_stays_and_is_sent_after_a_patch(surge_track):
+    instrument, client = surge_track
+    instrument.set_global_volume(0.6)
+    client.reset_mock()
+    surge_answers(instrument, 1.0)
+    instrument.sync_global_volume()
+    assert instrument.instrument_global_volume == 0.6
+    client.send_message.assert_called_once_with("/param/global/volume", 0.6)
+
+
+def test_a_mono2k_track_doesnt_show_its_surges_volume(m2k_instrument):
+    instrument, _, _ = m2k_instrument
+    surge_answers(instrument, 0.3)
+    assert instrument.instrument_global_volume == 1.0
+
+
 # ------------------------------------------------------------ the encoders
 
 

@@ -53,7 +53,7 @@ def test_shift_and_a_clip_loads_its_preset_on_that_track(both, app, mocker):
     while app.queue:
         asyncio.run(app.queue.pop(0))
     app.instruments["T2"].update_current_devices.assert_called_once()
-    app.instruments["T2"].resend_global_volume.assert_called_once()
+    app.instruments["T2"].sync_global_volume.assert_called_once()
 
 
 def test_shift_and_a_preset_loads_its_clip(both, app):
@@ -74,13 +74,15 @@ def test_the_match_already_playing_isnt_loaded_again(both, app):
     assert app.instruments["T2"].sent == []
 
 
-def test_a_turned_volume_stays_when_the_preset_changes(both, app):
+def test_the_volume_is_synced_once_a_tapped_preset_has_loaded(both, app, mocker):
     clips, presets = both
+    mocker.patch.object(preset_selection_mode.asyncio, "sleep", AsyncMock())
     app.instrument_selection_mode.selected_instrument = 0
     app.instrument_selection_mode.get_current_instrument_short_name.return_value = "T1"
-    app.instruments["T1"].global_volume_turned = True
     presets.on_pad_pressed(None, (3, 0), 100)
-    assert len(app.queue) == 1
+    app.instruments["T1"].sync_global_volume.assert_not_called()          # not yet: Surge is loading it
+    asyncio.run(app.queue.pop(0))
+    app.instruments["T1"].sync_global_volume.assert_called_once()
 
 
 def test_startup_loads_the_slot_the_track_was_on(both, app, mocker):
@@ -90,4 +92,4 @@ def test_startup_loads_the_slot_the_track_was_on(both, app, mocker):
     presets.last_pad_in_column_pressed["T2"] = (3, 1)
     asyncio.run(presets.load_init_state("T2"))
     assert app.instruments["T2"].sound == "T2 sound 3"
-    app.instruments["T2"].resend_global_volume.assert_called_once()
+    app.instruments["T2"].sync_global_volume.assert_called_once()

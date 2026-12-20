@@ -27,6 +27,7 @@ from time import sleep
 
 # Surge's patch commands: always for the track's Surge, whichever engine is
 # playing, so a track that starts on mono2k still gets its Surge preset loaded.
+GLOBAL_VOLUME_ADDRESS = "/param/global/volume"
 SURGE_ONLY_ADDRESS_PREFIXES = ("/patch/",)
 
 
@@ -95,9 +96,11 @@ class Instrument(PyshaMode):
         self.transports = []
         self.instrument_nodes = []
         self.instrument_ports = []
-        self.instrument_global_volume = 1.0
-        # Whether it was ever set: until then Surge plays at its patch's own volume
+        # The Master volume, once it was turned; until then Surge plays at its
+        # patch's own, which sync_global_volume() asks for
+        self._global_volume = 1.0
         self.global_volume_turned = False
+        self._patch_volume = 1.0
         self.name = instrument_short_name
         self.definition = instrument_definition
         self.osc_in_port = instrument_definition.get("osc_in_port", None)
@@ -167,6 +170,8 @@ class Instrument(PyshaMode):
             client = SimpleUDPClient("127.0.0.1", self.osc_in_port)
 
         voice = Voice(name, engine_, {"client": client, "server": None, "dispatcher": dispatcher}, midi_out_device)
+        if name == engine.DEFAULT_ENGINE:
+            dispatcher.map(GLOBAL_VOLUME_ADDRESS, self._patch_volume_state)
         for slot in voice.slots:
             if slot:
                 dispatcher.map(slot["address"], partial(self._voice_slot_state, voice))
@@ -530,17 +535,29 @@ class Instrument(PyshaMode):
     def close_transports(self):
         pass
 
+    @property
+    def instrument_global_volume(self) -> float:
+        """What the track's synth plays at (0..1), as the displays show it and
+        the knobs turn it from."""
+        if self.global_volume_turned:
+            return self._global_volume
+        return self._patch_volume if self.plays_surge else 1.0
+
+    def _patch_volume_state(self, address, value, *rest):
+        """Surge's answer: its global volume (after a patch load, the patch's)."""
+        self._patch_volume = min(max(float(value), 0.0), 1.0)
+
     def set_global_volume(self, position: float) -> None:
         """The track's Master volume (0..1), on every voice it has: Surge's
         global volume, and a scale on the mono2k sound's own LEVL (the sound
         keeps its LEVL, so loading one doesn't undo the Master, and saving
         one doesn't save it)."""
         position = min(max(float(position), 0.0), 1.0)
-        self.instrument_global_volume = position
+        self._global_volume = position
         self.global_volume_turned = True
         surge = self.voices.get(engine.DEFAULT_ENGINE)
         if surge is not None and surge.osc.get("client") is not None:
-            surge.osc["client"].send_message("/param/global/volume", position)
+            surge.osc["client"].send_message(GLOBAL_VOLUME_ADDRESS, position)
         m2k = self.voices.get(engine.MONO2K_ENGINE)
         client = m2k.osc.get("client") if m2k is not None else None
         if isinstance(client, MidiCCClient):
@@ -550,10 +567,16 @@ class Instrument(PyshaMode):
                 None if gain >= 1.0 else lambda levl: m2k_state.scaled_level(levl, gain),
             )
 
-    def resend_global_volume(self) -> None:
-        """After Surge loaded a patch, which brought its own volume with it."""
+    def sync_global_volume(self) -> None:
+        """After Surge loaded a patch, which brought its own volume with it:
+        the Master again if it was turned, else ask what the patch's is (so the
+        knob starts from there, and the sound doesn't jump)."""
         if self.global_volume_turned:
-            self.set_global_volume(self.instrument_global_volume)
+            self.set_global_volume(self._global_volume)
+            return
+        client = self.voices[engine.DEFAULT_ENGINE].osc.get("client")
+        if client is not None:
+            client.send_message(f"/q{GLOBAL_VOLUME_ADDRESS}", None)
 
     def client_for(self, address: str) -> Any:
         """The client a message goes to: the active voice's, except Surge's patch

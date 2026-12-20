@@ -21,8 +21,7 @@ class FakeSurge:
         self.sound, self.saves, self.sent = "", True, []
         self.current_devices = []
         self.plays_surge = True
-        self.global_volume_turned = False
-        self.resend_global_volume = MagicMock()
+        self.sync_global_volume = MagicMock()
         self.query_slots = MagicMock()
         self.update_current_devices = MagicMock()
         self.query_all_controls = MagicMock()
@@ -199,13 +198,18 @@ def test_surge_swap_changes_nothing_if_surge_doesnt_save(surge):
     assert surge._swapping is False
 
 
+def slot_jobs(mode):
+    """What's queued, without the volume check each preset tap queues."""
+    return [job for job in mode.app.queue if job.__name__ != "_sync_volume_after_load"]
+
+
 def test_a_second_swap_waits_for_the_first(surge):
     hold(surge, 2)
     surge.on_button_pressed(COPY)
     hold(surge, 5)
     surge.on_button_pressed(SWAP)
     surge.on_button_pressed(SWAP)
-    assert len(surge.app.queue) == 1
+    assert len(slot_jobs(surge)) == 1
     run_queue(surge)
     assert on_disk(surge, "T1", 5) == "T1 sound 2"
 
@@ -221,7 +225,7 @@ def test_what_cant_be_done_says_why(surge):
     surge.clipboard["kind"] = "mono2k"
     surge.on_button_pressed(PASTE)
     assert said(surge) == "Can't mix Surge and mono2k slots"
-    assert surge.app.queue == []
+    assert slot_jobs(surge) == []
 
 
 @pytest.mark.parametrize("with_select", [False, True])
