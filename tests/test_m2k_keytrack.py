@@ -16,11 +16,12 @@ import wave
 import pytest
 
 from engines.m2k import gen_definitions
+from osc_controls import OSCControl
 from tests.test_m2k_velocity import BINARY, M2K_DIR, SETUP, VOL, WDTH, built, nrpn, trace
 
 KDST1, KADD1, KDST2, KADD2, KHPF, KLPF = 75, 76, 77, 78, 79, 80
 VADD1, VDST1 = 72, 71
-SAW = 5                                          # SWAV-SAW: bright enough for a filter to tell
+SIN, SAW = 0, 5                                          # SWAV-SAW: bright enough for a filter to tell
 
 
 def key_row(t: float, row: int, dest_param: int, add: int) -> list[str]:
@@ -107,11 +108,52 @@ def off(param: int) -> list[str]:
     return nrpn(0.02, param, 0)
 
 
+BASE_24 = ("0.01 176 72 24", "0.01 176 73 30")   # the high-pass an octave over the note
+
+
 @built
 @pytest.mark.parametrize("param", [KHPF, KLPF])
 def test_tracking_off_sits_where_note_60_puts_the_filter(tmp_path, param):
-    assert saw_note(tmp_path, 60, off(param)) == saw_note(tmp_path, 60, on(param))
-    assert saw_note(tmp_path, 84, off(param)) != saw_note(tmp_path, 84, on(param))
+    """(The high-pass from BASE 16 up: under it, it reaches lower with its tracking off.)"""
+    assert saw_note(tmp_path, 60, off(param), BASE_24) == saw_note(tmp_path, 60, on(param), BASE_24)
+    assert saw_note(tmp_path, 84, off(param), BASE_24) != saw_note(tmp_path, 84, on(param), BASE_24)
+
+
+def level(x: list[int]) -> float:
+    x = x[8000:18000]
+    return 20 * math.log10(math.sqrt(sum(v * v for v in x) / len(x)))
+
+
+def sine_level(tmp_path, note: int, base: int, setup: list[str]) -> float:
+    """GND-SIN, a plain sine (no FOLD, held), at ``note`` through the high-pass at ``base``, in dB."""
+    plain = ["0.01 176 48 0", "0.01 176 54 0", "0.01 176 57 127", "0.01 176 58 127", "0.01 176 73 127"]
+    return level(render(tmp_path, [f"0 176 14 {SIN}", *plain, f"0.01 176 72 {base}", *setup, f"0.1 144 {note} 100"]))
+
+
+@built
+@pytest.mark.parametrize("note", [28, 36, 48])
+def test_base_0_with_tracking_off_lets_the_lowest_notes_through(tmp_path, note):
+    """It stopped two octaves under note 60 (65 Hz): a bass lost 10-26 dB, and nothing opened the filter (#250)."""
+    assert sine_level(tmp_path, note, 0, off(KHPF)) > sine_level(tmp_path, 60, 0, off(KHPF)) - 1.5
+
+
+@built
+def test_base_still_thins_a_low_note_on_the_way_up(tmp_path):
+    levels = [sine_level(tmp_path, 36, base, off(KHPF)) for base in (0, 8, 12, 16, 24)]
+    assert levels == sorted(levels, reverse=True)
+    assert levels[0] - levels[2] > 6                 # 12 is an octave and a half over the note's 65 Hz ...
+    assert levels[0] - levels[1] < 6                 # ... and 8 (46 Hz) still under it
+
+
+def test_filter_base_reads_in_hz_until_the_high_pass_tracks():
+    with open(os.path.join(M2K_DIR, "20_filt.json")) as f:
+        base = OSCControl(json.load(f)["controls"][0])
+    assert base.label == "Filter Base" and base.labels_address == f"/m2k/param/{KHPF}"
+    assert [base.display_text(v) for v in (0, 8, 16, 32, 127)] == ["8 Hz", "46 Hz", "262 Hz", "1.0 kHz", "18 kHz"]
+    base.set_labels_source(base.labels_address, 127.0)
+    assert [base.display_text(v) for v in (0, 16, 24)] == ["-2.0 Oct", "+0.0 Oct", "+1.0 Oct"]
+    base.set_labels_source(base.labels_address, 0.0)
+    assert base.display_text(0) == "8 Hz"
 
 
 @built

@@ -1,0 +1,27 @@
+--- a/firmware/src/m2k_dsp.c
++++ b/firmware/src/m2k_dsp.c
+@@ -234,6 +234,15 @@
+ #define M2K_FIXED_NOTE 60
+ #endif
+ 
++/* the high-pass's position with its tracking off, sb BASE in steps, Q8: 1/8 octave a step about M2K_FIXED_NOTE, as tracked;
++ * but under step 16 the steps widen to reach note 0 (8 Hz) at BASE 0. Two octaves under note 60 was as low as it went
++ * (65 Hz), so every note lost its low end and BASE could not open the filter (pushpin's m2k-jack) */
++static inline int32_t hp_fixed(int32_t sb)
++{
++    int32_t d = sb - 16 * 256;
++    return M2K_FIXED_NOTE * 8 * 256 + (d < 0 ? M2K_FIXED_NOTE * 8 / 16 : 12) * d;
++}
++
+ /* a parameter with its modulation, 0..127*256 */
+ static inline int32_t P8(const trk_t *t, int id)
+ {
+@@ -1885,7 +1894,7 @@
+     int32_t sb = P8(t, P_BASE) + ob, sl = sb + P8(t, P_WDTH) + ow;          /* steps, Q8 */
+     int32_t key = t->note * 8 * 256;
+     if (m == M_GSIN || m == M_GNOI) key += (PB8(t, P_SYN + 7) >> 7) * 32;   /* and their TUNE (chain_tune13, gnoi42) */
+-    int32_t ph = (t->ktrk_off & 1 ? M2K_FIXED_NOTE * 8 * 256 : key) + 12 * (sb - 16 * 256);
++    int32_t ph = t->ktrk_off & 1 ? hp_fixed(sb) : key + 12 * (sb - 16 * 256);
+     int32_t pl = (t->ktrk_off & 2 ? M2K_FIXED_NOTE * 8 * 256 : key) + 12 * (sl - 16 * 256);
+     int32_t lq = P8(t, P_LPQ), hq = P8(t, P_HPQ);                        /* (an LFO glides the resonances too) */
+     int32_t lpc = pl + tq_i16(T_LPC, lq), hpc = ph + tq_i16(T_HPC, hq);

@@ -272,6 +272,17 @@ def octaves_by_env(v: int) -> str:
     return "0 OCT" if d == 0 else f"{octs:+.1f} OCT" if abs(octs) < 10 else f"{octs:+.0f} OCT"
 
 
+def fixed_base_hz(v: int) -> str:
+    """BASE with the high-pass's tracking off: its cutoff (patches/0009: hp_fixed). 1/8 octave a step
+    about note 60 at step 16, five octaves down to note 0 over the 16 steps under it; the filter
+    tops out at 18 kHz (F_TOP, in 1/96 octave over note 0)."""
+    octaves = min(5 + (v - 16) * (5 / 16 if v < 16 else 1 / 8), 1066 / 96)
+    hz = 440 * 2 ** (-69 / 12) * 2 ** octaves
+    if hz < 1000:
+        return f"{hz:.0f} HZ"
+    return f"{hz / 1000:.1f} KHZ" if hz < 10000 else f"{hz / 1000:.0f} KHZ"
+
+
 def start_phase(v: int) -> str:
     """An LFO's PHAS: v << 25 of the 2^32 cycle, so 360 / 128 degrees a step."""
     return f"{round(v * 360 / 128)}°"
@@ -291,6 +302,11 @@ def with_units(c: dict, page: str | None, label: str) -> dict:
     if (page, label) in UNIT_LABELS:
         c["value_labels"] = [UNIT_LABELS[page, label](v) for v in range(128)]
         c.pop("display_center", None)
+    if (page, label) == ("FILT", "BASE") and "value_labels" in c:
+        # Octaves from the note only mean something while the filter follows it: in Hz otherwise
+        # (the KEY TRACK page's HPF, off first)
+        c["value_labels_by"] = {"address": param_address(KEY_HPF), "choices": 2,
+                                "tables": [[fixed_base_hz(v) for v in range(128)], c.pop("value_labels")]}
     return c
 
 
