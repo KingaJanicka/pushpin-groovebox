@@ -41,7 +41,7 @@ def test_shift_and_a_track_button_mutes_that_tracks_gate(setup, app):
     assert metro.gate_is_muted("Pushpin 2") and not metro.gate_is_muted("Pushpin 1")
     tracks.select_instrument.assert_not_called()               # still on the track shown
     assert app.shift_combo_used is True
-    app.add_display_notification.assert_called_with("Trk 3: muted")
+    app.add_display_notification.assert_not_called()           # (the button shows it)
 
 
 def test_again_unmutes_it(setup, app):
@@ -49,7 +49,6 @@ def test_again_unmutes_it(setup, app):
     press(tracks, 2, shift=True)
     press(tracks, 2, shift=True)
     assert metro.gate_is_muted("Pushpin 2") is False
-    app.add_display_notification.assert_called_with("Trk 3: playing")
 
 
 def test_only_the_gate_is_muted(setup, app):

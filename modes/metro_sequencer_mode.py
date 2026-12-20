@@ -655,8 +655,6 @@ class MetroSequencerMode(MelodicMode):
         tracks_active = self._tracks_active_for(instrument_short_name)
         gate = TRACK_NAMES_METRO[3]
         tracks_active[gate] = not tracks_active.get(gate, True)
-        state = "playing" if tracks_active[gate] else "muted"
-        self.app.add_display_notification(f"{definitions.track_label(instrument_short_name)}: {state}")
         self.app.buttons_need_update = True
         self.app.pads_need_update = True
 
@@ -671,10 +669,6 @@ class MetroSequencerMode(MelodicMode):
         """Mute the current instrument's ``track_name``, or unmute it."""
         tracks_active = self._current_tracks_active()
         tracks_active[track_name] = not tracks_active.get(track_name, True)
-        state = "on" if tracks_active[track_name] else "muted"
-        self.app.add_display_notification(
-            "{}: {}".format(track_name.replace("_", " ").title(), state)
-        )
         self.active_track_button_on()
         self.app.buttons_need_update = True
         self.app.pads_need_update = True

@@ -89,13 +89,10 @@ def test_a_page_button_without_shift_still_changes_page(metro, app):
     assert app.mute_mode.tracks_active["INST1"][OCTAVE] is True
 
 
-def test_muting_shows_a_notification(metro, app):
+def test_a_mute_shows_on_the_button_without_a_message(metro, app):
     shift_press(metro, button_for(VELOCITY))
-    app.add_display_notification.assert_called_with("Velocity: muted")
-    shift_press(metro, button_for(TRACK_NAMES_METRO[4]))
-    app.add_display_notification.assert_called_with("Mutes Skips: muted")
     shift_press(metro, button_for(VELOCITY))
-    app.add_display_notification.assert_called_with("Velocity: on")
+    app.add_display_notification.assert_not_called()
 
 
 def test_the_mute_reaches_playback(metro, app):
