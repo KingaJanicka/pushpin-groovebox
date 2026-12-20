@@ -1,0 +1,51 @@
+--- a/firmware/src/m2k_dsp.c
++++ b/firmware/src/m2k_dsp.c
+@@ -165,7 +165,7 @@
+     int32_t mod[P_COUNT];              /* the LFOs' modulation, set a block at a time (modq: only what they touch) */
+     int32_t fine[P_COUNT];             /* a host's offset in 1/256 steps (pushpin's m2k-jack: 14-bit values, glides) */
+     uint8_t ktrk_off;                  /* a host's filter tracking switches (pushpin's m2k-jack: KEY's HPF, LPF): bit 0
+-                                        * the high-pass, bit 1 the low-pass sits at M2K_FIXED_NOTE, not the note's */
++                                        * the high-pass, bit 1 the low-pass sits where its knobs say, not the note (filter_hz) */
+     uint8_t fm_trk;                    /* a host's FX-FM switch (pushpin's m2k-jack: CARRIER): its carrier on the track
+                                         * before's pitch, not its own note's */
+     int32_t pout;                      /* the pitch its machine last played (FX-FM's carrier on the next track reads it) */
+@@ -229,11 +229,6 @@
+  * calls neither */
+ void (*m2k_track_tap)(int ti, int stage, const int32_t *x);
+ 
+-/* where a filter with its tracking off sits: as if every note were this one */
+-#ifndef M2K_FIXED_NOTE
+-#define M2K_FIXED_NOTE 60
+-#endif
+-
+ /* a parameter with its modulation, 0..127*256 */
+ static inline int32_t P8(const trk_t *t, int id)
+ {
+@@ -241,6 +236,14 @@
+     return CLAMP(v, 0, 127 * 256);
+ }
+ static inline int32_t P7(const trk_t *t, int id) { return P8(t, id) >> 8; }
++/* BASE or WDTH as a frequency of its own, not the note's (pushpin's m2k-jack, with a filter's tracking off): the whole
++ * of the filters' range over the knob, 8 Hz to 18 kHz (1/96 octaves over note 0, Q8). Its modulation and its envelope
++ * (env) keep their depth, 1/8 octave a step (the tables' ends hold what goes past them) */
++static inline int32_t filter_hz(const trk_t *t, int id, int32_t env)
++{
++    int32_t knob = (int32_t)t->eff[id] * 256 + t->fine[id];
++    return CLAMP(knob, 0, 127 * 256) * F_TOP / 127 + 12 * (t->mod[id] + env);
++}
+ /* bipolar, -64..63 (Q8) */
+ static inline int32_t PB8(const trk_t *t, int id) { return P8(t, id) - 64 * 256; }
+ /* a choice of n */
+@@ -1885,8 +1888,10 @@
+     int32_t sb = P8(t, P_BASE) + ob, sl = sb + P8(t, P_WDTH) + ow;          /* steps, Q8 */
+     int32_t key = t->note * 8 * 256;
+     if (m == M_GSIN || m == M_GNOI) key += (PB8(t, P_SYN + 7) >> 7) * 32;   /* and their TUNE (chain_tune13, gnoi42) */
+-    int32_t ph = (t->ktrk_off & 1 ? M2K_FIXED_NOTE * 8 * 256 : key) + 12 * (sb - 16 * 256);
+-    int32_t pl = (t->ktrk_off & 2 ? M2K_FIXED_NOTE * 8 * 256 : key) + 12 * (sl - 16 * 256);
++    int32_t ph = t->ktrk_off & 1 ? filter_hz(t, P_BASE, ob) : key + 12 * (sb - 16 * 256);
++    int32_t pl = t->ktrk_off & 2
++        ? filter_hz(t, P_WDTH, ow) + (t->ktrk_off & 1 ? ph : 0)           /* over the high-pass, unless that's the note's */
++        : key + 12 * (t->ktrk_off & 1 ? P8(t, P_WDTH) + ow : sl - 16 * 256);     /* (over the note, BASE being no note's) */
+     int32_t lq = P8(t, P_LPQ), hq = P8(t, P_HPQ);                        /* (an LFO glides the resonances too) */
+     int32_t lpc = pl + tq_i16(T_LPC, lq), hpc = ph + tq_i16(T_HPC, hq);
+     uint32_t lpk = tq_u32(T_LPK, lq), hpk = tq_u32(T_HPK, hq);

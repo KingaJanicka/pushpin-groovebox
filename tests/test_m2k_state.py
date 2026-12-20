@@ -86,7 +86,7 @@ def test_every_init_and_library_sound_starts_with_vel_key_and_feedback_off_and_c
 
 
 def test_a_sound_saved_before_vel_loads_with_vel_and_key_off():
-    sound = CATALOGUE.sound_from_json({"machine": 5, "params": [5.0] * 71})
+    sound = CATALOGUE.sound_from_json({"format": 2, "machine": 5, "params": [5.0] * 71})
     assert len(sound.params) == 89
     assert sound.params[:71] == [5.0] * 71 and sound.params[71:] == [0, 64, 0, 64, 0, 64, 0, 64, 0, 0, 64, 64, 64, 0, 127, 0, 0, 127]
 
@@ -171,6 +171,63 @@ def test_files_round_trip_and_short_files_fill_from_init(tmp_path):
     assert short.params[:2] == [1.0, 2.0] and short.params[2:] == [float(v) for v in CATALOGUE.machines[3]["kit"][2:]]
     assert CATALOGUE.sound_from_json({"machine": 99}) is None
     assert CATALOGUE.read(str(tmp_path / "missing.json")) is None
+
+
+def old_sound(**params) -> list[float]:
+    """A format 1 file's parameters as they load: nothing but ``params`` (p<number>=value) set."""
+    values = [0.0] * 89
+    values[17], values[22], values[23] = 127.0, 64.0, 64.0            # (the low-pass open, no envelope)
+    for name, value in params.items():
+        values[int(name[1:])] = float(value)
+    return CATALOGUE.sound_from_json({"format": 1, "machine": 0, "params": values}).params
+
+
+def hz(knob: float) -> float:
+    return 8.1758 * 2 ** (knob * 1066 / 127 / 96)
+
+
+def cutoffs(params: list[float]):
+    """(high-pass, low-pass) in Hz, as a track whose filters don't follow the note has them."""
+    top = 8.1758 * 2 ** (1066 / 96)
+    return pytest.approx((hz(params[16]), min(hz(params[16] + params[17]), top)), rel=0.001)
+
+
+def test_an_old_sounds_filters_keep_their_cutoffs():
+    """Format 1 had BASE in 1/8 octaves about middle C (261.63 Hz at 16), and WDTH that far over it."""
+    assert cutoffs(old_sound(p16=24, p17=8)) == (523.25, 1046.5)
+    assert cutoffs(old_sound(p16=40, p17=127)) == (2093.0, 8.1758 * 2 ** (1066 / 96))      # open
+
+
+def test_an_old_sound_with_base_down_gets_its_bass_back():
+    """BASE 0 was 65 Hz and 8 was 131; the low-pass stays where it was."""
+    assert cutoffs(old_sound(p16=0, p17=24)) == (8.1758, 523.25)
+    assert cutoffs(old_sound(p16=8, p17=16)) == (46.25, 523.25)
+
+
+def test_an_old_sound_whose_filters_track_the_note_stays_as_it_was():
+    sound = old_sound(p16=9, p17=33, p22=70, p79=127, p80=127)
+    assert (sound[16], sound[17], sound[22], sound[23]) == (9.0, 33.0, 70.0, 64.0)
+    assert hz(old_sound(p16=24, p17=8, p79=127)[17]) == pytest.approx(1046.5, rel=0.001)   # only the high-pass does
+    assert old_sound(p16=20, p17=30, p80=127)[17] == 34.0               # the low-pass alone tracks: over the note
+
+
+def test_a_sound_is_only_turned_once(tmp_path):
+    path = str(tmp_path / "s.json")
+    sound = CATALOGUE.sound_from_json({"machine": 0, "params": old_sound(p16=24, p17=8)})    # (no format: 1)
+    CATALOGUE.write(path, sound)
+    assert json.load(open(path))["format"] == 2
+    again = CATALOGUE.read(path)
+    assert again.params == sound.params
+    CATALOGUE.write(path, again)
+    assert CATALOGUE.read(path).params == sound.params
+
+
+def test_mono2ks_own_sounds_come_turned():
+    """m2k-jack turns the INITs and the library (pp_kit_q8) as filters_in_hz does: SWAV-SAW's INIT has
+    BASE 8 and WDTH 40, CLOSED (a hat) 50 and 40."""
+    assert cutoffs(CATALOGUE.machine_sound(5).params) == (46.25, 261.63 * 16)
+    hat = CATALOGUE.resolve("Factory/HATS/CLOSED").params
+    assert cutoffs(hat) == (261.63 * 2 ** (34 / 8), 8.1758 * 2 ** (1066 / 96))
 
 
 def test_user_presets_are_numbered_and_browsable(tmp_path):

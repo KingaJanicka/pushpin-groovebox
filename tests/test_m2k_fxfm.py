@@ -149,9 +149,10 @@ def test_more_depth_takes_more_from_the_carrier(tmp_path):
 @built
 def test_depth_decay_falls_back_to_the_carrier(tmp_path):
     """DEC 127 holds the depth; DEC 0 lets it fall from the trig, so late in the note the carrier is
-    nearly alone again."""
-    held, rate = render(tmp_path, [f"0.01 177 {DEP} 70", f"0.01 177 {DEC} 127"])
-    fall, _ = render(tmp_path, [f"0.01 177 {DEP} 70", f"0.01 177 {DEC} 0"])
+    nearly alone again. (DEP 62: about 2 rad, where the first sideband is strong; at 70 it is
+    near its null.)"""
+    held, rate = render(tmp_path, [f"0.01 177 {DEP} 62", f"0.01 177 {DEC} 127"])
+    fall, _ = render(tmp_path, [f"0.01 177 {DEP} 62", f"0.01 177 {DEC} 0"])
     late = {"start": 0.6, "end": 0.7}
     assert spectrum(held, rate, [FC + FM], **late)[FC + FM] > 0.2
     assert spectrum(fall, rate, [FC], **late)[FC] > 0.99
@@ -210,7 +211,7 @@ def test_mix_0_is_the_track_before_as_it_came_in(tmp_path):
 @built
 def test_input_0_and_tone_closed_turn_the_modulation_down(tmp_path):
     def sideband(*extra: str) -> float:
-        x, rate = render(tmp_path, [f"0.01 177 {DEP} 70", *extra])
+        x, rate = render(tmp_path, [f"0.01 177 {DEP} 62", *extra])
         return spectrum(x, rate, [FC + FM])[FC + FM]
     full = sideband()
     assert sideband(f"0.01 177 {INP} 0") < 0.01

@@ -98,6 +98,8 @@ def value_words(control: dict, device: str, group: str) -> dict:
     if by:
         out["labels_by"] = {"address": by["address"], "choices": int(by.get("choices", len(by["tables"]))),
                             "tables": [table_id(t) for t in by["tables"]]}
+        if by.get("over"):
+            out["labels_by"]["over"] = by["over"]
     if control.get("display_center") is not None:
         out["center"] = control["display_center"]
     return out

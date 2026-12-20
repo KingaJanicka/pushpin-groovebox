@@ -165,10 +165,16 @@ class OSCControl(object):
         # its values: "1/16 NOTE", "2.3 KHZ"). With "value_labels_by", the
         # table follows another parameter's value: {"address", "choices",
         # "tables"}, table (v * choices) >> 7 for that parameter's v (DIGI-WAV's
-        # waves follow its BANK, an LFO's SPD its MULT).
+        # waves follow its BANK, an LFO's SPD its MULT). Its "over", {"address",
+        # "unless"}: while the first table shows, the value counts on from the
+        # control at "address" (mono2k's low-pass opens from BASE's cutoff),
+        # unless the switch at "unless" is on (64-127).
         self.value_labels: list[str] | None = config.get("value_labels", None)
         self.value_labels_by: ConfigDict | None = config.get("value_labels_by", None)
         self.labels_source_value: float = 0.0
+        self.labels_over: ConfigDict | None = (self.value_labels_by or {}).get("over")
+        self.labels_over_value: float = 0.0
+        self.labels_over_off: float = 0.0
         # Optional: Surge's own words for the value at evenly spaced points from
         # min to max ("62.50 ms"), recorded by tools/surge_value_labels.py and
         # added by modes/device_definitions.py. Values between two points get
@@ -187,6 +193,18 @@ class OSCControl(object):
                 self.labels_source_value = float(args[0])
             except (TypeError, ValueError):
                 pass
+
+    def set_labels_over(self, address: str, *args: Any) -> None:
+        """The control the words count on from, or the switch that stops it, has a new value."""
+        try:
+            value = float(args[0])
+        except (IndexError, TypeError, ValueError):
+            return
+        assert self.labels_over
+        if address == self.labels_over["address"]:
+            self.labels_over_value = value
+        else:
+            self.labels_over_off = value
 
     def labels_table(self) -> list[str] | None:
         if self.value_labels_by:
@@ -221,6 +239,8 @@ class OSCControl(object):
             return self.table_text(value)
         table = self.labels_table()
         if table:
+            if self.labels_over and self.labels_source_value < 64 and self.labels_over_off < 64:
+                value = float(value) + self.labels_over_value
             return table[min(max(int(float(value)), 0), len(table) - 1)]
         if self.display_center is not None:
             offset = round(float(value) - float(self.display_center), 2)

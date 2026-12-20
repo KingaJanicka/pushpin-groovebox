@@ -53,7 +53,7 @@
  *                DEST) and an ADD (bipolar about 64). A note adds (ADD - 64) x s / 127 steps to DEST, s its
  *                velocity (VEL) or its note number (KEY), from its note-on to the next. 79, 80: KEY's HPF and
  *                LPF, the high-pass and low-pass following the note (64-127, as MONO2K's always do) or sitting
- *                where note 60 puts them (0-63). A machine's INIT turns the rows and the tracking off.
+ *                where BASE and WDTH put them, in Hz (0-63). A machine's INIT turns the rows and the tracking off.
  *   NRPN 1:81-83 the FEEDBACK page: FDBK, the track's own out (after its chain and its delay) back into its chain
  *                before DIST, a sample later, bipolar about 64 (below: inverted), and that feedback's EQ, EQF and
  *                EQG as FX's at half its depth in dB (64 flat). A machine's INIT turns it off.
@@ -173,7 +173,7 @@ static const char *const PP_X_NAME[X_COUNT] = {"VEL 1 DEST", "VEL 1 ADD", "VEL 2
                                                "FEEDBACK", "FEEDBACK EQ FREQ", "FEEDBACK EQ GAIN", "FM CARRIER",
                                                "FEEDBACK SOURCE", "FEEDBACK DEST", "FEEDBACK FROM TRACK", "FEEDBACK EQ"};
 /* off, nothing added; neither filter tracking (a switch: 0-63 off, 64-127 on). pushpin's default, not MONO2K's,
- * whose filters always track: a sound sits where it does at note 60 whatever note plays it. No feedback (64: none,
+ * whose filters always track: a sound sits where BASE and WDTH say whatever note plays it. No feedback (64: none,
  * bipolar), its EQ flat at FX's EQ's INIT frequency. FX-FM's carrier on its own note (0-63; 64-127 the track before's
  * pitch). The feedback taken from the track's out (FSRC 96-127) and going back in before DIST (FDST 0), on the track's
  * own sound (FTRK 0; 1-8 track 1-8, as pushpin sends an LFO's TRCK), its EQ switched on (FEQ 64-127; flat at EQG 64
@@ -227,7 +227,7 @@ static int32_t pp_x[NT][X_COUNT];        /* pushpin's own parameters, Q8 (DEST w
 static uint8_t pp_vel[NT];               /* the velocity of the track's last note-on (0: none yet) */
 static uint8_t pp_key[NT];               /* and its note (the last key pressed) */
 
-/* the switches into the core's: KEY's HPF and LPF (its bits: the filter sits at M2K_FIXED_NOTE), FX-FM's CARRIER
+/* the switches into the core's: KEY's HPF and LPF (its bits: the filter sits where its knobs say, patches/0009), FX-FM's CARRIER
  * (patches/0005: on, the carrier on the track before's pitch) */
 static void pp_apply_tracking(int t)
 {
@@ -510,10 +510,27 @@ static uint8_t pp_trck_value(int t, int sel)
     return track < M2K_TRACKS6 ? trck_enc(track) : (uint8_t)(TRCK_PAST + track - M2K_TRACKS6);
 }
 
-/* a parameter as pushpin knows it: TRCK the track's own, the arp off (the --describe export) */
-static int pp_export(int param, int v)
+/* A sound of MONO2K's own (an INIT, the library's) for pushpin, whose filters don't track the note: there BASE is the
+ * high-pass's cutoff, 8 Hz-18 kHz over the knob, and WDTH how far over it the low-pass is, in the same steps
+ * (patches/0009). MONO2K's BASE is 1/8 octaves about the note, and so is WDTH's distance: the same cutoffs as with every
+ * note at 60, except that BASE under 16 reaches down to 8 Hz (two octaves under note 60, 65 Hz, cut every bass). Any other
+ * parameter as it is. Q8, in NRPN's 1/128 steps. m2k_state.py's filters_in_hz does the same to the sounds people saved */
+static int32_t pp_hz_step(int pos)                           /* pos: 1/96 octaves over note 0 */
 {
-    return pp_is_trck(param) || param == P_AMOD ? 0 : v;
+    const double v = pos * 127.0 / F_TOP;
+    return (int32_t)lrint((v < 0 ? 0 : v > 127 ? 127 : v) * 128.0) * 2;
+}
+
+static int32_t pp_kit_q8(const uint8_t *k, int param)
+{
+    const int b = k[P_BASE], hp = b < 16 ? 30 * b : 480 + 12 * (b - 16), lp = 480 + 12 * (b + k[P_WDTH] - 16);
+    return param == P_BASE ? pp_hz_step(hp) : param == P_WDTH ? pp_hz_step(lp - hp) : k[param] * 256;
+}
+
+/* a parameter as pushpin knows it: TRCK the track's own, the arp off (the --describe export) */
+static double pp_export(const uint8_t *kit, int param)
+{
+    return pp_is_trck(param) || param == P_AMOD ? 0 : pp_kit_q8(kit, param) / 256.0;
 }
 
 static void pp_set_param(int t, int param, int32_t q8)
@@ -584,6 +601,10 @@ static void pp_set_machine(int t, int m)
     if (t == ui.trk) track_home(t, mach_home(m));
     pp_params_reset(t);
     pp_x_reset(t);
+    for (int q = P_BASE; q <= P_WDTH; q++) {
+        pp_set_param(t, q, pp_kit_q8(pat_tmp.kit[t], q));
+        pp_snap_param(t, q);
+    }
 }
 
 static void pp_reverb_init(void);
@@ -719,9 +740,9 @@ static void pp_describe(void)
         }
         printf("],\n     \"init\": {");
         for (int i = 0; i < PP_NCC; i++)
-            printf("%s\"%d\": %d", i ? ", " : "", PP_CC[i].cc, pp_export(PP_CC[i].param, pat_tmp.kit[0][PP_CC[i].param]));
+            printf("%s\"%d\": %.10g", i ? ", " : "", PP_CC[i].cc, pp_export(pat_tmp.kit[0], PP_CC[i].param));
         printf("},\n     \"kit\": [");                /* every parameter of its INIT sound, by parameter number */
-        for (int p = 0; p < P_COUNT; p++) printf("%s%d", p ? ", " : "", pp_export(p, pat_tmp.kit[0][p]));
+        for (int p = 0; p < P_COUNT; p++) printf("%s%.10g", p ? ", " : "", pp_export(pat_tmp.kit[0], p));
         pp_json_x_init();
         printf("]}%s\n", m + 1 < M_COUNT ? "," : "");
     }
@@ -762,7 +783,7 @@ static void pp_describe(void)
         printf(", \"machine\": %d, \"root\": %d, \"what\": ", d.machine, LIB[i].root);
         pp_json_str(LIB[i].what);
         printf(", \"kit\": [");
-        for (int p = 0; p < P_COUNT; p++) printf("%s%d", p ? ", " : "", pp_export(p, d.kit[p]));
+        for (int p = 0; p < P_COUNT; p++) printf("%s%.10g", p ? ", " : "", pp_export(d.kit, p));
         pp_json_x_init();
         printf("]}%s\n", i + 1 < LIB_N ? "," : "");
     }
