@@ -761,17 +761,14 @@ class PresetSelectionMode(definitions.PyshaMode):
         # print("saved presets to state")
 
     async def load_init_state(self, instrument_shortname):
-        # Check if there is a preset in the state dir
-        # If yes load that
-        # If not then load the normal patch and save to the state
-        # TODO: Neither this nor the pad func seem to work
-        # TODO: State is still being loaded, but where?
-        preset_name = f"{instrument_shortname}_{0}"            
+        """At startup: the Surge state of the slot the track is on, at its volume."""
+        preset_name = f"{instrument_shortname}_{self.current_slot(instrument_shortname)}"
         preset_path = f"{definitions.SURGE_STATE_FOLDER}/{preset_name}"
         instrument = self.app.instruments[instrument_shortname]
         self.send_osc("/patch/load", preset_path, instrument_shortname=instrument_shortname)
         # print("loading preset", preset_path)
         await asyncio.sleep(0.5)
+        instrument.resend_global_volume()
         if not getattr(instrument, "plays_surge", True):
             # The patch went to the track's Surge; the pages showing are another
             # engine's, and re-selecting them would reset its sound
@@ -1033,6 +1030,43 @@ class PresetSelectionMode(definitions.PyshaMode):
             slots = self.presets.get(instrument_short_name) or []
         return slot >= len(slots) or not slots[slot]
 
+    def switch_slot(self, instrument_short_name, pad_ij):
+        """Put the track on the slot of pad ``pad_ij`` and load its sound."""
+        m2k_instrument = self.m2k_instrument(instrument_short_name)
+        if m2k_instrument is not None:
+            # Keep the edits of the slot being left, then play the new one
+            self.save_m2k_slot(m2k_instrument, self.current_slot(instrument_short_name))
+        self.last_pad_in_column_pressed[instrument_short_name] = pad_ij
+        if m2k_instrument is not None:
+            self.load_m2k_slot(m2k_instrument, pad_ij[0])
+        preset_path = f"{self.surge_state_folder}/{instrument_short_name}_{pad_ij[0]}"
+        log.debug(f"Loading {preset_path}")
+        self.send_osc("/patch/load", preset_path, instrument_shortname=instrument_short_name)
+        # A duplex node that's up stays up if the new patch is Audio In too:
+        # route it as the new slot was saved (starting a node restores itself)
+        self.restore_audio_in(instrument_short_name, pad_ij[0])
+
+    async def _resend_volume_after_load(self, instrument_short_name):
+        """The track's Master volume again: Surge's patch brought its own."""
+        await asyncio.sleep(SURGE_BROWSED_LOAD_SECONDS)
+        self.app.instruments[instrument_short_name].resend_global_volume()
+
+    def load_matching_preset(self, instrument_short_name, pad_ij):
+        """SHIFT + a clip (the Clips page): the track's slot of the same number."""
+        if self.last_pad_in_column_pressed[instrument_short_name] == pad_ij:
+            return
+        self.switch_slot(instrument_short_name, pad_ij)
+        for device in self.app.instruments[instrument_short_name].current_devices:
+            if device.label == "Mod Matrix":
+                device.controls[7] = 0          # (as on_pad_pressed: no row out of range)
+        self.app.queue.append(self._refresh_after_matching(instrument_short_name, pad_ij))
+
+    async def _refresh_after_matching(self, instrument_short_name, pad_ij):
+        """The track's volume and pages, once Surge has loaded the slot's patch."""
+        await self._resend_volume_after_load(instrument_short_name)
+        if self.last_pad_in_column_pressed[instrument_short_name] == pad_ij:     # (not on another since)
+            await self._refresh_devices_after_preset_load(instrument_short_name)
+
     def on_pad_pressed(self, pad_n, pad_ij, velocity):
         if pad_ij[1] != self.app.instrument_selection_mode.selected_instrument:
             self.app.instrument_selection_mode.select_instrument(pad_ij[1])
@@ -1041,22 +1075,16 @@ class PresetSelectionMode(definitions.PyshaMode):
             self.app.instrument_selection_mode.get_current_instrument_short_name()
         )
         if self.last_pad_in_column_pressed[instrument_short_name] != pad_ij:
-            m2k_instrument = self.m2k_instrument(instrument_short_name)
-            if m2k_instrument is not None:
-                # Keep the edits of the slot being left, then play the new one
-                self.save_m2k_slot(m2k_instrument, self.current_slot(instrument_short_name))
-            self.last_pad_in_column_pressed[instrument_short_name] = pad_ij
-            if m2k_instrument is not None:
-                self.load_m2k_slot(m2k_instrument, pad_ij[0])
+            self.switch_slot(instrument_short_name, pad_ij)
             self.set_knob_postions()
-            preset_name = f"{instrument_short_name}_{pad_ij[0]}"
-            preset_path = f"{self.surge_state_folder}/{preset_name}"
-            log.debug(f"Loading {preset_path}")
-            self.send_osc("/patch/load", preset_path, instrument_shortname=instrument_short_name)
-            # A duplex node that's up stays up if the new patch is Audio In too:
-            # route it as the new slot was saved (starting a node restores itself)
-            self.restore_audio_in(instrument_short_name, pad_ij[0])
-            
+            if self.app.instruments[instrument_short_name].global_volume_turned:
+                self.app.queue.append(self._resend_volume_after_load(instrument_short_name))
+        if self.app.shift_held:
+            # SHIFT + slot: the track's clip of the same number too
+            self.app.shift_combo_used = True
+            self.app.clip_selection_mode.load_matching_clip(instrument_short_name, pad_ij)
+            self.app.add_display_notification(f"Clip and preset {pad_ij[0] + 1}")
+
         idx_j = pad_ij[1]
         self.update_pads()
         self.app.steps_held.append(idx_j)

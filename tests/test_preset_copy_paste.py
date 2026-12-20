@@ -21,6 +21,8 @@ class FakeSurge:
         self.sound, self.saves, self.sent = "", True, []
         self.current_devices = []
         self.plays_surge = True
+        self.global_volume_turned = False
+        self.resend_global_volume = MagicMock()
         self.query_slots = MagicMock()
         self.update_current_devices = MagicMock()
         self.query_all_controls = MagicMock()

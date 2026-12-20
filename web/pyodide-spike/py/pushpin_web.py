@@ -339,6 +339,9 @@ def start(root: str = ROOT) -> None:
 
     mido._virtual_ports.append("Overwitch")
     _offer_mono2k(root)
+    # Where it was left is kept with the app's own files, which the page saves
+    session_state = app_module.SessionState
+    app_module.SessionState = lambda app: session_state(app, os.path.join(root, "session.json"))
     pysha = app_module.PyshaApp()
     app_module.app = pysha  # app.py's Push handlers look it up by this name
     # The mixer's Master Comp and Master Drive pages turn the page's chain

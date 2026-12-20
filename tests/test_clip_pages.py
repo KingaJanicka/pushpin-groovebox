@@ -105,7 +105,7 @@ def test_the_cross_of_buttons_chooses_the_page(metro, app, push):
 
 def test_only_the_clips_own_pages_are_lit_and_open(metro, app, push):
     metro.update_buttons()
-    assert {lit_button(push, b) for b in (LEFT, UP, RIGHT, DOWN)} == {definitions.BLACK}     # one page
+    assert [lit_button(push, b) for b in (LEFT, UP, RIGHT, DOWN)] == [definitions.WHITE] + [definitions.BLACK] * 3
     set_pages(metro, app, 2)
     press(metro, app, RIGHT)
     assert metro.shown_page(TRACK) == 0
@@ -424,4 +424,4 @@ def test_shift_lights_the_two_buttons_that_move_it(metro, app, push):
     metro.on_button_pressed(P.BUTTON_SHIFT)
     assert [lit_button(push, b) for b in (LEFT, RIGHT, UP)] == [definitions.WHITE, definitions.WHITE, definitions.BLACK]
     metro.on_button_released(P.BUTTON_SHIFT)
-    assert lit_button(push, LEFT) == definitions.BLACK
+    assert [lit_button(push, b) for b in (LEFT, RIGHT)] == [definitions.WHITE, definitions.BLACK]     # page 1 shown

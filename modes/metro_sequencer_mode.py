@@ -426,14 +426,14 @@ class MetroSequencerMode(MelodicMode):
         self.update_pads_to_seq_state(instrument_short_name)
 
     def update_page_buttons(self):
-        """The page shown lit white, the clip's other pages dim; all dark on a
-        clip with one page. While Shift is held Page Left and Right are lit: they
+        """The page shown lit white, the clip's other pages dim (page 1 is
+        lit on a clip with one page too). While Shift is held Page Left and Right are lit: they
         move the page's steps."""
         name = self.get_current_instrument_short_name_helper()
         pages, shown = self.instrument_sequencers[name].pages, self.shown_page(name)
         for page, button in enumerate(PAGE_BUTTONS):
             color = definitions.BLACK
-            if pages > 1 and page < pages:
+            if page < pages:
                 color = definitions.WHITE if page == shown else definitions.OFF_BTN_COLOR
             if button in SHIFT_PAGE_BUTTONS and getattr(self, "button_tie_pressed", False):
                 color = definitions.WHITE

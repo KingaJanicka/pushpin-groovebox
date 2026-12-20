@@ -96,6 +96,8 @@ class Instrument(PyshaMode):
         self.instrument_nodes = []
         self.instrument_ports = []
         self.instrument_global_volume = 1.0
+        # Whether it was ever set: until then Surge plays at its patch's own volume
+        self.global_volume_turned = False
         self.name = instrument_short_name
         self.definition = instrument_definition
         self.osc_in_port = instrument_definition.get("osc_in_port", None)
@@ -535,6 +537,7 @@ class Instrument(PyshaMode):
         one doesn't save it)."""
         position = min(max(float(position), 0.0), 1.0)
         self.instrument_global_volume = position
+        self.global_volume_turned = True
         surge = self.voices.get(engine.DEFAULT_ENGINE)
         if surge is not None and surge.osc.get("client") is not None:
             surge.osc["client"].send_message("/param/global/volume", position)
@@ -546,6 +549,11 @@ class Instrument(PyshaMode):
                 m2k_state.LEVEL_ADDRESS,
                 None if gain >= 1.0 else lambda levl: m2k_state.scaled_level(levl, gain),
             )
+
+    def resend_global_volume(self) -> None:
+        """After Surge loaded a patch, which brought its own volume with it."""
+        if self.global_volume_turned:
+            self.set_global_volume(self.instrument_global_volume)
 
     def client_for(self, address: str) -> Any:
         """The client a message goes to: the active voice's, except Surge's patch
