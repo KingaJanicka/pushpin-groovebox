@@ -408,19 +408,18 @@ class MetroSequencerMode(MelodicMode):
         self.app.add_display_notification(f"Page {page + 1} of {pages}")
 
     def shift_page(self, direction):
-        """Shift + Page Left / Right: move the shown page's steps, on every layer,
-        a stage over. The p-locks play on the gate layer's stages, so they go
-        along only from there."""
+        """Shift + Page Left / Right: move the steps on the pads, the layer
+        shown only, a stage over. The gate layer takes the p-locks along."""
         if self.steps_held:
             return                  # (the held step would move from under its pad)
         name = self.get_current_instrument_short_name_helper()
         # After the pads already pressed, as choose_page
-        self.app.queue.append(self.async_shift_page(name, self.shown_page(name), direction,
-                                                    with_locks=self.selected_track == TRACK_NAMES_METRO[3]))
-        self.app.add_display_notification(f"Page moved {'right' if direction > 0 else 'left'}")
+        self.app.queue.append(self.async_shift_page(name, self.selected_track, self.shown_page(name), direction))
+        self.app.add_display_notification(
+            f"{self.selected_track.replace('_', ' ').title()} moved {'right' if direction > 0 else 'left'}")
 
-    async def async_shift_page(self, instrument_short_name, page, direction, with_locks):
-        self.instrument_sequencers[instrument_short_name].shift_page(page, direction, with_locks)
+    async def async_shift_page(self, instrument_short_name, track_name, page, direction):
+        self.instrument_sequencers[instrument_short_name].shift_page(track_name, page, direction)
         self.update_pads_to_seq_state(instrument_short_name)
 
     async def async_show_page(self, instrument_short_name):

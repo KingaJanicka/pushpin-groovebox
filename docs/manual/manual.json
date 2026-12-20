@@ -125,7 +125,7 @@
         "1_8t": "Skip layer: skip a stage, or give it a chance of playing. Hold SHIFT and press it to mute or unmute the layer instead, staying on this one.",
         "1_8": "Lock amount layer: how much of each stage's parameter locks it plays. Hold SHIFT and press it to mute or unmute the layer instead, staying on this one.",
         "scale": "Opens the timing page: the track's gate length on encoder 1; the clip's pages, time scale, length and main reset on 3 to 6; the main clock's time scale and length on 7 and 8. Press again to close.",
-        "page_left": "Shows page 1 of the clip on the pads. The page shown is lit white, the clip's other pages dim. The pads show one page at a time; a clip plays all of its pages, one after the other. Set how many it has with Pages (SCALE). With SHIFT held, moves the steps on the pads one stage to the left instead: every layer at once, and what goes off the edge comes back on the other side. Parameter locks move too when you're on the gate layer, and stay put on the others.",
+        "page_left": "Shows page 1 of the clip on the pads. The page shown is lit white, the clip's other pages dim. The pads show one page at a time; a clip plays all of its pages, one after the other. Set how many it has with Pages (SCALE). With SHIFT held, moves the steps on the pads one stage to the left instead: only the layer you're on, and what goes off the edge comes back on the other side. The gate layer takes the parameter locks along.",
         "octave_up": "Shows page 2 of the clip, when it has one (Pages, on the SCALE page).",
         "page_right": "Shows page 3 of the clip, when it has one (Pages, on the SCALE page). With SHIFT held, moves the steps on the pads one stage to the right instead.",
         "octave_down": "Shows page 4 of the clip, when it has one (Pages, on the SCALE page).",
@@ -155,7 +155,7 @@
             "Root"
           ],
           "controls": {
-            "shift": "Hold and tap a pad: the layer plays up to that column, then loops (the last column puts it back to all 8). Hold and press a layer button to mute that layer, or Page Left / Right to move the page a stage over."
+            "shift": "Hold and tap a pad: the layer plays up to that column, then loops (the last column puts it back to all 8). Hold and press a layer button to mute that layer, or Page Left / Right to move this layer's steps a stage over."
           }
         },
         "octave": {
@@ -173,7 +173,7 @@
             "0"
           ],
           "controls": {
-            "shift": "Hold and tap a pad: the layer plays up to that column, then loops (the last column puts it back to all 8). Hold and press a layer button to mute that layer, or Page Left / Right to move the page a stage over."
+            "shift": "Hold and tap a pad: the layer plays up to that column, then loops (the last column puts it back to all 8). Hold and press a layer button to mute that layer, or Page Left / Right to move this layer's steps a stage over."
           }
         },
         "velocity": {
@@ -191,7 +191,7 @@
             "Softest"
           ],
           "controls": {
-            "shift": "Hold and tap a pad: the layer plays up to that column, then loops (the last column puts it back to all 8). Hold and press a layer button to mute that layer, or Page Left / Right to move the page a stage over."
+            "shift": "Hold and tap a pad: the layer plays up to that column, then loops (the last column puts it back to all 8). Hold and press a layer button to mute that layer, or Page Left / Right to move this layer's steps a stage over."
           }
         },
         "gate": {
@@ -209,7 +209,7 @@
             "Pulse 1"
           ],
           "controls": {
-            "shift": "Hold and tap a pulse to tie it to the one before (green): the same note is held on, another overlaps it. Hold and press a layer button to mute that layer, or Page Left / Right to move the page a stage over.",
+            "shift": "Hold and tap a pulse to tie it to the one before (green): the same note is held on, another overlaps it. Hold and press a layer button to mute that layer, or Page Left / Right to move this layer's steps a stage over.",
             "select": "Hold and tap a pad to set the stage's length: that many pulses, counted from the bottom."
           }
         },
@@ -228,7 +228,7 @@
             "Skip"
           ],
           "controls": {
-            "shift": "Hold and tap a pad: the layer plays up to that column, then loops (the last column puts it back to all 8). Hold and press a layer button to mute that layer, or Page Left / Right to move the page a stage over."
+            "shift": "Hold and tap a pad: the layer plays up to that column, then loops (the last column puts it back to all 8). Hold and press a layer button to mute that layer, or Page Left / Right to move this layer's steps a stage over."
           }
         },
         "lock_scale": {
@@ -246,7 +246,7 @@
             "None"
           ],
           "controls": {
-            "shift": "Hold and tap a pad: the layer plays up to that column, then loops (the last column puts it back to all 8). Hold and press a layer button to mute that layer, or Page Left / Right to move the page a stage over."
+            "shift": "Hold and tap a pad: the layer plays up to that column, then loops (the last column puts it back to all 8). Hold and press a layer button to mute that layer, or Page Left / Right to move this layer's steps a stage over."
           }
         }
       },

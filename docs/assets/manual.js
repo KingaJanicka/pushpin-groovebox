@@ -145,7 +145,7 @@
     if (n >= stageCount()) return Math.floor(i / 8);
     return (sq.advanced + (i === sq.step ? 0 : stagesBetween(sq.step, i))) % n;
   }
-  // SequencerMetro.shift_page: the page shown one stage right (1) or left (-1),
+  // SequencerMetro.shift_page: the layer shown, one stage right (1) or left (-1),
   // round its ends (a shortened layer's: round the stages it plays)
   function shiftPage(sq, direction) {
     const page = padPage(sq), shown = sq.pageData[page];
@@ -154,10 +154,8 @@
       if (direction > 0) part.unshift(part.pop()); else part.push(part.shift());
       for (let c = 0; c < n; c++) row[c] = part[c];
     };
-    Object.entries(shown.layers).forEach(([L, rows]) => {
-      const n = L === "gate" ? 8 : Math.min(layerLength(sq, L) - page * 8, 8);
-      if (n > 0) rows.forEach((row) => turn(row, n));
-    });
+    const L = state.layer, n = L === "gate" ? 8 : Math.min(layerLength(sq, L) - page * 8, 8);
+    if (n > 0) shown.layers[L].forEach((row) => turn(row, n));
     if (state.layer === "gate") turn(shown.locks, 8);       // (locks belong to the gate layer)
   }
   // SequencerMetro.increment_index: the next step whose gate isn't off-the-stack

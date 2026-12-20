@@ -367,49 +367,50 @@ def shift_page(metro, app, button):
     metro.on_button_released(P.BUTTON_SHIFT)
 
 
-def test_shift_and_page_moves_the_shown_page_a_stage(metro, app):
-    metro.selected_track = GATE
+LAYERS = [PITCH, OCTAVE, VELOCITY, GATE, SKIPS, LOCK_SCALE]
+
+
+@pytest.mark.parametrize("layer", LAYERS)
+def test_shift_and_page_moves_only_the_layer_shown(metro, app, layer):
+    """...on the page shown, and the gate layer with the p-locks."""
     set_pages(metro, app, 3)
     s = seq(metro)
+    for name in LAYERS:
+        s.get_track_by_name(name)[:] = [step // 8 % 8 + 1 for step in range(256)]
     for step in range(256):
-        s.pitch[step] = step // 8 % 8
-        s.locks[step][0][0] = float(step)
-    s.gate[64 + 3] = Gate.TIE                                   # stage 1 of page 2, its 4th pulse
+        s.locks[step][0][0] = step
+    metro.selected_track = layer
     press(metro, app, UP)
     shift_page(metro, app, RIGHT)
     assert metro.shown_page(TRACK) == 1                          # still there
-    assert stages_of(s.pitch[64:128]) == [7, 0, 1, 2, 3, 4, 5, 6]
-    assert s.gate[64 + 8 + 3] == Gate.TIE and s.gate[64 + 3] is Gate.NONE
-    assert s.locks[64][0][0] == 120 and s.locks[72 + 5][0][0] == 69
-    for page in (0, 2, 3):
-        assert stages_of(s.pitch[page * 64:]) == list(range(8)) and s.locks[page * 64][0][0] == page * 64
-    assert len(s.pitch) == len(s.locks) == 256
-    assert metro.metro_seq_pad_state[TRACK][PITCH][7][1] is True  # the pads show it
+    still, right, left = list(range(1, 9)), [8, 1, 2, 3, 4, 5, 6, 7], [2, 3, 4, 5, 6, 7, 8, 1]
+    for name in LAYERS:
+        values = s.get_track_by_name(name)
+        assert [stages_of(values[page * 64:]) for page in range(4)] == [
+            still, right if name == layer else still, still, still]
+        assert len(values) == 256
+    assert s.locks[64][0][0] == (120 if layer == GATE else 64) and s.locks[0][0][0] == 0
     shift_page(metro, app, LEFT)
     shift_page(metro, app, LEFT)
-    assert stages_of(s.pitch[64:128]) == [1, 2, 3, 4, 5, 6, 7, 0]
+    assert stages_of(s.get_track_by_name(layer)[64:128]) == left
+    assert s.locks[64][0][0] == (72 if layer == GATE else 64)
 
 
-@pytest.mark.parametrize("layer", [PITCH, OCTAVE, VELOCITY, SKIPS, LOCK_SCALE])
-def test_locks_move_only_from_the_gate_layer(metro, app, layer):
+def test_a_gate_stage_keeps_its_pulses_as_it_moves(metro, app):
     s = seq(metro)
-    s.pitch[:8], s.locks[0][0][0] = [4] * 8, 0.5
-    metro.selected_track = layer
-    shift_page(metro, app, RIGHT)
-    assert s.pitch[8] == 4 and s.locks[0][0][0] == 0.5 and s.locks[8][0][0] is None
+    s.gate[:8] = [Gate.ON, Gate.TIE, Gate.OFF] + [Gate.NONE] * 5
     metro.selected_track = GATE
     shift_page(metro, app, RIGHT)
-    assert s.pitch[16] == 4 and s.locks[0][0][0] is None and s.locks[8][0][0] == 0.5
+    assert s.gate[8:16] == [Gate.ON, Gate.TIE, Gate.OFF] + [Gate.NONE] * 5
+    assert metro.metro_seq_pad_state[TRACK][GATE][6][1] == Gate.TIE       # the pads show it
 
 
 def test_a_short_layer_moves_within_the_stages_it_plays(metro, app):
     s = seq(metro)
-    for step in range(64):
-        s.pitch[step] = s.octave[step] = step // 8
+    s.pitch[:64] = [step // 8 for step in range(64)]
     s.set_track_length(PITCH, 3)
     shift_page(metro, app, RIGHT)
     assert stages_of(s.pitch) == [2, 0, 1, 3, 4, 5, 6, 7]
-    assert stages_of(s.octave) == [7, 0, 1, 2, 3, 4, 5, 6]
 
 
 def test_a_held_step_keeps_the_page_still(metro, app):
