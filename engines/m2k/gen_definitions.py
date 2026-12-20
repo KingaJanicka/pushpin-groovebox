@@ -272,12 +272,10 @@ def octaves_by_env(v: int) -> str:
     return "0 OCT" if d == 0 else f"{octs:+.1f} OCT" if abs(octs) < 10 else f"{octs:+.0f} OCT"
 
 
-def fixed_base_hz(v: int) -> str:
-    """BASE with the high-pass's tracking off: its cutoff (patches/0009: hp_fixed). 1/8 octave a step
-    about note 60 at step 16, five octaves down to note 0 over the 16 steps under it; the filter
-    tops out at 18 kHz (F_TOP, in 1/96 octave over note 0)."""
-    octaves = min(5 + (v - 16) * (5 / 16 if v < 16 else 1 / 8), 1066 / 96)
-    hz = 440 * 2 ** (-69 / 12) * 2 ** octaves
+def cutoff_hz(v: int) -> str:
+    """BASE with its filter's tracking off: the cutoff, 8 Hz (note 0) to 18 kHz, 1066 / 96 octaves up,
+    over the knob (patches/0009: filter_hz). WDTH counts on from it in the same steps."""
+    hz = 440 * 2 ** (-69 / 12) * 2 ** (v / 127 * 1066 / 96)
     if hz < 1000:
         return f"{hz:.0f} HZ"
     return f"{hz / 1000:.1f} KHZ" if hz < 10000 else f"{hz / 1000:.0f} KHZ"
@@ -302,11 +300,12 @@ def with_units(c: dict, page: str | None, label: str) -> dict:
     if (page, label) in UNIT_LABELS:
         c["value_labels"] = [UNIT_LABELS[page, label](v) for v in range(128)]
         c.pop("display_center", None)
-    if (page, label) == ("FILT", "BASE") and "value_labels" in c:
-        # Octaves from the note only mean something while the filter follows it: in Hz otherwise
-        # (the KEY TRACK page's HPF, off first)
-        c["value_labels_by"] = {"address": param_address(KEY_HPF), "choices": 2,
-                                "tables": [[fixed_base_hz(v) for v in range(128)], c.pop("value_labels")]}
+    if page == "FILT" and label in CUTOFF_TRACKING and "value_labels" in c:
+        # MONO2K's octaves while the filter follows the note; its cutoff while it doesn't
+        c["value_labels_by"] = {"address": param_address(CUTOFF_TRACKING[label]), "choices": 2,
+                                "tables": [[cutoff_hz(v) for v in range(128)], c.pop("value_labels")]}
+        if label == "WDTH":                       # the low-pass opens from BASE's cutoff: shown as its own
+            c["value_labels_by"]["over"] = {"address": ADDRESS_OF[BASE], "unless": param_address(KEY_HPF)}
     return c
 
 
@@ -552,7 +551,7 @@ def page_devices(params: list[dict], labels: dict[int, str] | None = None,
 # The Monomachine's ASSIGN > VEL and KEY: two rows each of a destination (DEVICE and DEST, as an LFO's) and
 # ADD, how far a note moves it at full velocity (VEL) or at note 127 (KEY); a softer or lower note moves it in
 # proportion (bipolar about 64). KEY's rows end on HPF and LPF: whether the high-pass and the low-pass follow
-# the note, as MONO2K's always do, or stay where note 60 puts them (off, the INIT's default). m2k-jack's own parameters past MONO2K's
+# the note, as MONO2K's always do, or sit where BASE and WDTH put them in Hz (off, the INIT's default). m2k-jack's own parameters past MONO2K's
 # (m2k_jack.c, X_VDST1..): no CC, NRPN 1:<param>. Their own slots past the first page's eight, so they are
 # on the second instrument page, where Surge's modulation is
 VEL_PAGE = ("60_vel", "VELOCITY", 8)
@@ -560,6 +559,8 @@ VEL_ROWS = ((71, 72), (73, 74))                  # (DEST, ADD) a row
 KEY_PAGE = ("61_key", "KEY TRACK", 9)
 KEY_ROWS = ((75, 76), (77, 78))
 KEY_HPF, KEY_LPF = 79, 80
+BASE = 16                                        # (its parameter number)
+CUTOFF_TRACKING = {"BASE": KEY_HPF, "WDTH": KEY_LPF}    # the filter a cutoff knob is, and its tracking switch
 ON, OFF = 127, 0                                 # (m2k-jack: 64-127 on)
 
 

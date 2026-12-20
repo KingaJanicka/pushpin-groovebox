@@ -171,6 +171,9 @@ class OSCDevice(PyshaMode):
                     self.dispatcher.map(control.address, control.set_state)
                     if control.labels_address:
                         self.dispatcher.map(control.labels_address, control.set_labels_source)
+                    if control.labels_over:
+                        for address in (control.labels_over["address"], control.labels_over["unless"]):
+                            self.dispatcher.map(address, control.set_labels_over)
                     self.controls.append(control)
                 case "control-spacer-address":
                     control = OSCSpacerAddress(control_def, self.send_message)

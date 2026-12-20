@@ -1,8 +1,8 @@
 """Key tracking on mono2k (the Monomachine's ASSIGN > KEY): m2k-jack's own track parameters 75-80.
 Two rows of a DEST and an ADD (75-78), as VEL's, with the note number as the source: a note adds
 (ADD - 64) x note / 127 steps to DEST, from its note-on to the next. Then HPF and LPF (79, 80):
-whether the high-pass and the low-pass follow the note (on, MONO2K's own way) or stay where note 60
-puts them (off, the default).
+whether the high-pass and the low-pass follow the note (on, MONO2K's own way) or sit where BASE
+and WDTH put them in Hz (off, the default).
 
 Renders through the built binary (engines/m2k/build.sh); skipped without it.
 """
@@ -20,6 +20,7 @@ from osc_controls import OSCControl
 from tests.test_m2k_velocity import BINARY, M2K_DIR, SETUP, VOL, WDTH, built, nrpn, trace
 
 KDST1, KADD1, KDST2, KADD2, KHPF, KLPF = 75, 76, 77, 78, 79, 80
+BASE = 16
 VADD1, VDST1 = 72, 71
 SIN, SAW = 0, 5                                          # SWAV-SAW: bright enough for a filter to tell
 
@@ -108,52 +109,85 @@ def off(param: int) -> list[str]:
     return nrpn(0.02, param, 0)
 
 
-BASE_24 = ("0.01 176 72 24", "0.01 176 73 30")   # the high-pass an octave over the note
-
-
-@built
-@pytest.mark.parametrize("param", [KHPF, KLPF])
-def test_tracking_off_sits_where_note_60_puts_the_filter(tmp_path, param):
-    """(The high-pass from BASE 16 up: under it, it reaches lower with its tracking off.)"""
-    assert saw_note(tmp_path, 60, off(param), BASE_24) == saw_note(tmp_path, 60, on(param), BASE_24)
-    assert saw_note(tmp_path, 84, off(param), BASE_24) != saw_note(tmp_path, 84, on(param), BASE_24)
-
-
 def level(x: list[int]) -> float:
     x = x[8000:18000]
-    return 20 * math.log10(math.sqrt(sum(v * v for v in x) / len(x)))
+    return 20 * math.log10(math.sqrt(sum(v * v for v in x) / len(x)) + 1e-9)
 
 
-def sine_level(tmp_path, note: int, base: int, setup: list[str]) -> float:
-    """GND-SIN, a plain sine (no FOLD, held), at ``note`` through the high-pass at ``base``, in dB."""
-    plain = ["0.01 176 48 0", "0.01 176 54 0", "0.01 176 57 127", "0.01 176 58 127", "0.01 176 73 127"]
-    return level(render(tmp_path, [f"0 176 14 {SIN}", *plain, f"0.01 176 72 {base}", *setup, f"0.1 144 {note} 100"]))
+def sine(tmp_path, note: int, base: float, width: float, setup: list[str] = ()) -> float:
+    """GND-SIN, a plain sine (no FOLD, held), at ``note`` through BASE and WDTH, its level in dB."""
+    plain = ["0.01 176 48 0", "0.01 176 54 0", "0.01 176 57 127", "0.01 176 58 127"]
+    return level(render(tmp_path, [f"0 176 14 {SIN}", *plain, *nrpn(0.01, BASE, base), *nrpn(0.01, WDTH, width),
+                                   *setup, f"0.1 144 {note} 100"]))
+
+
+def knob_at(hz: float) -> int:
+    """The BASE whose cutoff is nearest ``hz``, tracking off (and the WDTH, with BASE at 0)."""
+    return round(math.log2(hz / 8.176) * 96 * 127 / 1066)
 
 
 @built
 @pytest.mark.parametrize("note", [28, 36, 48])
 def test_base_0_with_tracking_off_lets_the_lowest_notes_through(tmp_path, note):
     """It stopped two octaves under note 60 (65 Hz): a bass lost 10-26 dB, and nothing opened the filter (#250)."""
-    assert sine_level(tmp_path, note, 0, off(KHPF)) > sine_level(tmp_path, 60, 0, off(KHPF)) - 1.5
+    assert sine(tmp_path, note, 0, 127) > sine(tmp_path, 60, 0, 127) - 1.5
 
 
 @built
-def test_base_still_thins_a_low_note_on_the_way_up(tmp_path):
-    levels = [sine_level(tmp_path, 36, base, off(KHPF)) for base in (0, 8, 12, 16, 24)]
-    assert levels == sorted(levels, reverse=True)
-    assert levels[0] - levels[2] > 6                 # 12 is an octave and a half over the note's 65 Hz ...
-    assert levels[0] - levels[1] < 6                 # ... and 8 (46 Hz) still under it
+@pytest.mark.parametrize("note, hz", [(36, 65.4), (60, 261.6), (96, 2093.0)])
+def test_each_knob_cuts_at_its_own_frequency_with_tracking_off(tmp_path, note, hz):
+    """Both reach every frequency: an octave and a half past the note either cuts it, that far short of it
+    neither does."""
+    open_ = sine(tmp_path, note, 0, 127)
+    up, down = knob_at(hz * 2 ** 1.5), knob_at(hz / 2 ** 1.5)
+    assert sine(tmp_path, note, up, 127) < open_ - 12 and sine(tmp_path, note, down, 127) > open_ - 3
+    assert sine(tmp_path, note, 0, down) < open_ - 12 and sine(tmp_path, note, 0, up) > open_ - 3
 
 
-def test_filter_base_reads_in_hz_until_the_high_pass_tracks():
+@built
+def test_width_0_with_tracking_off_shuts_out_a_bass(tmp_path):
+    """The low-pass sat BASE + WDTH over the note: 65 Hz was as low as it went."""
+    assert sine(tmp_path, 28, 0, 0) < sine(tmp_path, 28, 0, 127) - 30
+
+
+@built
+def test_width_opens_upwards_from_bases_frequency(tmp_path):
+    """The low-pass is at BASE + WDTH, in the same steps, whatever the note."""
+    closed, open_ = sine(tmp_path, 60, 20, 0), sine(tmp_path, 60, 20, 127)
+    assert closed < open_ - 12                        # at BASE's 27 Hz, far under the note
+    through = [sine(tmp_path, 60, base, 70 - base) for base in (0, 10, 20)]
+    assert max(through) - min(through) < 0.5          # (the same cutoff, from each BASE)
+    assert sine(tmp_path, 60, 20, 30) > sine(tmp_path, 60, 0, 30) + 6
+
+
+def filter_knobs() -> tuple[OSCControl, OSCControl]:
     with open(os.path.join(M2K_DIR, "20_filt.json")) as f:
-        base = OSCControl(json.load(f)["controls"][0])
-    assert base.label == "Filter Base" and base.labels_address == f"/m2k/param/{KHPF}"
-    assert [base.display_text(v) for v in (0, 8, 16, 32, 127)] == ["8 Hz", "46 Hz", "262 Hz", "1.0 kHz", "18 kHz"]
-    base.set_labels_source(base.labels_address, 127.0)
-    assert [base.display_text(v) for v in (0, 16, 24)] == ["-2.0 Oct", "+0.0 Oct", "+1.0 Oct"]
-    base.set_labels_source(base.labels_address, 0.0)
-    assert base.display_text(0) == "8 Hz"
+        base, width = (OSCControl(c) for c in json.load(f)["controls"][:2])
+    assert (base.label, width.label) == ("Filter Base", "Filter Width")
+    return base, width
+
+
+def test_base_and_width_read_in_hz_until_their_filter_tracks():
+    base, width = filter_knobs()
+    assert (base.labels_address, width.labels_address) == (f"/m2k/param/{KHPF}", f"/m2k/param/{KLPF}")
+    for knob, octaves in ((base, ["-2.0 Oct", "+0.0 Oct", "+1.0 Oct"]), (width, ["+0.0 Oct", "+2.0 Oct", "+3.0 Oct"])):
+        hz = ["8 Hz", "57 Hz", "395 Hz", "2.7 kHz", "18 kHz"]
+        assert [knob.display_text(v) for v in (0, 32, 64, 96, 127)] == hz
+        knob.set_labels_source(knob.labels_address, 127.0)
+        assert [knob.display_text(v) for v in (0, 16, 24)] == octaves
+        knob.set_labels_source(knob.labels_address, 0.0)
+        assert knob.display_text(0) == "8 Hz"
+
+
+def test_width_shows_the_low_passs_cutoff_over_base():
+    _, width = filter_knobs()
+    width.set_labels_over("/cc/72", 32.0)
+    assert [width.display_text(v) for v in (0, 32, 64, 127)] == ["57 Hz", "395 Hz", "2.7 kHz", "18 kHz"]
+    width.set_labels_over(f"/m2k/param/{KHPF}", 127.0)                    # BASE is the note's now
+    assert width.display_text(32) == "57 Hz"
+    width.set_labels_over(f"/m2k/param/{KHPF}", 0.0)
+    width.set_labels_source(width.labels_address, 127.0)                  # the low-pass follows the note
+    assert width.display_text(16) == "+2.0 Oct"
 
 
 @built
@@ -165,15 +199,17 @@ def test_tracking_is_off_by_default(tmp_path, param):
 
 @built
 def test_lpf_off_keeps_a_high_note_dark(tmp_path):
-    assert brightness(saw_note(tmp_path, 84, off(KLPF))) < 0.6 * brightness(saw_note(tmp_path, 84, on(KLPF)))
+    """(The low-pass under the note, or with it tracking, octaves over it)"""
+    filt = ("0.01 176 73 55",)
+    assert brightness(saw_note(tmp_path, 84, off(KLPF), filt)) < 0.6 * brightness(saw_note(tmp_path, 84, on(KLPF), filt))
 
 
 @built
 def test_hpf_off_thins_a_low_note(tmp_path):
-    """A high-pass a little over the note: tracking off, a low note's fundamental is cut far deeper."""
-    hp = ("0.01 176 72 40", "0.01 176 73 127")       # BASE up, the low-pass wide open
-    tracked = saw_note(tmp_path, 36, on(KHPF), filt=hp)
-    fixed = saw_note(tmp_path, 36, off(KHPF), filt=hp)
+    """The high-pass at 2 kHz: a low note keeps far less of its fundamental than with it three octaves
+    over the note."""
+    tracked = saw_note(tmp_path, 36, on(KHPF), filt=("0.01 176 72 40", "0.01 176 73 127"))
+    fixed = saw_note(tmp_path, 36, off(KHPF), filt=(f"0.01 176 72 {knob_at(2093)}", "0.01 176 73 127"))
     assert brightness(fixed) > 1.3 * brightness(tracked)
 
 

@@ -91,12 +91,12 @@
 		{
 			"$type": "message",
 			"address": "/cc/72",
-			"value": 9
+			"value": 32.1640625
 		},
 		{
 			"$type": "message",
 			"address": "/cc/73",
-			"value": 54
+			"value": 92.2109375
 		},
 		{
 			"$type": "message",

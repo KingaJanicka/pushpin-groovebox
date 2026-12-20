@@ -989,6 +989,23 @@ def test_filter_envelope_amounts_are_in_octaves_and_lfo_phase_in_degrees(app):
     assert [phase.display_text(v) for v in (0, 32, 64, 127)] == ["0°", "90°", "180°", "357°"]
 
 
+def test_filter_width_shows_its_cutoff_as_base_and_the_tracking_change(app):
+    """Width opens from Base's frequency, so turning Base moves what Width shows; the HPF and LPF switches
+    are on another device (KEY TRACK)."""
+    instrument, _ = make_instrument(app)
+    client = instrument.active_voice.osc["client"]
+    width = next(d for d in instrument.current_devices if d.label == "Filt").controls[1]
+    assert width.label == "Filter Width"
+    for param in (79, 80):
+        client.send_message(f"/m2k/param/{param}", 0.0)
+    client.send_message("/cc/72", 0.0)
+    assert width.display_text(32) == "57 Hz"
+    client.send_message("/cc/72", 32.0)
+    assert width.display_text(32) == "395 Hz"
+    client.send_message("/m2k/param/80", 127.0)
+    assert width.display_text(16) == "+2.0 Oct"
+
+
 def test_a_label_wider_than_its_column_shrinks_to_fit():
     from user_interface.display_utils import MIN_FONT_SIZE, fitted_font_size
     ctx = MagicMock()

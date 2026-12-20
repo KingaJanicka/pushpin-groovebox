@@ -1237,6 +1237,14 @@
     }
     return c.labels ? devices.tables[c.labels] : null;
   }
+  // ... and "over": how far the words count on from another knob (mono2k's WDTH
+  // from BASE's cutoff), while neither switch is on: both start off here
+  function labelsOver(c) {
+    const over = c.labels_by && c.labels_by.over;
+    if (!over) return 0;
+    const value = (a) => { const s = controlByAddress(a); return !s ? 0 : s.t === "menu" ? (s.values[Math.floor(s.value)] || 0) : s.value; };
+    return value(c.labels_by.address) >= 64 || value(over.unless) >= 64 ? 0 : value(over.address);
+  }
   // A menu item's label: one named after another device's control (label_from)
   // takes that control's name from whatever device the slot holds now
   function itemLabel(c, n) {
@@ -1252,7 +1260,7 @@
   function valueText(c, v) {
     if (c.table) return tableText(devices.tables[c.table], c, v);
     const words = labelsTable(c);
-    if (words) return words[Math.min(Math.max(Math.floor(v), 0), words.length - 1)];
+    if (words) return words[Math.min(Math.max(Math.floor(v + labelsOver(c)), 0), words.length - 1)];
     if (c.center !== undefined) {
       const off = Math.round((v - c.center) * 100) / 100;
       return off === 0 ? "0" : (off > 0 ? "+" : "") + off;
