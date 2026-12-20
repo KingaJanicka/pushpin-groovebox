@@ -478,7 +478,7 @@
         title = "Empty";
         lines.push(`Tap to start an empty pattern for track ${n} here; clip ${DEMO.clipSel[c] + 1} is saved first. It becomes a clip once you write something in it.`);
       }
-      lines.push("A clip is a track's whole sequence: every layer and the stages' parameter locks. The sound (Presets), the mutes and the timing page aren't part of it.");
+      lines.push("A clip is a track's whole sequence: every layer, the stages' parameter locks, and its Seq Time Scale, Seq Steps and Main Reset (SCALE). The sound (Presets), the mutes and the rest of the timing page aren't part of it.");
       lines.push("Hold it for half a second to see the clips' names; while you hold it, upper buttons 3 to 6 are Rename, Copy, Paste and Swap With Copy (exchange it with the clip you copied).");
       return { where: track + ", clip " + (r + 1), title: title, lines: lines, text: "", foot: m.pads };
     }
@@ -575,7 +575,7 @@
       if (id === "left" || id === "right") return render();     // one row of slots: nothing to switch to
       if (id === "device" || (id === "browse" && state.mode === "presets")) { closeOverlay(); return render(); }
       // A button that opens another mode closes the mixer, then does its own job
-      if (["note", "session", "mute", "browse", "setup", "add_track", "add_device"].includes(id)) closeOverlay();
+      if (["note", "layout", "session", "mute", "browse", "setup", "add_track", "add_device"].includes(id)) closeOverlay();
     }
     if (o === "device_menu") {
       const choices = slotChoices(), step = { left: -1, right: 1, up: -8, down: 8 }[id];
@@ -666,8 +666,9 @@
     switch (id) {
       case "note":
         closeMenusForPads();
-        setMode(state.mode === "play" ? "seq" : state.mode === "seq" ? "play" : "seq");
+        setMode("seq");
         break;
+      case "layout": closeMenusForPads(); setMode(state.mode === "play" ? "seq" : "play"); break;
       case "session": closeMenusForPads(); setMode(state.mode === "clips" ? "seq" : "clips"); break;
       case "mute": closeMenusForPads(); setMode(state.mode === "mutes" ? "seq" : "mutes"); break;
       case "browse": closeMenusForPads(); setMode(state.mode === "presets" ? "seq" : "presets"); break;
@@ -1585,7 +1586,7 @@
   // ---- Mode bar -----------------------------------------------------------
   function buildModeBar() {
     const bar = document.getElementById("manual-modes");
-    const items = [["play", "Play", "note"], ["seq", "Sequencer", "note"], ["clips", "Clips", "session"], ["mutes", "Mutes", "mute"],
+    const items = [["play", "Play", "layout"], ["seq", "Sequencer", "note"], ["clips", "Clips", "session"], ["mutes", "Mutes", "mute"],
       ["presets", "Presets", "browse"], ["overlay:settings", "Settings", "setup"], ["overlay:device_menu", "Device menu", "add_device"],
       ["overlay:engine_menu", "Engine menu", "add_track"], ["overlay:mixer", "Mixer", "mix"]];
     items.forEach(([go, label]) => {

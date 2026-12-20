@@ -6,6 +6,7 @@ from controllers import push2_constants
 TOGGLE_DISPLAY_BUTTON = push2_python.constants.BUTTON_USER
 SETUP_BUTTON = push2_python.constants.BUTTON_SETUP
 NOTE_BUTTON = push2_python.constants.BUTTON_NOTE
+LAYOUT_BUTTON = push2_python.constants.BUTTON_LAYOUT
 ADD_TRACK_BUTTON = push2_python.constants.BUTTON_ADD_TRACK
 ADD_DEVICE_BUTTON = push2_python.constants.BUTTON_ADD_DEVICE
 DEVICE_BUTTON = push2_python.constants.BUTTON_DEVICE
@@ -28,6 +29,7 @@ class MainControlsMode(definitions.PyshaMode):
 
     def deactivate(self):
         self.push.buttons.set_button_color(NOTE_BUTTON, definitions.BLACK)
+        self.push.buttons.set_button_color(LAYOUT_BUTTON, definitions.BLACK)
         self.push.buttons.set_button_color(TOGGLE_DISPLAY_BUTTON, definitions.BLACK)
         self.push.buttons.set_button_color(SETUP_BUTTON, definitions.BLACK)
         self.push.buttons.set_button_color(ADD_TRACK_BUTTON, definitions.BLACK)
@@ -37,16 +39,13 @@ class MainControlsMode(definitions.PyshaMode):
         self.push.buttons.set_button_color(MIX_BUTTON, definitions.BLACK)
 
     def update_buttons(self):
-        # Note button, to toggle melodic/rhythmic mode
-        if self.app.is_mode_active(self.app.melodic_mode) or self.app.is_mode_active(self.app.metro_sequencer_mode):
-            self.push.buttons.set_button_color(NOTE_BUTTON, definitions.BLACK)
-            self.push.buttons.set_button_color(
-                NOTE_BUTTON,
-                definitions.WHITE
-            )
-        else:
-            self.push.buttons.set_button_color(NOTE_BUTTON, definitions.GRAY_DARK)
-            
+        # Note: the sequencer. Layout: the keyboard, to play live
+        for button, mode in ((NOTE_BUTTON, self.app.metro_sequencer_mode), (LAYOUT_BUTTON, self.app.melodic_mode)):
+            if self.app.is_mode_active(mode):
+                self.push.buttons.set_button_color(button, definitions.BLACK)
+                self.push.buttons.set_button_color(button, definitions.WHITE)
+            else:
+                self.push.buttons.set_button_color(button, definitions.GRAY_DARK)
 
         # Mute button, to toggle display on/off
         if self.app.use_push2_display:
@@ -139,7 +138,16 @@ class MainControlsMode(definitions.PyshaMode):
 
     def on_button_pressed(self, button_name):
         if button_name == NOTE_BUTTON:
-            self.app.toggle_melodic_rhythmic_slice_modes()
+            self.app.set_metro_sequencer_mode()
+            self.app.pads_need_update = True
+            self.app.buttons_need_update = True
+            return True
+        elif button_name == LAYOUT_BUTTON:
+            # Its own button, so a stray press of Note can't leave the sequencer (#246)
+            if self.app.is_mode_active(self.app.melodic_mode) != True or self.presets_showing():
+                self.app.set_melodic_mode()
+            else:
+                self.app.set_metro_sequencer_mode()
             self.app.pads_need_update = True
             self.app.buttons_need_update = True
             return True

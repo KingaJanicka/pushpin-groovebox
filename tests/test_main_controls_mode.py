@@ -9,10 +9,13 @@ def make_mode(app):
     return MainControlsMode(app, settings=None)
 
 
-def test_note_button_toggles_layout(app):
+def test_note_button_always_goes_to_the_sequencer(app):
+    """It used to switch to the keyboard from there, easily by accident (#246)."""
+    app.is_mode_active.side_effect = lambda m: m is app.metro_sequencer_mode
     mode = make_mode(app)
     assert mode.on_button_pressed(push2_python.constants.BUTTON_NOTE) is True
-    app.toggle_melodic_rhythmic_slice_modes.assert_called_once()
+    app.set_metro_sequencer_mode.assert_called_once()
+    app.set_melodic_mode.assert_not_called()
     assert app.pads_need_update is True
     assert app.buttons_need_update is True
 

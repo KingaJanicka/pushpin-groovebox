@@ -128,13 +128,13 @@ def test_make_track_controls_default_values():
     assert isinstance(controls[0], OSCControl), "index 0 should be Gate Len"
     assert isinstance(controls[1], ControlSpacer)
     assert isinstance(controls[2], ControlSpacer)
-    assert isinstance(controls[3], ControlSpacer)
-    assert isinstance(controls[4], OSCControlMenu), "index 4 should be Seq Time Scale"
-    assert isinstance(controls[5], OSCControlMenu), "index 5 should be Seq Steps"
+    assert isinstance(controls[3], OSCControlMenu), "index 3 should be Seq Time Scale"
+    assert isinstance(controls[4], OSCControlMenu), "index 4 should be Seq Steps"
+    assert isinstance(controls[5], OSCControlMenu), "index 5 should be Main Reset"
     assert isinstance(controls[6], OSCControlMenu), "index 6 should be Main Time Scale"
     assert isinstance(controls[7], OSCControlMenu), "index 7 should be Main Steps"
     assert controls[0].value == 0.5
-    assert [c.label for c in controls[4:]] == ["4/32", "INF", "4/32", "INF"]
+    assert [c.label for c in controls[3:]] == ["4/32", "INF", "On", "4/32", "INF"]
 
 
 def test_shipped_scale_page_is_the_default_on_every_track(app, mocker):
@@ -149,10 +149,11 @@ def test_shipped_scale_page_is_the_default_on_every_track(app, mocker):
     mode.instrument_scale_edit_controls = {t: _make_track_controls(lambda: "cyan") for t in tracks}
     defaults = mode.get_scale_state()
     for controls in mode.instrument_scale_edit_controls.values():
-        for i in (0, 4, 5, 6, 7):
+        for i in (0, 6, 7):
             controls[i].value = 0          # so that only the file can set them
     mode.load_scale_state()
-    assert mode.get_scale_state() == defaults
+    # (with what clips saved without a timing play at: the defaults too, 4/32 and INF)
+    assert mode.get_scale_state() == {t: v[:4] + [3, 63] + v[6:] for t, v in defaults.items()}
 
     mode.instrument_sequencers = {t: MagicMock() for t in tracks}
     app.mute_mode.tracks_active = {}
@@ -166,8 +167,9 @@ def test_shipped_scale_page_is_the_default_on_every_track(app, mocker):
 def test_make_track_controls_menu_labels():
     color_func = MagicMock(return_value="cyan")
     controls = _make_track_controls(color_func)
-    assert controls[4].menu_label == "Seq Time Scale"
-    assert controls[5].menu_label == "Seq Steps"
+    assert controls[3].menu_label == "Seq Time Scale"
+    assert controls[4].menu_label == "Seq Steps"
+    assert controls[5].menu_label == "Main Reset"
     assert controls[6].menu_label == "Main Time Scale"
     assert controls[7].menu_label == "Main Steps"
 
@@ -379,7 +381,7 @@ def test_refresh_sequencer_params_passes_inf_steps(app, mocker):
     mode.instrument_sequencers = {"INST1": seq_mock}
     app.mute_mode.tracks_active = {"INST1": {}}
 
-    controls[5].update_value(10000)
+    controls[4].update_value(10000)
     controls[7].update_value(10000)
     mode.refresh_sequencer_params()
 

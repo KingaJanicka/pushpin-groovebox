@@ -36,6 +36,7 @@ BROWSE = push2_python.constants.BUTTON_BROWSE
 # (it stayed open, with the page drawn over it)
 LEAVING_BUTTONS = [
     push2_python.constants.BUTTON_NOTE,
+    push2_python.constants.BUTTON_LAYOUT,
     push2_python.constants.BUTTON_SESSION,
     push2_python.constants.BUTTON_MUTE,
     BROWSE,

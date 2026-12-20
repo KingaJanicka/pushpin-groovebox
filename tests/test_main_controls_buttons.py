@@ -108,9 +108,17 @@ def test_the_display_button_shows_whether_the_display_is_on(controls, app, push)
     assert colors(push)[mc.TOGGLE_DISPLAY_BUTTON][0] == definitions.OFF_BTN_COLOR
 
 
+def test_note_lights_for_the_sequencer_and_layout_for_the_keyboard(controls, app, push):
+    for showing, lit, dim in ((app.metro_sequencer_mode, mc.NOTE_BUTTON, mc.LAYOUT_BUTTON),
+                              (app.melodic_mode, mc.LAYOUT_BUTTON, mc.NOTE_BUTTON)):
+        app.is_mode_active.side_effect = lambda mode: mode is showing
+        controls.update_buttons()
+        assert (colors(push)[lit][0], colors(push)[dim][0]) == (definitions.WHITE, definitions.GRAY_DARK)
+
+
 def test_deactivating_turns_the_buttons_off(controls, push):
     controls.deactivate()
     shown = colors(push)
     assert all(shown[b][0] == definitions.BLACK for b in
-               (mc.NOTE_BUTTON, mc.SETUP_BUTTON, mc.ADD_TRACK_BUTTON, mc.ADD_DEVICE_BUTTON,
+               (mc.NOTE_BUTTON, mc.LAYOUT_BUTTON, mc.SETUP_BUTTON, mc.ADD_TRACK_BUTTON, mc.ADD_DEVICE_BUTTON,
                 mc.DEVICE_BUTTON, mc.CLIP_BUTTON, mc.MIX_BUTTON))

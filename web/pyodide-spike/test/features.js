@@ -37,7 +37,7 @@ def mutes(track):
       if (has(want)) await H.press(b, 120);
     }
   };
-  const toMode = async (mode) => { await toDevices(); for (let i = 0; i < 2 && !has(mode); i++) await H.press("note", 150); };
+  const toMode = async (mode) => { await toDevices(); if (!has(mode)) await H.press(mode === "MelodicMode" ? "layout" : "note", 150); };
 
   const results = { passed: [], failed: [] };
   const check = async (name, fn) => {
@@ -56,9 +56,10 @@ def mutes(track):
   await toMode("MelodicMode");
 
   // ── global buttons ──────────────────────────────────────────────────────
-  await check("Note switches Play and the Sequencer", async () => {
+  await check("Note goes to the Sequencer, Layout to Play", async () => {
     await H.press("note", 150); expect(has("MetroSequencerMode"), "no sequencer");
-    await H.press("note", 150); expect(has("MelodicMode"), "no keyboard");
+    await H.press("note", 150); expect(has("MetroSequencerMode"), "NOTE left the sequencer");
+    await H.press("layout", 150); expect(has("MelodicMode"), "no keyboard");
   });
   for (const [b, mode] of [["session", "ClipSelectionMode"], ["mute", "MuteMode"], ["browse", "PresetSelectionMode"]]) {
     await check(`${b} opens and closes ${mode}`, async () => {
@@ -306,10 +307,10 @@ p.pads_need_update = True`);
   await check("Timing page: Scale shows it, the encoders change it", async () => {
     await H.press("scale", 120);
     const t = () => H.json("[float(getattr(c, 'value', 0) or 0) for c in m.instrument_scale_edit_controls['Pushpin 0']]");
-    const before = t(); await H.turn("enc_1", 3); await H.turn("enc_5", 3);
+    const before = t(); await H.turn("enc_1", 3); await H.turn("enc_4", 3);
     const after = t();
-    expect(after[0] > before[0] && after[4] > before[4], "unchanged");
-    await H.turn("enc_1", -3); await H.turn("enc_5", -3);
+    expect(after[0] > before[0] && after[3] > before[3], "unchanged");
+    await H.turn("enc_1", -3); await H.turn("enc_4", -3);
     await H.press("scale", 120);
   });
 

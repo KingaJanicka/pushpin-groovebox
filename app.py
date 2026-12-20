@@ -472,15 +472,6 @@ class PyshaApp(object):
                 if mode_to_unset.xor_group == "pads":
                     self.set_mode_for_xor_group(self.metro_sequencer_mode)
 
-    def toggle_melodic_rhythmic_slice_modes(self):
-        if self.is_mode_active(self.metro_sequencer_mode):
-            self.set_melodic_mode()
-        elif self.is_mode_active(self.melodic_mode):
-            self.set_metro_sequencer_mode()
-        else:
-            # If none of melodic or rhythmic or slice modes were active, enable melodic by default
-            self.set_metro_sequencer_mode()
-
     def set_melodic_mode(self):
         self.set_mode_for_xor_group(self.melodic_mode)
 

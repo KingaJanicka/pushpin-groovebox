@@ -15,8 +15,8 @@ from modes.main_controls_mode import MainControlsMode
 from modes.mixer_mode import MixerMode
 
 BROWSE, ADD_TRACK, ADD_DEVICE = B.BUTTON_BROWSE, B.BUTTON_ADD_TRACK, B.BUTTON_ADD_DEVICE
-SESSION, NOTE, MUTE, DEVICE, MIX = B.BUTTON_SESSION, B.BUTTON_NOTE, B.BUTTON_MUTE, B.BUTTON_DEVICE, B.BUTTON_MIX
-PAGE_BUTTONS = [BROWSE, ADD_TRACK, ADD_DEVICE, SESSION, NOTE, MUTE, DEVICE, MIX]
+SESSION, NOTE, LAYOUT, MUTE, DEVICE, MIX = B.BUTTON_SESSION, B.BUTTON_NOTE, B.BUTTON_LAYOUT, B.BUTTON_MUTE, B.BUTTON_DEVICE, B.BUTTON_MIX
+PAGE_BUTTONS = [BROWSE, ADD_TRACK, ADD_DEVICE, SESSION, NOTE, LAYOUT, MUTE, DEVICE, MIX]
 
 
 class Page:
@@ -126,7 +126,14 @@ def test_browse_over_the_add_track_menu_goes_back_to_the_presets(make_app):
     assert app.active_modes == [app.main_controls_mode, app.metro_sequencer_mode, app.osc_mode]
 
 
-@pytest.mark.parametrize("button, page", [(SESSION, "clip_selection_mode"), (MUTE, "mute_mode")])
+@pytest.mark.parametrize("before", [(), (NOTE,), (LAYOUT,), (SESSION,), (MUTE,), (BROWSE,), (LAYOUT, BROWSE), (MIX,)])
+def test_note_shows_the_sequencer_from_anywhere(make_app, before):
+    app = make_app()
+    press(app, *before, NOTE)
+    assert app.metro_sequencer_mode.showing and not app.melodic_mode.showing
+
+
+@pytest.mark.parametrize("button, page", [(SESSION, "clip_selection_mode"), (MUTE, "mute_mode"), (LAYOUT, "melodic_mode")])
 def test_a_page_under_the_presets_opens_rather_than_closes(make_app, button, page):
     app = make_app()
     press(app, button, BROWSE, button)
@@ -135,7 +142,7 @@ def test_a_page_under_the_presets_opens_rather_than_closes(make_app, button, pag
     assert app.metro_sequencer_mode.showing
 
 
-@pytest.mark.parametrize("under", [SESSION, MUTE, NOTE])
+@pytest.mark.parametrize("under", [SESSION, MUTE, LAYOUT])
 def test_only_the_page_on_top_draws_the_pads(make_app, under):
     """Pushpin redraws the pads on every sequencer step: the page under the
     presets drew too, and the pads flickered between the two."""

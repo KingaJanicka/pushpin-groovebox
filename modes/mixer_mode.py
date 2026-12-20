@@ -72,6 +72,7 @@ UPPER_ROW = list(push2_constants.UPPER_ROW_BUTTONS)
 # (those modes rebuild the mode stack and would end up under or over it)
 LEAVING_BUTTONS = [
     push2_python.constants.BUTTON_NOTE,
+    push2_python.constants.BUTTON_LAYOUT,
     push2_python.constants.BUTTON_SESSION,
     push2_python.constants.BUTTON_MUTE,
     push2_python.constants.BUTTON_BROWSE,

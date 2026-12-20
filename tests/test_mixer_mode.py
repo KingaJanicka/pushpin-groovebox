@@ -194,7 +194,7 @@ def test_selected_slot_is_a_white_box_with_black_text(mixer, app):
     assert colours[1:5] == [white, black, black, white]
 
 
-@pytest.mark.parametrize("button", [B.BUTTON_BROWSE, B.BUTTON_SESSION, B.BUTTON_MUTE, B.BUTTON_NOTE])
+@pytest.mark.parametrize("button", [B.BUTTON_BROWSE, B.BUTTON_SESSION, B.BUTTON_MUTE, B.BUTTON_NOTE, B.BUTTON_LAYOUT])
 def test_another_mode_button_closes_the_mixer_then_does_its_job(mixer, app, button):
     app.is_mode_active.side_effect = lambda mode: mode is mixer
     assert mixer.on_button_pressed(button) is None                 # passed on
