@@ -313,6 +313,13 @@ p.pads_need_update = True`);
       await H.press("scale", 150); expect(!H.py("m.show_scale_menu"), "didn't close");
     }
   });
+  await check("A page opened over the timing page closes it", async () => {
+    for (const [b, mode] of [["mix", "MixerMode"], ["add_track", "EngineSelectionMode"], ["add_device", "MenuMode"], ["setup", "SettingsMode"]]) {
+      await H.press("scale", 150); await H.press(b, 150);
+      expect(has(mode) && !H.py("m.show_scale_menu"), `${b}: ${H.S().modes}`);
+      await H.press("scale", 150); await H.press("scale", 150);         // back to the devices
+    }
+  });
   await check("Timing page: Scale shows it, the encoders change it", async () => {
     await H.press("scale", 120);
     const t = () => H.json("[float(getattr(c, 'value', 0) or 0) for c in m.instrument_scale_edit_controls['Pushpin 0']]");

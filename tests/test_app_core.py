@@ -253,7 +253,7 @@ def test_queued_tasks_start_in_order():
 
 def test_settings_open_then_page_on_then_close():
     a = bare_app()
-    a.settings_mode = MagicMock()
+    a.settings_mode, a.metro_sequencer_mode = MagicMock(), MagicMock()
     a.settings_mode.move_to_next_page.side_effect = [False, True]
     a.toggle_and_rotate_settings_mode()
     assert a.settings_mode in a.active_modes

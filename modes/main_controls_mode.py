@@ -151,10 +151,8 @@ class MainControlsMode(definitions.PyshaMode):
             self.app.buttons_need_update = True
             return True
         elif button_name == SCALE_BUTTON:
-            # Open it from any page; on the page itself, close it. (The mixer and
-            # the ADD TRACK menu take the button first: it's always open then)
-            covered = any(self.app.is_mode_active(m) == True for m in (self.app.menu_mode, self.app.settings_mode))
-            if self.app.metro_sequencer_mode.show_scale_menu == True and not covered:
+            # Open it from any page; on the page itself, close it
+            if self.app.metro_sequencer_mode.show_scale_menu == True:
                 self.app.metro_sequencer_mode.set_scale_menu(False)
             else:
                 self.app.show_scale_page()

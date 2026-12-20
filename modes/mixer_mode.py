@@ -444,7 +444,7 @@ class MixerMode(definitions.PyshaMode):
             return True
         if button_name == push2_python.constants.BUTTON_SCALE:
             self.close()
-            self.app.show_scale_page()      # (it may be open under this already: it stays)
+            self.app.show_scale_page()
             return True
         if button_name in LEAVING_BUTTONS:
             self.close()

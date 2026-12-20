@@ -366,6 +366,7 @@ def fake_app():
     fake.toggle_engine_selection_mode = MagicMock(
         side_effect=lambda: fake.active_modes.remove(fake.engine_selection_mode))
     fake.toggle_menu_mode = MagicMock()
+    fake.close_scale_menu = MagicMock()
     return fake
 
 

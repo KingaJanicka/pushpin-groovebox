@@ -157,6 +157,16 @@ def test_scale_opens_the_sequencers_timing_page_from_anywhere(make_app, before):
     assert app.metro_sequencer_mode.showing and not app.metro_sequencer_mode.show_scale_menu
 
 
+@pytest.mark.parametrize("button, page", [(MIX, "mixer_mode"), (ADD_TRACK, "engine_selection_mode"),
+                                          (ADD_DEVICE, "menu_mode"), (B.BUTTON_SETUP, "settings_mode")])
+def test_a_page_opened_over_the_scale_menu_closes_it(make_app, button, page):
+    """It's drawn on top of every page, and hid the mixer whose faders the knobs turned."""
+    app = make_app()
+    press(app, SCALE, button)
+    assert getattr(app, page) in app.active_modes
+    assert app.metro_sequencer_mode.showing and not app.metro_sequencer_mode.show_scale_menu
+
+
 def test_scale_closes_the_settings(make_app):
     app = make_app()
     app.active_modes.append(app.settings_mode)
