@@ -4,7 +4,7 @@ import push2_python
 import os
 import json
 
-from user_interface.display_utils import show_text
+from user_interface.display_utils import outline_part, show_text
 from controllers import push2_constants
 
 logger = logging.getLogger(__name__)
@@ -166,10 +166,11 @@ class InstrumentSelectionMode(definitions.PyshaMode):
     def update_buttons(self):
         for count, name in enumerate(self.instrument_button_names_a):
             info = self.instruments_info[count]
-            color = info["color"]
-            # A track whose gate is muted (Shift + its button) is dimmed
+            # Bright while the track plays, dim when its gate is muted (Shift + its
+            # button). The display shows which one is selected.
+            color = f"{info['color']}_bright"
             if self.app.metro_sequencer_mode.gate_is_muted(info["instrument_short_name"]) is True:
-                color = f"{color}_darker1"
+                color = f"{info['color']}_muted"
             self.push.buttons.set_button_color(name, color)
 
 
@@ -183,6 +184,11 @@ class InstrumentSelectionMode(definitions.PyshaMode):
             readout = None
         for i in range(0, 8):
             instrument_color = self.instruments_info[i]["color"]
+            # A track that isn't playing (its gate is muted) is dimmed, as its button is
+            muted = self.app.metro_sequencer_mode.gate_is_muted(
+                self.instruments_info[i]["instrument_short_name"]) is True
+            if muted:
+                instrument_color = f"{instrument_color}_darker1"
             volume = self.app.volumes[i*2]
             volume_parsed = int(volume*100)
             global_volume = self.app.instruments[self.instruments_info[i]["instrument_name"]].instrument_global_volume
@@ -208,6 +214,8 @@ class InstrumentSelectionMode(definitions.PyshaMode):
                 font_color=font_color,
                 background_color=background_color,
             )
+            if not muted and self.selected_instrument % 8 != i:
+                outline_part(ctx, i, h - height, height, instrument_color)
 
     def on_button_pressed(self, button_name):
         if button_name in self.instrument_button_names_a:

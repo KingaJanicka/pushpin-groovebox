@@ -85,7 +85,7 @@ def get_color_rgb_float(color_name: str) -> list[float]:
 # but lights up green (issue 233), so it has less green.
 DARKER1_RGB = {ORANGE: [89, 28, 0]}
 
-# Create darker1, darker2 and bright versions of each color in COLOR_NAMES, add new colors back to COLOR_NAMES
+# Create darker1, darker2, bright and muted versions of each color in COLOR_NAMES, add new colors back to COLOR_NAMES
 to_add_in_color_names = []
 for name in COLORS_NAMES:
 
@@ -120,6 +120,17 @@ for name in COLORS_NAMES:
     if new_color_name not in COLORS_NAMES:
         to_add_in_color_names.append(new_color_name)
     globals()[f"{name}_bright_rgb".upper()] = [round(v * scale) for v in rgb]
+
+    # Create muted: that at 15 %, for a track button that has to look off next to
+    # the bright ones (darker1 of yellow or lime still looks lit). Where darker1
+    # has a hand-made hue, the same one.
+    r, g, b = DARKER1_RGB.get(name, rgb)
+    scale = 0.15 * 255 / max(r, g, b) if max(r, g, b) > 0 else 1
+    new_color_name = f"{name}_muted"
+    globals()[new_color_name.upper()] = new_color_name
+    if new_color_name not in COLORS_NAMES:
+        to_add_in_color_names.append(new_color_name)
+    globals()[f"{name}_muted_rgb".upper()] = [round(v * scale) for v in (r, g, b)]
 
 COLORS_NAMES += to_add_in_color_names  # Update list of color names with darkified versiond of existing colors
 

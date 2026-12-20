@@ -344,6 +344,16 @@ p.pads_need_update = True`);
     expect(pitch()[2] === 1 && pitch()[3] === 0, "not back to one page");
   });
 
+  await check("Shift + Page moves the layer shown a stage, and back", async () => {
+    const pads = () => H.json("[grid('Pushpin 0', l) for l in ('pitch', 'gate')]");
+    await H.press("lower_row_1", 100); await H.press("note", 100); await H.press("1_32t", 100);
+    await H.hit(2, 3); await H.sleep(100);
+    const was = pads(), turned = [was[0].map((row) => row.slice(-1) + row.slice(0, -1)), was[1]];
+    await H.down("shift"); await H.press("page_right", 120);
+    expect(eq(pads(), turned), `right: ${pads()[0]}`);
+    await H.press("page_left", 120); await H.up("shift");
+    expect(eq(pads(), was), "left didn't move it back");
+  });
   await check("Record: what's played becomes the pattern; Undo brings the old one back", async () => {
     const q = "m.instrument_sequencers['Pushpin 0']";
     const seq = () => H.json(`dict(p=${q}.pitch[:64:8], o=${q}.octave[:64:8], g=[str(x) for x in ${q}.gate[:64]], rec=p.live_record.recording is not None)`);

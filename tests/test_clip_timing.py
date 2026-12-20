@@ -110,8 +110,8 @@ def test_seq_steps_turns_one_step_at_a_time_slowly_and_far_when_fast():
         now[0] += 0.5
         steps.update_value(1)
         seen.append(int(steps.value))
-    assert max(b - a for a, b in zip(seen, seen[1:])) == 1 and seen[-1] == 25
-    for _ in range(60):
+    assert max(b - a for a, b in zip(seen, seen[1:])) == 1 and seen[-1] == 10
+    for _ in range(260):
         now[0] += 0.005
         steps.update_value(1)
     assert steps.label == "INF"
@@ -254,3 +254,31 @@ def test_a_shorter_clip_doesnt_play_out_the_longer_ones_loop(player):
 def test_turning_seq_steps_still_waits_for_the_loops_end(player):
     run(player, 2, pattern_len=8, main_pattern_len=INF_STEPS, clip_loads=1)
     assert run(player, 8, pattern_len=4, main_pattern_len=INF_STEPS, clip_loads=1) == [2, 3, 4, 5, 6, 7, 0, 1]
+
+
+@pytest.mark.parametrize("clicks_a_second", [3, 15, 40, 80, 200])
+@pytest.mark.parametrize("position", [2, 3, 4, 5, 6, 7])
+def test_every_value_of_every_list_can_be_stopped_on(metro, position, clicks_a_second):
+    """Turning up and back down at any speed, no click passes a value."""
+    metro.show_scale_menu = True
+    menu = metro.instrument_scale_edit_controls[TRACK][position]
+    now = [0.0]
+    if menu.acceleration is not None:
+        menu.acceleration = EncoderAcceleration(clock=lambda: now[0])
+    count = len(menu.items)
+    for direction in (-1, 1, -1):
+        stops = [int(menu.value)]
+        while stops[-1] != (0 if direction < 0 else count - 1):
+            now[0] += 1 / clicks_a_second
+            metro.on_encoder_rotated(f"Track{position + 1} Encoder", direction)
+            stops.append(int(menu.value))
+            assert len(stops) < 2000
+        assert all(abs(a - b) <= 1 for a, b in zip(stops, stops[1:]))
+    assert len(set(stops)) == count
+
+
+def test_the_knob_under_the_empty_slot_does_nothing(metro, caplog):
+    metro.show_scale_menu = True
+    before = shown(metro)
+    metro.on_encoder_rotated("Track2 Encoder", 1)
+    assert shown(metro) == before and not caplog.records

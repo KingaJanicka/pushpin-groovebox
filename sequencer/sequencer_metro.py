@@ -358,6 +358,30 @@ class SequencerMetro(object):
         # One assignment: the clock thread reads this dict
         self.track_lengths = lengths
 
+    def shift_page(self, track_name, page, direction):
+        """Move track ``track_name``'s page ``page`` (from 0) one stage right
+        (``direction`` 1) or left (-1); what goes off one end comes back at the
+        other. The gate track takes the p-locks along: they play on its stages.
+        A shortened track goes round in the stages it plays."""
+        start = page * STEPS_PER_PAGE
+
+        def shift(values, stages):
+            end = start + stages * STEPS_PER_STAGE
+            part = values[start:end]
+            turn = -direction * STEPS_PER_STAGE
+            # One assignment: the clock thread reads these lists
+            values[start:end] = part[turn:] + part[:turn]
+
+        played = STAGES
+        if track_name in LENGTH_TRACKS:
+            played = min(self.get_track_length(track_name) - page * STAGES, STAGES)
+        if played > 0:
+            shift(self.get_track_by_name(track_name), played)
+        if track_name == TRACK_NAMES_METRO[3]:
+            shift(self.locks, STAGES)
+            if self.gate[0] is Gate.NONE:
+                self.gate[0] = Gate.ON        # (as load_state: step 1 always plays)
+
     def track_stage(self, name, index=None):
         """The stage (pad column) track ``name`` plays at step ``index`` (the
         current step when None). A full-length track follows the gate track's
