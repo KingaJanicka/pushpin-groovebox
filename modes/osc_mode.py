@@ -11,7 +11,7 @@ from user_interface.display_utils import show_text
 from glob import glob
 from pathlib import Path
 from modes.instrument import Instrument
-from modes.osc_device import draw_device_tabs, light_page_buttons, page_after
+from modes.osc_device import draw_device_tabs, page_after
 from utilities.volume_taper import step_fader
 from ratelimit import RateLimitException
 import traceback
@@ -259,14 +259,10 @@ class OSCMode(PyshaMode):
         self.update_buttons()
 
     def deactivate(self):
-        for button_name in self.upper_row_button_names + [
-            push2_python.constants.BUTTON_PAGE_LEFT,
-            push2_python.constants.BUTTON_PAGE_RIGHT,
-        ]:
+        for button_name in self.upper_row_button_names:
             self.push.buttons.set_button_color(button_name, definitions.BLACK)
 
     def update_buttons(self):
-        current_device = self.get_current_instrument_device()
         instrument_name = self.get_current_instrument_short_name_helper()
         pad_state = self.app.metro_sequencer_mode.metro_seq_pad_state[instrument_name]
         seq_pad_state = pad_state[self.app.metro_sequencer_mode.selected_track]
@@ -286,8 +282,6 @@ class OSCMode(PyshaMode):
                 self.push.buttons.set_button_color(name, color)
             else:
                 self.push.buttons.set_button_color(name, definitions.BLACK)
-
-        light_page_buttons(self.push.buttons, current_device)
 
         if self.instrument_page == 1:
             self.push.buttons.set_button_color(
@@ -345,21 +339,13 @@ class OSCMode(PyshaMode):
                     new_page = (
                         0
                         if new_device != selected_device
-                        else page_after(button_name, selected_device, current_page)
+                        else page_after(selected_device, current_page)
                     )
 
                     self.update_current_device_page(idx, new_page=new_page)
                 return True
         elif button_name in self.lower_row_button_names and not self.app.shift_held:
             self.update_current_device_page(new_page=0)  # Reset page on new instrument
-        elif button_name in [
-            push2_python.constants.BUTTON_PAGE_LEFT,
-            push2_python.constants.BUTTON_PAGE_RIGHT,
-        ]:
-            self.update_current_device_page(
-                new_page=page_after(button_name, selected_device, current_page))
-            return True
-
         elif button_name in [
             push2_python.constants.BUTTON_LEFT,
             push2_python.constants.BUTTON_RIGHT,

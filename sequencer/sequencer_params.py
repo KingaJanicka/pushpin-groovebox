@@ -5,9 +5,9 @@ from dataclasses import dataclass
 # Seq Steps / Main Steps value meaning "INF": that loop never resets.
 INF_STEPS = 0
 
-# An empty clip's timing (SequencerMetro.timing): Seq Time Scale in 32nds, Seq
-# Steps, and whether Main Steps starts the clip over.
-DEFAULT_TIMING = {"seq_time_scale": 4, "seq_steps": INF_STEPS, "main_reset": True}
+# An empty clip's timing (SequencerMetro.timing): how many pages it plays, Seq
+# Time Scale in 32nds, Seq Steps, and whether Main Steps starts the clip over.
+DEFAULT_TIMING = {"pages": 1, "seq_time_scale": 4, "seq_steps": INF_STEPS, "main_reset": True}
 
 
 @dataclass(frozen=True)

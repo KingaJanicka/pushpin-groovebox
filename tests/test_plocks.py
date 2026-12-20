@@ -41,6 +41,8 @@ def control(value=0.5, lo=0.0, hi=1.0):
 class FakeSeq:
     """The lock store of SequencerMetro, keyed (step, parameter) for one device."""
 
+    pages = 1
+
     def __init__(self):
         self.locks = {}
 

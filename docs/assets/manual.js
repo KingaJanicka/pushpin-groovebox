@@ -91,15 +91,31 @@
     d.gate.forEach((pulses, c) => pulses.forEach((v, h) => { gate[7 - h][c] = v; }));
     const skips = column(d.chance);
     d.skip.forEach((c) => { skips[7][c] = true; });
+    // The pages after the first start empty (init_state.json): one pulse a stage, all on the root
+    const empty = () => {
+      const flat = (h) => column(new Array(8).fill(h));
+      return { layers: { pitch: flat(0), octave: flat(4), velocity: flat(7), gate: flat(0), skips: flat(7), lock_scale: flat(7) },
+        locks: Array.from({ length: 8 }, () => ({})) };
+    };
     return {
-      layers: { pitch: pitch, octave: column(d.octave), velocity: column(d.velocity), gate: gate, skips: skips, lock_scale: column(d.lockScale) },
-      // SequencerMetro.locks, a stage at a time: "slot:control index" -> the locked value
-      locks: Array.from({ length: 8 }, (_, c) => Object.assign({}, d.locks[c] || {})),
+      pageData: [{
+        layers: { pitch: pitch, octave: column(d.octave), velocity: column(d.velocity), gate: gate, skips: skips, lock_scale: column(d.lockScale) },
+        // SequencerMetro.locks, a stage at a time: "slot:control index" -> the locked value
+        locks: Array.from({ length: 8 }, (_, c) => Object.assign({}, d.locks[c] || {})),
+      }, empty(), empty(), empty()],
+      page: 0,             // MetroSequencerMode.shown_pages: what the pads show and edit
+      get layers() { return this.pageData[padPage(this)].layers; },
+      get locks() { return this.pageData[padPage(this)].locks; },
       step: 0,             // SequencerMetro.step_index: there is always exactly one
       lengths: {},         // SequencerMetro.track_lengths: a shortened layer's stages (SHIFT+pad)
       advanced: 0,         // SequencerMetro.stages_advanced: stages moved since the last reset
     };
   }
+  // The timing page's Pages (each clip's own on the Push; one for all of them here)
+  const pageCount = () => Math.floor(data.screens.timing[2].value) + 1;
+  const stageCount = () => 8 * pageCount();
+  const padPage = (sq) => Math.min(sq.page, pageCount() - 1);
+  const PAGE_BUTTONS = ["page_left", "octave_up", "page_right", "octave_down"];   // pages 1 to 4
   // The selected track's sequencer
   Object.defineProperty(DEMO, "seq", { get: () => DEMO.seqs[state.track] || (DEMO.seqs[state.track] = seqDemo(state.track)) });
   // Every track's sequencer, for the clock that moves them all
@@ -112,30 +128,32 @@
   const controlAt = (key, index) => (devices.devices[key].pages[Math.floor(index / 8)] || [])[index % 8];
 
   // sequencer_metro.stages_between: the stages the playhead moves going from
-  // step a to step b (skipped ones count; all the way round is 8)
+  // step a to step b (skipped ones count; all the way round is every stage of the clip)
   function stagesBetween(a, b) {
-    let d = ((Math.floor(b / 8) - Math.floor(a / 8)) % 8 + 8) % 8;
-    if (d === 0 && b <= a) d = 8;
+    const n = stageCount();
+    let d = ((Math.floor(b / 8) - Math.floor(a / 8)) % n + n) % n;
+    if (d === 0 && b <= a) d = n;
     return d;
   }
-  const layerLength = (sq, L) => sq.lengths[L] || 8;      // SequencerMetro.get_track_length
+  const layerLength = (sq, L) => Math.min(sq.lengths[L] || stageCount(), stageCount());      // SequencerMetro.get_track_length
   // SequencerMetro.track_stage: the column a layer plays at step i (the current
   // step by default). A full-length layer follows the gate's stage; a shorter
   // one counts stages on its own and loops early.
   function layerStage(sq, L, i) {
     i = i === undefined ? sq.step : i;
     const n = layerLength(sq, L);
-    if (n >= 8) return Math.floor(i / 8);
+    if (n >= stageCount()) return Math.floor(i / 8);
     return (sq.advanced + (i === sq.step ? 0 : stagesBetween(sq.step, i))) % n;
   }
   // SequencerMetro.increment_index: the next step whose gate isn't off-the-stack
   // (false) and whose stage isn't skipped
   function nextStep(sq) {
+    const steps = 8 * stageCount();
+    const pad = (L, r, stage) => sq.pageData[Math.floor(stage / 8)].layers[L][r][stage % 8];
     let i = sq.step;
-    for (let n = 0; n < 64; n++) {
-      i = (i + 1) % 64;
-      const stage = Math.floor(i / 8), pulse = i % 8;
-      if (sq.layers.gate[7 - pulse][stage] !== false && sq.layers.skips[7][layerStage(sq, "skips", i)] !== true) return i;
+    for (let n = 0; n < steps; n++) {
+      i = (i + 1) % steps;
+      if (pad("gate", 7 - (i % 8), Math.floor(i / 8)) !== false && pad("skips", 7, layerStage(sq, "skips", i)) !== true) return i;
     }
     return sq.step;
   }
@@ -307,18 +325,19 @@
   function stepHelp(r, c) {
     const sq = DEMO.seq, L = state.layer, v = sq.layers[L][r][c], h = 7 - r, f = stageFacts(c);
     const lines = [];
-    let title = "", where = "Stage " + (c + 1);
+    const stage = padPage(sq) * 8 + c;
+    let title = "", where = (pageCount() > 1 ? "Page " + (padPage(sq) + 1) + ", stage " : "Stage ") + (c + 1);
     const playing = { note: noteName(f.note) + " (MIDI " + f.note + ")" };
     if (L === "gate") {
       where += ", pulse " + (h + 1);
-      const step = c * 8 + h;
+      const step = stage * 8 + h;
       if (v === true) {
         title = "Gate";
         if (f.skipped) lines.push(`Set to play ${playing.note}, but the stage is skipped (Skip layer), so the playhead jumps over it and it doesn't play.`);
         else lines.push(`Plays ${playing.note} at velocity ${f.velocity} on this pulse.`);
         const next = nextStep(Object.assign({}, sq, { step: step }));
         const nh = next % 8, nc = Math.floor(next / 8);
-        if (sq.layers.gate[7 - nh][nc] === "Tie") lines.push("The next pulse is a tie, so this note is held longer: 0.3 instead of a quarter of Gate Len.");
+        if (sq.pageData[Math.floor(nc / 8)].layers.gate[7 - nh][nc % 8] === "Tie") lines.push("The next pulse is a tie, so this note is held longer: 0.3 instead of a quarter of Gate Len.");
         else lines.push("Its length is a quarter of Gate Len (timing page, SCALE).");
       } else if (v === "Tie") {
         title = "Tie";
@@ -366,10 +385,10 @@
         lines.push(v ? `The stage's parameter locks play at ${pct(h / 7)} of the way from each knob to its lock.`
           : `Tap to play the stage's locks at ${pct(h / 7)}.`);
       }
-      if (v === true && layerStage(sq, L) === c) lines.push("The playhead is on this stage (pink).");
+      if (v === true && layerStage(sq, L) === stage) lines.push("The playhead is on this stage (pink).");
       const n = layerLength(sq, L);
-      if (c >= n) lines.push(`This layer is ${n} stage${n === 1 ? "" : "s"} long, so it never plays this column: it loops back to the first stage before it. Hold SHIFT and tap the last pad you want it to play.`);
-      else if (n < 8) lines.push(`This layer is ${n} stage${n === 1 ? "" : "s"} long: it loops on its own, against the gate layer's 8, until the pattern resets.`);
+      if (stage >= n) lines.push(`This layer is ${n} stage${n === 1 ? "" : "s"} long, so it never plays this column: it loops back to the first stage before it. Hold SHIFT and tap the last pad you want it to play.`);
+      else if (n < stageCount()) lines.push(`This layer is ${n} stage${n === 1 ? "" : "s"} long: it loops on its own, against the gate layer's ${stageCount()}, until the pattern resets.`);
     }
     // what is true of the whole stage
     if (hasLocks(c)) {
@@ -380,7 +399,7 @@
         const text = ctl.t === "range" ? valueText(ctl, val) : ctl.t === "menu" ? itemLabel(ctl, Math.floor(val)) : (ctl.groups[Math.floor(val)] || {}).label;
         return `${devices.devices[key].label} › ${ctl.label || "Mode"} ${text}`;
       });
-      const short = L !== "gate" && layerLength(sq, L) < 8;
+      const short = L !== "gate" && layerLength(sq, L) < stageCount();
       lines.push(`Parameter locks on this stage (${short ? "blinking gray" : "blinking white"}): ${named.join(", ")}. They play at ${pct(f.lockScale)} (Lock amount layer).`);
       if (short) lines.push("They're gray because this layer is shorter than the gate layer: locks play on the gate layer's stages, so this column's locks play when the gate layer reaches it, not this layer's playhead.");
       if (heldStage() !== c) lines.push("Hold the pad to see them on the screen.");
@@ -478,7 +497,7 @@
         title = "Empty";
         lines.push(`Tap to start an empty pattern for track ${n} here; clip ${DEMO.clipSel[c] + 1} is saved first. It becomes a clip once you write something in it.`);
       }
-      lines.push("A clip is a track's whole sequence: every layer, the stages' parameter locks, and its Seq Time Scale, Seq Steps and Main Reset (SCALE). The sound (Presets), the mutes and the rest of the timing page aren't part of it.");
+      lines.push("A clip is a track's whole sequence: every layer, the stages' parameter locks, and its Pages, Seq Time Scale, Seq Steps and Main Reset (SCALE). The sound (Presets), the mutes and the rest of the timing page aren't part of it.");
       lines.push("Hold it for half a second to see the clips' names; while you hold it, upper buttons 3 to 6 are Rename, Copy, Paste and Swap With Copy (exchange it with the clip you copied).");
       return { where: track + ", clip " + (r + 1), title: title, lines: lines, text: "", foot: m.pads };
     }
@@ -556,19 +575,12 @@
       if (up) {
         const slot = +up[1] - 1;
         if (slot === state.mixerSlot && dev) {
-          // the slot again: its other page (as a synth's device: previous, else next)
+          // the slot again: its other page (as a synth's device)
           const n = dev.pages.length, pg = state.mixerPages[slot];
-          state.mixerPages[slot] = pg > 0 ? pg - 1 : pg + 1 < n ? pg + 1 : 0;
+          state.mixerPages[slot] = pg + 1 < n ? pg + 1 : 0;
         } else if (slot < data.overlays.mixer.pages.length) {
           state.mixerSlot = slot;
           state.mixerPages[slot] = 0;
-        }
-        return render();
-      }
-      if (id === "page_left" || id === "page_right") {
-        if (dev) {
-          const pg = state.mixerPages[state.mixerSlot] + (id === "page_left" ? -1 : 1);
-          if (pg >= 0 && pg < dev.pages.length) state.mixerPages[state.mixerSlot] = pg;
         }
         return render();
       }
@@ -605,17 +617,11 @@
         const i = +id.slice(-1) - 1;
         if (i < tabs.length) {
           if (i === t.device) {
-            // the same device again: its previous page if it has one, else its next
+            // the same device again: its next page, and from the last its first
             const key = tabs[i], n = devices.devices[key].pages.length, pg = t.devPage[key] || 0;
-            t.devPage[key] = pg > 0 ? pg - 1 : pg + 1 < n ? pg + 1 : 0;
+            t.devPage[key] = pg + 1 < n ? pg + 1 : 0;
           } else { t.device = i; t.devPage[tabs[i]] = 0; }
         }
-        return render();
-      }
-      if (id === "page_left" || id === "page_right") {
-        const key = tabs[t.device], n = devices.devices[key].pages.length, pg = t.devPage[key] || 0;
-        const next = pg + (id === "page_left" ? -1 : 1);
-        if (next >= 0 && next < n) t.devPage[key] = next;
         return render();
       }
       if (id === "left" || id === "right") {
@@ -661,6 +667,12 @@
     }
     if (id === "delete" && heldStage() !== null) {
       DEMO.seq.locks[heldStage()] = {};          // clear_all_locks_for_step
+      return render();
+    }
+    if (PAGE_BUTTONS.includes(id) && state.mode === "seq") {
+      // MetroSequencerMode.choose_page
+      const page = PAGE_BUTTONS.indexOf(id);
+      if (page < pageCount() && heldStage() === null) DEMO.seq.page = page;
       return render();
     }
     switch (id) {
@@ -857,8 +869,8 @@
   // SHIFT + a pad on any layer but the gate: the layer plays up to that column
   const setsLength = () => state.held.shift && state.layer !== "gate";
   function setLength(j) {
-    const sq = DEMO.seq;
-    if (j === 7) delete sq.lengths[state.layer]; else sq.lengths[state.layer] = j + 1;
+    const sq = DEMO.seq, n = padPage(sq) * 8 + j + 1;
+    if (n === stageCount()) delete sq.lengths[state.layer]; else sq.lengths[state.layer] = n;
   }
   function seqDown(i, j) {
     const sq = DEMO.seq, L = state.layer, g = sq.layers[L];
@@ -1059,23 +1071,23 @@
     } else if (state.mode === "seq") {
       // MetroSequencerMode.update_pads, step by step
       const sq = DEMO.seq, L = state.layer, g = sq.layers[L];
-      const stage = Math.floor(sq.step / 8);
-      const shown = L === "gate" ? stage : layerStage(sq, L), length = L === "gate" ? 8 : layerLength(sq, L);
+      const first = padPage(sq) * 8, stage = Math.floor(sq.step / 8) - first;      // (off the pads: another page plays)
+      const shown = L === "gate" ? stage : layerStage(sq, L) - first, length = L === "gate" ? stageCount() : layerLength(sq, L);
       for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
         const v = g[r][c];
         let col = color("gray_dark");
-        if (v === true) col = hasLocks(c) ? (length < 8 ? GRAY_MID : color("white")) : color(LAYER_COLOR[L]);   // locks dimmer on a shorter layer
+        if (v === true) col = hasLocks(c) ? (length < stageCount() ? GRAY_MID : color("white")) : color(LAYER_COLOR[L]);   // locks dimmer on a shorter layer
         // a locked step blinks its white (gray) over the layer's colour
         if (v === true && hasLocks(c)) padBlinks[r + "," + c] = { lock: col, alt: color(LAYER_COLOR[L]) };
         if (L !== "gate" && c === shown) col = color("pink");     // the layer's playhead stage
         if (v === "Off") col = color("gray_dark");
         if (v === "Tie") col = color("green");
         if (v === false) col = "#000000";
-        if (c >= length) col = v === true ? color("gray_dark") : "#000000";   // past the layer's length
+        if (first + c >= length) col = v === true ? color("gray_dark") : "#000000";   // past the layer's length
         set(r, c, col);
       }
       // in the gate layer the playhead is its one pulse
-      if (L === "gate") set(7 - (sq.step % 8), stage, color("pink"));
+      if (L === "gate" && stage >= 0 && stage < 8) set(7 - (sq.step % 8), stage, color("pink"));
     } else if (state.mode === "clips") {
       for (let c = 0; c < 8; c++) for (let r = 0; r < 8; r++) {
         // ClipSelectionMode.update_pads: the clip each track is on in its colour,
@@ -1127,29 +1139,28 @@
     }
     // MainControlsMode: whichever of Device, Mix and Browse is shown white, the other two dim
     const shownPage = state.overlay === "mixer" ? "mix" : state.mode === "presets" ? "browse" : "device";
-    Object.assign(lit, { note: state.mode === "play" || state.mode === "seq" ? W_ : D_, mute: state.mode === "mutes" ? W_ : D_,
+    Object.assign(lit, { note: state.mode === "seq" ? W_ : D_, layout: state.mode === "play" ? W_ : D_, scale: D_, mute: state.mode === "mutes" ? W_ : D_,
       session: state.mode === "clips" ? W_ : D_, browse: shownPage === "browse" ? W_ : D_, device: shownPage === "device" ? W_ : D_,
       mix: shownPage === "mix" ? W_ : D_, setup: state.overlay === "settings" ? W_ : D_,
       add_device: state.overlay === "device_menu" ? W_ : D_, add_track: state.overlay === "engine_menu" ? W_ : D_,
       user: state.display ? W_ : D_, play: state.playing ? color("green") : D_,
       shift: D_ });                                                 // always dimly lit (Shift + Master)
     if (showsDevices) {
-      // Page arrows where the device has another page; Left/Right show the other row of devices
-      const t = trackState(), key = deviceTabs()[t.device], pg = t.devPage[key] || 0, n = devices.devices[key].pages.length;
-      if (pg > 0) lit.page_left = W_;
-      if (pg + 1 < n) lit.page_right = W_;
+      // Left/Right show the other row of devices
+      const t = trackState();
       if (t.instrPage === 1) lit.left = W_;
       if (t.instrPage === 0 && devices.engines[t.engine].pages[1].length) lit.right = W_;
     }
     if (state.overlay === "mixer") {
       // MixerMode.update_buttons: its slots' buttons white (shown) or dim, Left and
-      // Right dark, Page Left / Right where the knob slot has another page
+      // Right dark
       for (let i = 1; i <= 8; i++) lit["upper_row_" + i] = i - 1 === state.mixerSlot ? W_ : i <= data.overlays.mixer.pages.length ? D_ : null;
-      ["page_left", "page_right", "left", "right"].forEach((b) => { lit[b] = null; });
-      const dev = mixerDevice(), pg = state.mixerPages[state.mixerSlot];
-      if (dev && pg > 0) lit.page_left = W_;
-      if (dev && pg + 1 < dev.pages.length) lit.page_right = W_;
+      ["left", "right"].forEach((b) => { lit[b] = null; });
     }
+    // MetroSequencerMode.update_page_buttons: the page shown, and the clip's others dim
+    if (state.mode === "seq" && pageCount() > 1) PAGE_BUTTONS.forEach((b, i) => {
+      if (i < pageCount()) lit[b] = i === padPage(DEMO.seq) ? W_ : D_;
+    });
     if (state.mode === "play") Object.assign(lit, { octave_up: W_, octave_down: W_, accent: D_ });
     if (state.mode === "seq" || state.mode === "mutes") {
       Object.values(data.modes.seq.layers).forEach((l) => { lit[l.button] = D_; });

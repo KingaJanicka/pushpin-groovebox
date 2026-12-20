@@ -1,7 +1,7 @@
 import definitions
 from controllers import push2_constants
 import push2_python
-from sequencer.sequencer_metro import Gate, SequencerMetro, LENGTH_TRACKS, STAGES
+from sequencer.sequencer_metro import Gate, SequencerMetro, LENGTH_TRACKS, MAX_PAGES, STAGES, STEPS_PER_PAGE, STEPS_PER_STAGE
 from sequencer.sequencer_params import DEFAULT_TIMING, INF_STEPS
 from utilities.atomic_json import write_json_atomic
 from modes.melodic_mode import MelodicMode
@@ -97,42 +97,48 @@ _SCALE_ITEMS = [
     for n in range(1, 33)
 ]
 
-# Seq Steps / Main Steps: 2/32 .. 32/32, then 1+1/32 .. 1+32/32, then INF
-# (never reset). INF is last so saved SCALE pages keep their positions.
-_STEP_ITEMS = [
-    {
-        "$type": "menu-item",
-        "label": "{n}/32".format(n=n),
-        "onselect": {"$type": "message", "address": "/", "value": n},
-    }
-    for n in range(2, 33)
-] + [
-    {
-        "$type": "menu-item",
-        "label": "1+{n}/32".format(n=n),
-        "onselect": {"$type": "message", "address": "/", "value": 32 + n},
-    }
-    for n in range(1, 33)
-] + [
-    {
-        "$type": "menu-item",
-        "label": "INF",
-        "onselect": {"$type": "message", "address": "/", "value": INF_STEPS},
-    }
-]
+def _step_items(first, last):
+    """``first`` to ``last`` steps, then INF (never reset)."""
+    return [
+        {"$type": "menu-item", "label": label, "onselect": {"$type": "message", "address": "/", "value": n}}
+        for n, label in [(n, str(n)) for n in range(first, last + 1)] + [(INF_STEPS, "INF")]
+    ]
+
+
+# Main Steps. scale_menu_metro.json has positions in this list, so it still
+# starts at 2 and ends at 64.
+_STEP_ITEMS = _step_items(2, 64)
+# Seq Steps: up to four pages with all 8 pulses on every stage
+MAX_SEQ_STEPS = STEPS_PER_PAGE * MAX_PAGES
+_SEQ_STEP_ITEMS = _step_items(2, MAX_SEQ_STEPS)
 
 _MAIN_RESET_ITEMS = [
     {"$type": "menu-item", "label": label, "onselect": {"$type": "message", "address": "/", "value": value}}
     for value, label in enumerate(("Off", "On"))
 ]
-MAIN_RESET_CLICKS = 4           # encoder clicks from one to the other
+_PAGES_ITEMS = [
+    {"$type": "menu-item", "label": str(n), "onselect": {"$type": "message", "address": "/", "value": n}}
+    for n in range(1, MAX_PAGES + 1)
+]
+CLICKS_PER_ITEM = 4             # encoder clicks from one of Pages' or Main Reset's items to the next
 
 # The SCALE page's controls that are the clip's own, by position, and their
 # names in SequencerMetro.timing. The rest are the track's, or every track's.
-CLIP_TIMING_CONTROLS = {3: "seq_time_scale", 4: "seq_steps", 5: "main_reset"}
+CLIP_TIMING_CONTROLS = {2: "pages", 3: "seq_time_scale", 4: "seq_steps", 5: "main_reset"}
 # Where scale_menu_metro.json has a track's Seq Time Scale and Seq Steps from
 # before they were saved in its clips: what a clip without its own plays at.
 SAVED_TRACK_TIMING = {4: "seq_time_scale", 5: "seq_steps"}
+
+# Choosing the page the pads show, the cross of buttons read clockwise from the
+# left: pages 1 to 4
+PAGE_BUTTONS = [
+    push2_python.constants.BUTTON_PAGE_LEFT,
+    push2_python.constants.BUTTON_OCTAVE_UP,
+    push2_python.constants.BUTTON_PAGE_RIGHT,
+    push2_python.constants.BUTTON_OCTAVE_DOWN,
+]
+
+SEQ_STEPS_PER_FAST_CLICK = 5    # (a slow click is an eighth of it: about two to a step)
 
 # What a new track's SCALE page starts on. scale_menu_metro.json, which a fresh
 # image starts with, has the same for every track.
@@ -151,9 +157,10 @@ def _make_track_controls(color_func):
 
     Index map (relied upon by refresh_sequencer_params):
       0 = Gate Len (OSCControl range 0-1)
-      1-2 = spacers
+      1 = spacer
+      2 = Pages (menu, 1-4)
       3 = Seq Time Scale (menu, 1-32)
-      4 = Seq Steps     (menu, 2-64 steps or INF)
+      4 = Seq Steps     (menu, 2-256 steps or INF)
       5 = Main Reset    (menu, off or on)
       6 = Main Time Scale (menu, 1-32)
       7 = Main Steps    (menu, 2-64 steps or INF)
@@ -162,17 +169,22 @@ def _make_track_controls(color_func):
         {"$type": "control-range", "label": "Gate Len", "address": "/", "min": 0, "max": 1},
         color_func, None,
     )
+    pages = OSCControlMenu(
+        {"$type": "control-menu", "menu_label": "Pages", "items": _PAGES_ITEMS, "step": 1 / CLICKS_PER_ITEM},
+        color_func, None,
+    )
     seq_time_scale = OSCControlMenu(
         {"$type": "control-menu", "menu_label": "Seq Time Scale", "items": _SCALE_ITEMS},
         color_func, None,
     )
     seq_steps = OSCControlMenu(
-        {"$type": "control-menu", "menu_label": "Seq Steps", "items": _STEP_ITEMS},
+        {"$type": "control-menu", "menu_label": "Seq Steps", "items": _SEQ_STEP_ITEMS,
+         "step": SEQ_STEPS_PER_FAST_CLICK, "accelerate": True},
         color_func, None,
     )
     main_reset = OSCControlMenu(
         {"$type": "control-menu", "menu_label": "Main Reset", "items": _MAIN_RESET_ITEMS,
-         "step": 1 / MAIN_RESET_CLICKS},
+         "step": 1 / CLICKS_PER_ITEM},
         color_func, None,
     )
     main_time_scale = OSCControlMenu(
@@ -187,11 +199,11 @@ def _make_track_controls(color_func):
     gate_len.value = DEFAULT_GATE_LEN
     for menu in (seq_time_scale, main_time_scale):
         menu.value = _item_position(_SCALE_ITEMS, DEFAULT_TIME_SCALE)
-    for menu in (seq_steps, main_steps):
-        menu.value = _item_position(_STEP_ITEMS, DEFAULT_STEPS)
+    seq_steps.value = _item_position(_SEQ_STEP_ITEMS, DEFAULT_STEPS)
+    main_steps.value = _item_position(_STEP_ITEMS, DEFAULT_STEPS)
     main_reset.value = _item_position(_MAIN_RESET_ITEMS, int(DEFAULT_TIMING["main_reset"]))
 
-    return [gate_len, ControlSpacer(), ControlSpacer(),
+    return [gate_len, ControlSpacer(), pages,
             seq_time_scale, seq_steps, main_reset, main_time_scale, main_steps]
 
 
@@ -229,6 +241,9 @@ class MetroSequencerMode(MelodicMode):
     _scale_autosave_at = 0.0
     # Tracks whose clip's timing changed since (saved with their clip)
     clip_timing_dirty = frozenset()
+    # {track: the page of its clip the pads show, from 0} (none: the first).
+    # Immutable: replaced, never changed in place.
+    shown_pages: dict = {}
     # {track: {position in scale_menu_metro.json: value}}, see SAVED_TRACK_TIMING
     saved_track_timing = {}
     # Pads pressed with Shift to set a track's length (not steps to edit).
@@ -254,6 +269,7 @@ class MetroSequencerMode(MelodicMode):
         self.draw_pads = True
         self.instrument_scale_edit_controls = {}
         self.saved_track_timing = {}
+        self.shown_pages = {}
         self.clip_timing_dirty = frozenset()
         self.scale_edit_controls = []
         self.metro_seq_pad_state = {}
@@ -338,8 +354,9 @@ class MetroSequencerMode(MelodicMode):
         for instrument_short_name in names:
             seq = self.instrument_sequencers[instrument_short_name]
             pad_states = self.metro_seq_pad_state[instrument_short_name]
+            start = self.shown_page(instrument_short_name) * STEPS_PER_PAGE
             for track_name in TRACK_NAMES_METRO:
-                values = seq.get_track_by_name(track_name)
+                values = (seq.get_track_by_name(track_name) or [])[start:start + STEPS_PER_PAGE]
                 pad_state = pad_states.get(track_name)
                 if not values or pad_state is None:
                     continue
@@ -354,6 +371,42 @@ class MetroSequencerMode(MelodicMode):
 
         self.app.pads_need_update = True
     
+    def shown_page(self, instrument_short_name):
+        """The page of the track's clip the pads show, from 0: the last one
+        chosen, or the clip's last page if it has fewer."""
+        pages = self.instrument_sequencers[instrument_short_name].pages
+        return min(self.shown_pages.get(instrument_short_name, 0), pages - 1)
+
+    def choose_page(self, page):
+        """Show page ``page`` (from 0) of the current track's clip on the pads."""
+        name = self.get_current_instrument_short_name_helper()
+        pages = self.instrument_sequencers[name].pages
+        if self.steps_held:
+            return                  # (the held step's page stays, to lock it and let it go)
+        if page >= pages:
+            count = "1 page" if pages == 1 else f"{pages} pages"
+            self.app.add_display_notification(f"This clip has {count}: add more with SCALE")
+            return
+        self.shown_pages = {**self.shown_pages, name: page}
+        # After the pads already pressed on the page before (async_pad_pressed)
+        self.app.queue.append(self.async_show_page(name))
+        self.update_page_buttons()
+        self.app.add_display_notification(f"Page {page + 1} of {pages}")
+
+    async def async_show_page(self, instrument_short_name):
+        self.update_pads_to_seq_state(instrument_short_name)
+
+    def update_page_buttons(self):
+        """The page shown lit white, the clip's other pages dim; all dark on a
+        clip with one page."""
+        name = self.get_current_instrument_short_name_helper()
+        pages, shown = self.instrument_sequencers[name].pages, self.shown_page(name)
+        for page, button in enumerate(PAGE_BUTTONS):
+            color = definitions.BLACK
+            if pages > 1 and page < pages:
+                color = definitions.WHITE if page == shown else definitions.OFF_BTN_COLOR
+            self.push.buttons.set_button_color(button, color)
+
     def current_clip(self, instrument_short_name):
         """The clip the track is playing (the last pad pressed in its column on
         the clip page); 0 until one is picked."""
@@ -496,6 +549,7 @@ class MetroSequencerMode(MelodicMode):
         self.push.buttons.set_button_color(push2_constants.BUTTON_SCALE, definitions.GRAY_DARK)
         self.update_shift_button()
         self.update_delete_button()
+        self.update_page_buttons()
 
     def deactivate(self):
         self.app.steps_held = []
@@ -506,6 +560,8 @@ class MetroSequencerMode(MelodicMode):
         self.all_track_buttons_off()
         self.push.buttons.set_button_color(push2_constants.BUTTON_SCALE, definitions.GRAY_DARK)
         self.push.buttons.set_button_color(push2_constants.BUTTON_SHIFT, definitions.OFF_BTN_COLOR)
+        for button in PAGE_BUTTONS:
+            self.push.buttons.set_button_color(button, definitions.BLACK)
         self.update_delete_button()
 
     def set_scale_menu(self, shown):
@@ -608,8 +664,8 @@ class MetroSequencerMode(MelodicMode):
         return idx
 
     def update_octave_buttons(self):
-        # Rhythmic does not have octave buttons
-        pass
+        # The keyboard's octave buttons choose a page here
+        self.update_page_buttons()
 
     def sequencer_on_tick(self, instrument_name, length):
         # if seq is active
@@ -677,25 +733,27 @@ class MetroSequencerMode(MelodicMode):
                 selected_scale_controls = self.instrument_scale_edit_controls[
                     instrument_name
                 ]
-                track_length = 64
-                
                 seq = self.instrument_sequencers[instrument_name]
-                
+                first_stage = self.shown_page(instrument_name) * STAGES
+                stages = seq.pages * STAGES
+
                 gate_idx = seq.step_index
-                gate_idx_x = int(gate_idx / 8)
+                # (stages count from the shown page's first: off the pads when
+                # another page is playing)
+                gate_idx_x = gate_idx // STEPS_PER_STAGE - first_stage
                 gate_idx_y = 7 - gate_idx % 8    
                 # The column the selected track is playing: its own when it's
                 # shorter than the gate track. Columns past its length are dim.
-                track_len = STAGES
+                track_len = stages
                 if self.selected_track in LENGTH_TRACKS:
                     track_len = seq.get_track_length(self.selected_track)
-                    gate_idx_x = seq.track_stage(self.selected_track)
+                    gate_idx_x = seq.track_stage(self.selected_track) - first_stage
                 
                 for i, value in enumerate(seq_pad_state):
                     # Gets the entire row
                     for j, value in enumerate(value):
                         idx = i * 8 + j
-                        lock_index = j*8 + 7-i
+                        lock_index = (first_stage + j) * STEPS_PER_STAGE + 7-i
                         locks = seq.locks[lock_index]
                         draw_lock = False
                         for device in locks:
@@ -716,7 +774,7 @@ class MetroSequencerMode(MelodicMode):
                                 button_colors[idx] = TRACK_COLORS[self.selected_track]
                             else:
                                 button_colors[idx] = (
-                                    SHORT_LAYER_LOCK_COLOR if track_len < STAGES
+                                    SHORT_LAYER_LOCK_COLOR if track_len < stages
                                     else definitions.WHITE
                                 )
                                 pad_animations[idx] = (
@@ -737,7 +795,7 @@ class MetroSequencerMode(MelodicMode):
                         if seq_pad_state[i][j] is Gate.NONE:
                             button_colors[idx] = definitions.BLACK
 
-                        if j >= track_len:
+                        if first_stage + j >= track_len:
                             # Past the track's length: not played
                             button_colors[idx] = (
                                 definitions.GRAY_DARK
@@ -745,7 +803,7 @@ class MetroSequencerMode(MelodicMode):
                                 else definitions.BLACK
                             )
                         
-                if self.selected_track == TRACK_NAMES_METRO[3]:
+                if self.selected_track == TRACK_NAMES_METRO[3] and 0 <= gate_idx_x < STAGES:
                     # Draw the playhead
                     button_colors[gate_idx_y * 8 + gate_idx_x] = definitions.PINK
                 # Anything drawn over a locked step after it (the playhead,
@@ -791,7 +849,7 @@ class MetroSequencerMode(MelodicMode):
         if getattr(self, "button_tie_pressed", False) and self.selected_track in LENGTH_TRACKS:
             self.length_pads_held = self.length_pads_held | {pad_n - FIRST_PAD_NOTE}
             self.app.queue.append(
-                self.async_set_track_length(self.selected_track, pad_ij[1] + 1)
+                self.async_set_track_length(self.selected_track, self.held_stage(pad_ij[1]) + 1)
             )
             return
         # Note the held step now, not in the queued task: the release arrives on
@@ -800,14 +858,19 @@ class MetroSequencerMode(MelodicMode):
         # later p-lock went to that step instead of the one under the finger.
         idx_n = pad_n - FIRST_PAD_NOTE
         self.steps_held.append(idx_n)
-        self.app.steps_held.append(self.index_to_pad_ij(idx_n)[1])
+        self.app.steps_held.append(self.held_stage(self.index_to_pad_ij(idx_n)[1]))
         self.disable_controls = True
         self.update_delete_button()
         # The step edit runs on the main loop. It gets what it needs as it is
         # now (when the pad went down, which pads were held): by the time it
         # runs the release may already have been noted.
         self.app.queue.append(self.async_pad_pressed(
-            pad_n=pad_n, pressed_at=time.time(), held=list(self.steps_held)))
+            pad_n=pad_n, pressed_at=time.time(), held=list(self.steps_held),
+            page=self.shown_page(self.get_current_instrument_short_name_helper())))
+
+    def held_stage(self, column):
+        """The stage, counted from the clip's first page, a pad column is now."""
+        return self.shown_page(self.get_current_instrument_short_name_helper()) * STAGES + column
 
     async def async_set_track_length(self, track_name, length):
         self.set_track_length(track_name, length)
@@ -830,10 +893,11 @@ class MetroSequencerMode(MelodicMode):
             return [6 - lower, 7 - lower]
         return []
 
-    def _press_value_pad(self, seq, seq_pad_state, idx_i, idx_j, idx_n, pressed_at):
+    def _press_value_pad(self, seq, seq_pad_state, idx_i, idx_j, idx_n, pressed_at, start=0):
         """A pad on a page with one value per stage (octave, velocity, lock
         scale, the aux tracks): it becomes the column's only lit pad, and its
-        row from the bottom the value of every step in the stage."""
+        row from the bottom the value of every step in the stage (``start``: its
+        page's first step)."""
         try:
             if seq_pad_state[idx_i][idx_j] == False:
                 for x in range(8):
@@ -844,16 +908,16 @@ class MetroSequencerMode(MelodicMode):
                 # press is held for p-locks
                 self.pads_press_time[idx_n] = pressed_at
             for x in range(8):
-                seq.set_state(self.selected_track, idx_j * 8 + x, 7 - idx_i)
+                seq.set_state(self.selected_track, start + idx_j * 8 + x, 7 - idx_i)
         except Exception as e:
             log.warning('%s %s', f"Exception in on_pad_pressed, {self.selected_track}", e)
 
-    def _write_gate_pads(self, seq, seq_pad_state):
+    def _write_gate_pads(self, seq, seq_pad_state, start=0):
         """Every gate pad's state into the gate track (pad row 7 is a stage's
-        first step)."""
+        first step), from step ``start``, its page's first."""
         for row, row_states in enumerate(seq_pad_state):
             for column, state in enumerate(row_states):
-                seq.set_state(TRACK_NAMES_METRO[3], column * 8 + 7 - row, state)
+                seq.set_state(TRACK_NAMES_METRO[3], start + column * 8 + 7 - row, state)
 
     def _quick_tap(self, idx_n, released_at):
         """Whether the pad being released was a quick tap on a pad that was
@@ -898,9 +962,10 @@ class MetroSequencerMode(MelodicMode):
         pad still held, or None."""
         return self.app.steps_held[0] if self.app.steps_held else None
 
-    async def async_pad_pressed(self, pad_n, pressed_at=None, held=None):
+    async def async_pad_pressed(self, pad_n, pressed_at=None, held=None, page=0):
         """The step edit for a pad pressed at ``pressed_at`` with the pads in
-        ``held`` (pad indexes, this one last) down."""
+        ``held`` (pad indexes, this one last) down, on page ``page``."""
+        start = page * STEPS_PER_PAGE
         pressed_at = time.time() if pressed_at is None else pressed_at
         held = list(self.steps_held) if held is None else held
         try:
@@ -932,7 +997,7 @@ class MetroSequencerMode(MelodicMode):
 
                 # Set the pitches
                 for x in range(8):
-                    seq.set_state(TRACK_NAMES_METRO[0], idx_j*8 + x, pitch_value)
+                    seq.set_state(TRACK_NAMES_METRO[0], start + idx_j*8 + x, pitch_value)
             except Exception as e:
                 log.warning('Exception in on_pad_pressed, pitch %s', e)
 
@@ -986,7 +1051,7 @@ class MetroSequencerMode(MelodicMode):
                             
 
 
-                self._write_gate_pads(seq, seq_pad_state)
+                self._write_gate_pads(seq, seq_pad_state, start)
             except Exception as e:
                 log.warning('Exception in on_pad_pressed, gate %s', e)
         # Skips track 
@@ -997,15 +1062,15 @@ class MetroSequencerMode(MelodicMode):
                     
                     # for skips
                     if idx_i == 7: 
-                        seq.set_state(TRACK_NAMES_METRO[4], idx_j*8 + 7- idx_i, True)
+                        seq.set_state(TRACK_NAMES_METRO[4], start + idx_j*8 + 7- idx_i, True)
                         seq_pad_state[idx_i][idx_j] = True
                     # for probability
                     else:
                         for x in range(7):
-                            seq.set_state(TRACK_NAMES_METRO[4], idx_j*8 + 7- x, False)
+                            seq.set_state(TRACK_NAMES_METRO[4], start + idx_j*8 + 7- x, False)
                             seq_pad_state[x][idx_j] = False
                         
-                        seq.set_state(TRACK_NAMES_METRO[4], idx_j*8 + 7- idx_i, True)
+                        seq.set_state(TRACK_NAMES_METRO[4], start + idx_j*8 + 7- idx_i, True)
                         seq_pad_state[idx_i][idx_j] = True
                 # If it's on, save the time and cont in on_pad_released
                 elif seq_pad_state[idx_i][idx_j] == True:
@@ -1018,7 +1083,7 @@ class MetroSequencerMode(MelodicMode):
         # tracks (the mute page selects those; their pads used to write into
         # the mutes/skips track)
         else:
-            self._press_value_pad(seq, seq_pad_state, idx_i, idx_j, idx_n, pressed_at)
+            self._press_value_pad(seq, seq_pad_state, idx_i, idx_j, idx_n, pressed_at, start)
         # self.update_pads()
         self.app.pads_need_update = True
         self.app.osc_mode.update_buttons()
@@ -1028,23 +1093,26 @@ class MetroSequencerMode(MelodicMode):
         if pad_n - FIRST_PAD_NOTE in self.length_pads_held:
             self.length_pads_held = self.length_pads_held - {pad_n - FIRST_PAD_NOTE}
             return
-        idx_j = pad_ij[1]
+        page = self.shown_page(self.get_current_instrument_short_name_helper())
+        stage = self.held_stage(pad_ij[1])
         idx_n = pad_n - FIRST_PAD_NOTE
         # Not there if the mode was switched while the pad was down (that clears
         # the held steps); removing it then raised and skipped the rest.
-        if idx_j in self.app.steps_held:
-            self.app.steps_held.remove(idx_j)
+        if stage in self.app.steps_held:
+            self.app.steps_held.remove(stage)
         if idx_n in self.steps_held:
             self.steps_held.remove(idx_n)
         self.update_delete_button()
         self.disable_controls = len(self.app.steps_held) != 0
         # The tap/long-press edit goes after the press's queued edit: run here
         # at once, a quick tap's release could come first and be ignored
-        self.app.queue.append(self.async_pad_released(pad_n, pad_ij, released_at=time.time()))
+        self.app.queue.append(self.async_pad_released(
+            pad_n, pad_ij, released_at=time.time(), page=page))
 
-    async def async_pad_released(self, pad_n, pad_ij, released_at):
-        """The step edit for a pad released at ``released_at``: a quick tap
-        on a step that was already on turns it off."""
+    async def async_pad_released(self, pad_n, pad_ij, released_at, page=0):
+        """The step edit for a pad released at ``released_at`` on page
+        ``page``: a quick tap on a step that was already on turns it off."""
+        start = page * STEPS_PER_PAGE
         pad_state = self.metro_seq_pad_state[
             self.get_current_instrument_short_name_helper()
         ]
@@ -1059,14 +1127,14 @@ class MetroSequencerMode(MelodicMode):
             # A quick tap on a gate turns it off
             seq_pad_state[idx_i][idx_j] = Gate.OFF
             self.pads_press_time[idx_n] = False
-            self._write_gate_pads(seq, seq_pad_state)
+            self._write_gate_pads(seq, seq_pad_state, start)
         elif self.selected_track == TRACK_NAMES_METRO[4]:
             # A quick tap turns a skip off; a probability pad stays (one is
             # always chosen)
             self.pads_press_time[idx_n] = False
             if idx_i == 7:
                 seq_pad_state[idx_i][idx_j] = False
-                seq.set_state(TRACK_NAMES_METRO[4], idx_j * 8, False)
+                seq.set_state(TRACK_NAMES_METRO[4], start + idx_j * 8, False)
         # (a one-value-per-stage track keeps the pad its press lit)
         self.app.osc_mode.update_buttons()
         self.app.pads_need_update = True
@@ -1124,18 +1192,12 @@ class MetroSequencerMode(MelodicMode):
         elif button_name == push2_constants.BUTTON_SELECT:
             self.button_gate_stack = True
 
-        elif (
-            button_name == push2_constants.BUTTON_OCTAVE_UP
-            or button_name == push2_constants.BUTTON_OCTAVE_DOWN
-        ):
-            # Don't react to octave up/down buttons as these are not used in rhythm mode
-            
-            seq = self.instrument_sequencers[self.get_current_instrument_short_name_helper()]
-            pass
+        elif button_name in PAGE_BUTTONS:
+            self.choose_page(PAGE_BUTTONS.index(button_name))
         elif button_name == push2_constants.BUTTON_DELETE:
             if len(self.steps_held) != 0:
                 for step in self.steps_held:
-                    seq.clear_all_locks_for_step(step%8)
+                    seq.clear_all_locks_for_step(self.held_stage(step % 8))
                 self.locks_changed()
         elif button_name == push2_constants.BUTTON_PLAY:
             self.toggle_playback()
@@ -1256,6 +1318,10 @@ class MetroSequencerMode(MelodicMode):
                         if encoder_idx in CLIP_TIMING_CONTROLS:
                             self.instrument_sequencers[instrument_name].timing = _clip_timing(controls)
                             self.clip_timing_dirty |= {instrument_name}
+                            if CLIP_TIMING_CONTROLS[encoder_idx] == "pages":
+                                # (the page shown may be gone)
+                                self.app.queue.append(self.async_show_page(instrument_name))
+                                self.app.buttons_need_update = True
 
                     if encoder_idx not in CLIP_TIMING_CONTROLS:
                         self.scale_state_dirty = True  # autosaved by the app loop

@@ -30,7 +30,7 @@ start.
   modulation, shimmer, return; then width, duck, crunch, freeze.
 
 Slots 3 to 5 are devices (``OSCDevice``), as a synth's are: the same knobs, pages,
-other page previewed along the bottom, Page Left / Page Right and the slot's
+other page previewed along the bottom, and the slot's
 button pressed again to turn the page. Left / Right switch between rows of slots there; the mixer has
 one row, so here they're dark and do nothing. MIX closes the mixer, and so does a button that opens another mode (NOTE, SESSION,
 BROWSE, ...). The Tempo, Swing and Master encoders still do what they do on the
@@ -49,7 +49,7 @@ from pythonosc.dispatcher import Dispatcher
 import definitions
 import m2k_reverb
 import master_bus
-from modes.osc_device import OSCDevice, draw_device_tabs, light_page_buttons, page_after
+from modes.osc_device import OSCDevice, draw_device_tabs, page_after
 from osc_controls import OSCControl
 from user_interface.display_utils import draw_text_at, show_text
 from utilities.volume_taper import FADER_DB_RANGE, step_fader
@@ -57,8 +57,6 @@ from controllers import push2_constants
 
 MIX = push2_python.constants.BUTTON_MIX
 BROWSE = push2_python.constants.BUTTON_BROWSE
-PAGE_LEFT = push2_python.constants.BUTTON_PAGE_LEFT
-PAGE_RIGHT = push2_python.constants.BUTTON_PAGE_RIGHT
 LEFT = push2_python.constants.BUTTON_LEFT
 RIGHT = push2_python.constants.BUTTON_RIGHT
 
@@ -352,15 +350,14 @@ class MixerMode(definitions.PyshaMode):
         self.update_buttons()
 
     def deactivate(self) -> None:
-        for button_name in [PAGE_LEFT, PAGE_RIGHT, LEFT, RIGHT] + UPPER_ROW:
+        for button_name in [LEFT, RIGHT] + UPPER_ROW:
             self.push.buttons.set_button_color(button_name, definitions.BLACK)
         # The page underneath lights its own buttons again
         self.app.buttons_need_update = True
 
     def update_buttons(self) -> None:
         # As on a device page, but white like the slot names (the mixer's, not
-        # a track's): the shown slot's button bright, the others dim; Page Left
-        # and Right white where the slot has another page, Left and Right dark
+        # a track's): the shown slot's button bright, the others dim; Left and Right dark
         # (they go between rows of slots, and there's one)
         for i, button_name in enumerate(UPPER_ROW):
             if i == self.page:
@@ -370,10 +367,8 @@ class MixerMode(definitions.PyshaMode):
             else:
                 color = definitions.BLACK
             self.push.buttons.set_button_color(button_name, color)
-        for button_name in (PAGE_LEFT, PAGE_RIGHT, LEFT, RIGHT):
+        for button_name in (LEFT, RIGHT):
             self.push.buttons.set_button_color(button_name, definitions.BLACK)
-        if self.device is not None:
-            light_page_buttons(self.push.buttons, self.device)
 
     def update_display(self, ctx: Any, w: int, h: int) -> None:
         # Over the device page underneath, keeping the track strip at the bottom
@@ -426,16 +421,12 @@ class MixerMode(definitions.PyshaMode):
         if button_name == MIX:
             self.close()
             return True
-        if button_name in (PAGE_LEFT, PAGE_RIGHT):
-            if self.device is not None:
-                self.set_page(self.page, page_after(button_name, self.device, self.device.page))
-            return True
         if button_name in (LEFT, RIGHT):
             return True
         if button_name in UPPER_ROW:
             slot = UPPER_ROW.index(button_name)
             if slot == self.page and self.device is not None:       # again: its other page
-                self.set_page(slot, page_after(button_name, self.device, self.device.page))
+                self.set_page(slot, page_after(self.device, self.device.page))
             elif slot < len(PAGE_NAMES):
                 self.set_page(slot)
             return True
@@ -451,7 +442,7 @@ class MixerMode(definitions.PyshaMode):
         return None
 
     def on_button_released(self, button_name: str) -> bool | None:
-        if button_name in UPPER_ROW or button_name in (MIX, PAGE_LEFT, PAGE_RIGHT, LEFT, RIGHT):
+        if button_name in UPPER_ROW or button_name in (MIX, LEFT, RIGHT):
             return True
         return None
 

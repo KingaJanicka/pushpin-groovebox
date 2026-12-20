@@ -124,9 +124,7 @@
       <h3 id="devices">Devices and controls</h3>
       <p>A track's sound is split into devices (oscillators, filters, envelopes, effects…). The upper row of buttons
         shows one device on
-        the display, and the eight encoders above it turn its controls. Press a device's button again, or <kbd>Page
-          ◀</kbd>
-        <kbd>Page ▶</kbd>, for its other pages. <kbd>◀</kbd> <kbd>▶</kbd> switch between the track's two rows of
+        the display, and the eight encoders above it turn its controls. Press a device's button again for its other pages. <kbd>◀</kbd> <kbd>▶</kbd> switch between the track's two rows of
         devices: on a Surge XT track the oscillators, filters, amp and three effects, then six LFOs, the macros and the
         mod
         matrix; on a mono2k track the machine, amp, filter, FX, distortion and LFOs, then velocity, key tracking and
@@ -210,17 +208,22 @@
         stage only. Stages
         with locks blink white over the layer's colour, so you can still see the step. On a layer shorter than the
         gate layer they blink gray instead: locks play on the gate layer's stages, not the shorter layer's. Hold the pad and press <kbd>Delete</kbd> to clear them.</p>
-      <p><strong>Layer lengths.</strong> Every layer but the gate can be shorter than the track's eight stages. On
+      <p><strong>Layer lengths.</strong> Every layer but the gate can be shorter than the clip. On
         that layer, hold <kbd>Shift</kbd> and tap a pad: the layer plays up to that column, then loops back to its first
         stage, and the columns past it go dim. Say the octave layer is three stages long against eight stages of gates:
         the octaves cycle under the notes and line up again only when the pattern resets. <kbd>Shift</kbd> and the last
-        column puts the layer back to all eight. Lengths are saved with the clip.</p>
+        column (of the last page) puts the layer back to full length. Lengths are saved with the clip.</p>
+      <p><strong>Pages.</strong> A clip can be up to four pages long, eight stages each, played one after the other. Set
+        <em>Pages</em> on the <kbd>Scale</kbd> page, then choose the page the pads show with the cross of buttons at the
+        bottom right: <kbd>Page ◀</kbd> is page 1, <kbd>Octave ▲</kbd> page 2, <kbd>Page ▶</kbd> page 3 and
+        <kbd>Octave ▼</kbd> page 4. The page shown is lit white, the clip's other pages dim. When the clip starts over, from
+        <em>Seq Steps</em> or the main clock, it goes back to page 1. <em>Seq Steps</em> counts every pulse, on through the pages, up to four full ones.</p>
       <p><strong>Timing.</strong> <kbd>Scale</kbd> opens the timing page, from any page: the track's gate length, how fast and how long
         its clip runs, and the main clock's own length. Clips with different lengths drift against each other, which
         is the point. The main clock brings them back together each time it comes round; turn a clip's <em>Main
           Reset</em> off and it plays on through that, so a kick and a snare can start over together while everything
-        else moves around them. <em>Seq Time Scale</em>, <em>Seq Steps</em> and <em>Main Reset</em> are saved with the
-        clip.</p>
+        else moves around them. <em>Pages</em>, <em>Seq Time Scale</em>, <em>Seq Steps</em> and <em>Main Reset</em> are saved
+        with the clip.</p>
 
       <h3 id="clips">Clips</h3>
       <p><kbd>Session</kbd> shows every track's clips, one column per track: the clip a track is on in its full colour,
@@ -385,7 +388,7 @@ python -m pytest --cov --cov-report=term-missing</code></pre>
   </footer>
 
   <script src="assets/push-drawing.js?v=3" defer></script>
-  <script src="assets/manual.js?v=31" defer></script>
+  <script src="assets/manual.js?v=32" defer></script>
 </body>
 
 </html>

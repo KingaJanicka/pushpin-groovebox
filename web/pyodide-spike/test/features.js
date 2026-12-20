@@ -96,14 +96,11 @@ def mutes(track):
   });
 
   // ── device pages and encoders ───────────────────────────────────────────
-  await check("Upper row, page and left/right buttons choose devices and pages", async () => {
+  await check("Upper row and left/right buttons choose devices and pages", async () => {
     const labels = [];
     for (let i = 1; i <= 8; i++) { await H.press(`upper_row_${i}`, 60); labels.push(H.D().label); }
     expect(new Set(labels).size === 8, `devices ${labels}`);
     await H.press("upper_row_1", 80); await H.press("upper_row_1", 80);
-    const page = H.D().page;
-    await H.press("page_right", 80); await H.press("page_left", 80);
-    expect(H.D().page === 0 || H.D().page === page, `page ${H.D().page}`);
     await H.press("right", 100); expect(H.S().ipage === 1, "right: no second row");
     await H.press("left", 100); expect(H.S().ipage === 0, "left: no first row");
   });
@@ -153,7 +150,7 @@ def mutes(track):
     const { values: { decay } } = reverb();
     await H.turn("enc_1", 5); expect(reverb().values.decay === decay + 5, `decay ${reverb().values.decay}`);
     await H.turn("enc_1", -5); expect(reverb().values.decay === decay, "decay didn't come back");
-    await H.press("page_right", 120); expect(reverb().page === 1, "no second page");
+    await H.press("upper_row_5", 120); expect(reverb().page === 1, "no second page");
     await H.press("upper_row_5", 120); expect(reverb().page === 0, "the slot's button didn't turn the page");
     await H.press("mix", 120); expect(!has("MixerMode"), "the mixer stayed open");
   });
@@ -328,6 +325,23 @@ p.pads_need_update = True`);
     expect(after[0] > before[0] && after[3] > before[3], "unchanged");
     await H.turn("enc_1", -3); await H.turn("enc_4", -3);
     await H.press("scale", 120);
+  });
+
+  await check("Pages: Scale sets them, the cross chooses one, each plays in turn", async () => {
+    const q = "m.instrument_sequencers['Pushpin 0']";
+    const pitch = () => H.json(`[${q}.pitch[0], ${q}.pitch[64], ${q}.pages, m.shown_page('Pushpin 0')]`);
+    await H.press("lower_row_1", 100); await H.press("note", 100); await H.press("1_32t", 100);
+    const was = pitch();
+    await H.press("octave_up", 100); expect(pitch()[3] === 0, "page 2 of a one-page clip");
+    await H.press("scale", 120); await H.turn("enc_3", 4); await H.press("scale", 120);
+    expect(pitch()[2] === 2, `pages ${pitch()[2]}`);
+    await H.press("octave_up", 100); await H.hit(3, 0); await H.sleep(150);
+    expect(pitch()[3] === 1 && pitch()[1] === 7 && pitch()[0] === was[0], `page 2: ${pitch()}`);
+    await H.press("play"); const seen = new Set();
+    for (let i = 0; i < 60 && seen.size < 2; i++) { await H.sleep(100); seen.add(H.py(`${q}.step_index // 64`)); }
+    await H.press("play"); expect(seen.size === 2, `pages played: ${[...seen]}`);
+    await H.press("scale", 120); await H.turn("enc_3", -4); await H.press("scale", 120);
+    expect(pitch()[2] === 1 && pitch()[3] === 0, "not back to one page");
   });
 
   // ── clips, mutes, presets, rename ───────────────────────────────────────

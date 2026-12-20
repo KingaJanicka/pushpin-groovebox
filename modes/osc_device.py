@@ -33,25 +33,12 @@ def draw_device_tabs(ctx, labels, selected, color):
         )
 
 
-def light_page_buttons(buttons, device):
-    """Page Left and Page Right, lit when the device has a page that way."""
-    show_prev, show_next = device.get_next_prev_pages()
-    for name, lit in (
-        (push2_python.constants.BUTTON_PAGE_LEFT, show_prev),
-        (push2_python.constants.BUTTON_PAGE_RIGHT, show_next),
-    ):
-        buttons.set_button_color(name, definitions.WHITE if lit else definitions.BLACK)
-
-
-def page_after(button_name, device, page):
-    """The page ``button_name`` goes to from ``page``: Page Left or Right, or the
-    selected device's own button, which goes back a page if it can, else on."""
-    show_prev, show_next = device.get_next_prev_pages()
-    if button_name == push2_python.constants.BUTTON_PAGE_LEFT:
-        return page - 1 if show_prev else page
-    if button_name == push2_python.constants.BUTTON_PAGE_RIGHT:
-        return page + 1 if show_next else page
-    return page - 1 if show_prev else page + 1 if show_next else 0
+def page_after(device, page):
+    """The page the selected device's own button goes to from ``page``: the
+    next, and from the last back to the first. (Nothing else turns a device's
+    pages: the Page buttons choose the sequencer's.)"""
+    _, show_next = device.get_next_prev_pages()
+    return page + 1 if show_next else 0
 
 
 def log_draw_failure_once(device, what):
