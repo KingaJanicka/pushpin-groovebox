@@ -197,8 +197,8 @@
     layer: "gate",         // the sequencer layer
     overlay: null,         // settings | device_menu | engine_menu | scale_menu | rename
     settingsPage: 0,
-    mixerSlot: 0,          // MixerMode.page: Synth, Post-fader, Master Comp, Master Drive, MNM Reverb
-    mixerPages: [0, 0, 0, 0, 0],   // the page each knob slot is on
+    mixerSlot: 0,          // MixerMode.page: Synth, Post-fader, Master Comp, Master Drive, Master EQ, MNM Reverb
+    mixerPages: [0, 0, 0, 0, 0, 0],   // the page each knob slot is on
     track: 0,
     held: { shift: false, select: false },
     playing: false,
@@ -780,9 +780,13 @@
       } else {
         const c = dev.pages[state.mixerPages[state.mixerSlot]][i];
         if (!c) return;
-        // its step: 0.01 for the master bus's 0..1 knobs, 1 for the reverb's 0..127, all of it for Freeze
-        const words = c.table ? devices.tables[c.table].length : 0;
-        const step = words === 2 ? c.max - c.min : c.max - c.min > 2 ? 1 : 0.01;
+        if (c.t === "menu") {                                   // Master Drive's Type: three clicks an item
+          c.value = Math.min(c.items.length - 0.1, Math.max(0, Math.round((c.value + dir / 3) * 1000) / 1000));
+          return drawScreen();
+        }
+        // its step: from one word of its table to the next
+        const words = c.table ? devices.tables[c.table].length : 101;
+        const step = (c.max - c.min) / (words - 1);
         c.value = Math.min(c.max, Math.max(c.min, Math.round((c.value + dir * step) * 100) / 100));
       }
       return drawScreen();

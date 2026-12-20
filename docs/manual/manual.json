@@ -572,7 +572,7 @@
     "mixer": {
       "name": "Mixer",
       "enter": "MIX",
-      "summary": "Every track's two volumes side by side: its synth volume, then its post-fader volume. The Synth and Post-fader slots along the top, picked with the buttons above them, choose which one encoders 1-8 turn; that one is drawn bigger. Master Comp, Master Drive and MNM Reverb have knobs instead. MIX closes it. Tempo, Swing and Master work as they do on the device pages, and the lower row still selects a track.",
+      "summary": "Every track's two volumes side by side: its synth volume, then its post-fader volume. The Synth and Post-fader slots along the top, picked with the buttons above them, choose which one encoders 1-8 turn; that one is drawn bigger. Master Comp, Master Drive, Master EQ and MNM Reverb have knobs instead. MIX closes it. Tempo, Swing and Master work as they do on the device pages, and the lower row still selects a track.",
       "pages": [
         {
           "name": "Synth",
@@ -612,9 +612,10 @@
             "upper_row_2": "Post-fader: encoders 1-8 turn each track's post-fader volume, in dB.",
             "upper_row_3": "Master Comp: the compressor every track goes through.",
             "upper_row_4": "Master Drive: the saturation after it.",
-            "upper_row_5": "MNM Reverb: the Monomachine tracks' shared reverb. Press again for its second page. Decay, Damping, Size, Pre-delay, Low Cut, Modulation, Shimmer and Return; then Width, Duck, Crunch and Freeze.",
+            "upper_row_5": "Master EQ: three bands at the very end, after the saturation.",
             "left": "Does nothing here: on a synth's pages it goes to the first row of devices, and the mixer has one row.",
-            "right": "Does nothing here: on a synth's pages it goes to the second row of devices, and the mixer has one row."
+            "right": "Does nothing here: on a synth's pages it goes to the second row of devices, and the mixer has one row.",
+            "upper_row_6": "MNM Reverb: the Monomachine tracks' shared reverb. Press again for its second page. Decay, Damping, Size, Pre-delay, Low Cut, Modulation, Shimmer and Return; then Width, Duck, Crunch and Freeze."
           }
         },
         {
@@ -655,9 +656,10 @@
             "upper_row_2": "Post-fader: encoders 1-8 turn each track's post-fader volume, in dB.",
             "upper_row_3": "Master Comp: the compressor every track goes through.",
             "upper_row_4": "Master Drive: the saturation after it.",
-            "upper_row_5": "MNM Reverb: the Monomachine tracks' shared reverb. Press again for its second page. Decay, Damping, Size, Pre-delay, Low Cut, Modulation, Shimmer and Return; then Width, Duck, Crunch and Freeze.",
+            "upper_row_5": "Master EQ: three bands at the very end, after the saturation.",
             "left": "Does nothing here: on a synth's pages it goes to the first row of devices, and the mixer has one row.",
-            "right": "Does nothing here: on a synth's pages it goes to the second row of devices, and the mixer has one row."
+            "right": "Does nothing here: on a synth's pages it goes to the second row of devices, and the mixer has one row.",
+            "upper_row_6": "MNM Reverb: the Monomachine tracks' shared reverb. Press again for its second page. Decay, Damping, Size, Pre-delay, Low Cut, Modulation, Shimmer and Return; then Width, Duck, Crunch and Freeze."
           }
         },
         {
@@ -698,9 +700,10 @@
             "upper_row_2": "Post-fader: encoders 1-8 turn each track's post-fader volume, in dB.",
             "upper_row_3": "Master Comp: the compressor every track goes through.",
             "upper_row_4": "Master Drive: the saturation after it.",
-            "upper_row_5": "MNM Reverb: the Monomachine tracks' shared reverb. Press again for its second page. Decay, Damping, Size, Pre-delay, Low Cut, Modulation, Shimmer and Return; then Width, Duck, Crunch and Freeze.",
+            "upper_row_5": "Master EQ: three bands at the very end, after the saturation.",
             "left": "Does nothing here: on a synth's pages it goes to the first row of devices, and the mixer has one row.",
-            "right": "Does nothing here: on a synth's pages it goes to the second row of devices, and the mixer has one row."
+            "right": "Does nothing here: on a synth's pages it goes to the second row of devices, and the mixer has one row.",
+            "upper_row_6": "MNM Reverb: the Monomachine tracks' shared reverb. Press again for its second page. Decay, Damping, Size, Pre-delay, Low Cut, Modulation, Shimmer and Return; then Width, Duck, Crunch and Freeze."
           }
         },
         {
@@ -708,11 +711,11 @@
           "display": {
             "title": "Mixer: Master Drive",
             "labels": [
+              "Type",
               "Drive",
               "Curve",
               "Mix",
-              "",
-              "",
+              "Output",
               "",
               "",
               ""
@@ -730,20 +733,65 @@
             "add_device": "Closes the mixer and opens the device menu.",
             "device": "Closes the mixer, back to the synth's device pages.",
             "upper_row_1": "Synth: encoders 1-8 turn each track's synth volume.",
-            "enc_1": "Turns Drive: the saturation after the compressor (Airwindows Inflamer).",
-            "enc_2": "Turns Curve: the saturation after the compressor (Airwindows Inflamer).",
-            "enc_3": "Turns Mix: the saturation after the compressor (Airwindows Inflamer).",
-            "enc_4": "Not used on this slot.",
-            "enc_5": "Not used on this slot.",
+            "enc_1": "Turns Type: which saturation the whole mix goes through, gentlest first. Inflate is subtle, Tape rounds peaks off, Desk is an overdriven mixing desk, Crunch is a hard, square distortion, and Fold folds the wave back on itself. All are Airwindows plugins.",
+            "enc_2": "Turns Drive: how hard the saturation is pushed. The loudness is evened out on Tape, Desk, Crunch and Fold, so turning it up adds dirt more than volume.",
+            "enc_3": "Turns Curve: the shape of Inflate, how dense Crunch is, and how often Fold folds. It does nothing on Tape and Desk.",
+            "enc_4": "Turns Mix: how much of the saturated sound there is against the clean one.",
+            "enc_5": "Turns Output: the level after the saturation. 0.0 dB in the middle.",
             "enc_6": "Not used on this slot.",
             "enc_7": "Not used on this slot.",
             "enc_8": "Not used on this slot.",
             "upper_row_2": "Post-fader: encoders 1-8 turn each track's post-fader volume, in dB.",
             "upper_row_3": "Master Comp: the compressor every track goes through.",
             "upper_row_4": "Master Drive: the saturation after it.",
-            "upper_row_5": "MNM Reverb: the Monomachine tracks' shared reverb. Press again for its second page. Decay, Damping, Size, Pre-delay, Low Cut, Modulation, Shimmer and Return; then Width, Duck, Crunch and Freeze.",
+            "upper_row_5": "Master EQ: three bands at the very end, after the saturation.",
             "left": "Does nothing here: on a synth's pages it goes to the first row of devices, and the mixer has one row.",
-            "right": "Does nothing here: on a synth's pages it goes to the second row of devices, and the mixer has one row."
+            "right": "Does nothing here: on a synth's pages it goes to the second row of devices, and the mixer has one row.",
+            "upper_row_6": "MNM Reverb: the Monomachine tracks' shared reverb. Press again for its second page. Decay, Damping, Size, Pre-delay, Low Cut, Modulation, Shimmer and Return; then Width, Duck, Crunch and Freeze."
+          }
+        },
+        {
+          "name": "Master EQ",
+          "display": {
+            "title": "Mixer: Master EQ",
+            "labels": [
+              "Low",
+              "Mid",
+              "High",
+              "Low Freq",
+              "High Freq",
+              "",
+              "",
+              ""
+            ]
+          },
+          "controls": {
+            "mix": "Closes the mixer.",
+            "note": "Closes the mixer and shows the sequencer, as anywhere else.",
+            "layout": "Closes the mixer and opens the keyboard, as anywhere else.",
+            "browse": "Closes the mixer and opens Presets.",
+            "session": "Closes the mixer and opens Clips.",
+            "mute": "Closes the mixer and opens Mutes.",
+            "setup": "Closes the mixer and opens Settings.",
+            "add_track": "Closes the mixer and opens the engine menu.",
+            "add_device": "Closes the mixer and opens the device menu.",
+            "device": "Closes the mixer, back to the synth's device pages.",
+            "upper_row_1": "Synth: encoders 1-8 turn each track's synth volume.",
+            "enc_1": "Turns Low: the bass of the whole mix, up or down 12 dB. Turned up, a band also saturates a little (Airwindows EQ). With Low, Mid and High at 0 the EQ does nothing.",
+            "enc_2": "Turns Mid: everything between Low Freq and High Freq, up or down 12 dB.",
+            "enc_3": "Turns High: the treble of the whole mix, up or down 12 dB.",
+            "enc_4": "Turns Low Freq: where Low ends and Mid starts, 40 to 798 Hz.",
+            "enc_5": "Turns High Freq: where Mid ends and High starts, 289 Hz to 5.9 kHz.",
+            "enc_6": "Not used on this slot.",
+            "enc_7": "Not used on this slot.",
+            "enc_8": "Not used on this slot.",
+            "upper_row_2": "Post-fader: encoders 1-8 turn each track's post-fader volume, in dB.",
+            "upper_row_3": "Master Comp: the compressor every track goes through.",
+            "upper_row_4": "Master Drive: the saturation after it.",
+            "upper_row_5": "Master EQ: three bands at the very end, after the saturation.",
+            "left": "Does nothing here: on a synth's pages it goes to the first row of devices, and the mixer has one row.",
+            "right": "Does nothing here: on a synth's pages it goes to the second row of devices, and the mixer has one row.",
+            "upper_row_6": "MNM Reverb: the Monomachine tracks' shared reverb. Press again for its second page. Decay, Damping, Size, Pre-delay, Low Cut, Modulation, Shimmer and Return; then Width, Duck, Crunch and Freeze."
           }
         },
         {
@@ -784,9 +832,10 @@
             "upper_row_2": "Post-fader: encoders 1-8 turn each track's post-fader volume, in dB.",
             "upper_row_3": "Master Comp: the compressor every track goes through.",
             "upper_row_4": "Master Drive: the saturation after it.",
-            "upper_row_5": "MNM Reverb: the Monomachine tracks' shared reverb. Press again for its second page. Decay, Damping, Size, Pre-delay, Low Cut, Modulation, Shimmer and Return; then Width, Duck, Crunch and Freeze.",
+            "upper_row_5": "Master EQ: three bands at the very end, after the saturation.",
             "left": "Does nothing here: on a synth's pages it goes to the first row of devices, and the mixer has one row.",
-            "right": "Does nothing here: on a synth's pages it goes to the second row of devices, and the mixer has one row."
+            "right": "Does nothing here: on a synth's pages it goes to the second row of devices, and the mixer has one row.",
+            "upper_row_6": "MNM Reverb: the Monomachine tracks' shared reverb. Press again for its second page. Decay, Damping, Size, Pre-delay, Low Cut, Modulation, Shimmer and Return; then Width, Duck, Crunch and Freeze."
           }
         }
       ],

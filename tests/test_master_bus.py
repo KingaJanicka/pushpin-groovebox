@@ -1,4 +1,4 @@
-"""The master bus: Pressure5 -> Inflamer in a PipeWire filter-chain
+"""The master bus: compressor, saturation, EQ and clipper in a PipeWire filter-chain
 (master_bus.py). Nothing here starts PipeWire: spawning, pw-cli and pw-link are
 all injected fakes."""
 import asyncio
@@ -13,10 +13,14 @@ from master_bus import (
     CAPTURE_NODE,
     COMP_PARAMS,
     DRIVE_PARAMS,
+    DRIVE_TYPES,
+    EQ_PARAMS,
     PARAMS,
     PARAMS_BY_KEY,
     PLAYBACK_NODE,
     MasterBus,
+    chain_controls,
+    chain_links,
     filter_chain_conf,
     set_param_args,
 )
@@ -44,21 +48,45 @@ def defaults():
 # ------------------------------------------------------------------ the chain
 
 
-def test_chain_order_is_compressor_then_saturation():
-    assert [p.name for p in master_bus.CHAIN] == ["comp", "sat"]
-    assert [p.uri for p in master_bus.CHAIN] == [
-        "https://hannesbraun.net/ns/lv2/airwindows/pressure5",
-        "https://hannesbraun.net/ns/lv2/airwindows/inflamer",
-    ]
+def path(start, end):
+    """Every way from one port to another through the chain, as the nodes passed."""
+    inner = {}
+    for out, inp in chain_links():
+        inner.setdefault(out, []).append(inp)
+    def walk(port, seen):
+        if port == end:
+            yield seen
+        for inp in inner.get(port, []):
+            node, symbol = inp.split(":")
+            out = symbol.replace("in", "out") if symbol.startswith("in") else "Out"
+            yield from walk(f"{node}:{out}", [*seen, node])
+    return list(walk(start, []))
 
 
-def test_conf_links_each_plugin_into_the_next():
+@pytest.mark.parametrize("side", ["L", "R"])
+def test_the_compressor_feeds_every_saturation_then_the_eq_then_the_clipper(side):
+    tail = [f"drive{side}", "eq", "clip"]
+    assert path(f"comp:out{side}", f"clip:out{side}") == [
+        [f"pre{side}", "tape", *tail], [f"pre{side}", "desk", *tail], [f"pre{side}", "crunch", *tail],
+        [f"pre{side}", "fold", *tail], tail, ["sat", *tail]]
+
+
+def test_each_input_has_one_connection_and_the_mixers_order_is_the_types():
+    inputs = [inp for _, inp in chain_links()]
+    assert len(inputs) == len(set(inputs))
+    for i, drive_type in enumerate(DRIVE_TYPES):
+        assert (f"{drive_type.plugin.name}:outL", f"driveL:In {i + 2}") in chain_links()
+
+
+def test_conf_has_every_node_link_and_both_ends():
     conf = filter_chain_conf(defaults())
-    for link in ('{ output = "comp:outL" input = "sat:inL" }',
-                 '{ output = "comp:outR" input = "sat:inR" }'):
-        assert link in conf
+    for plugin in master_bus.PLUGINS:
+        assert f'type = lv2 name = {plugin.name} plugin = "https://hannesbraun.net/ns/lv2/airwindows/' in conf
+    for out, inp in chain_links():
+        assert f'{{ output = "{out}" input = "{inp}" }}' in conf
+        assert all(f" name = {port.split(':')[0]} " in conf for port in (out, inp))
     assert 'inputs  = [ "comp:inL" "comp:inR" ]' in conf
-    assert 'outputs = [ "sat:outL" "sat:outR" ]' in conf
+    assert 'outputs = [ "clip:outL" "clip:outR" ]' in conf
 
 
 def test_conf_starts_every_knob_at_its_value():
@@ -67,7 +95,7 @@ def test_conf_starts_every_knob_at_its_value():
     assert '"pressure" = 0.4' in conf
     assert '"drywet" = 1.0' in conf
     assert '"drive" = 0.75' in conf
-    assert '"effect" = 0.5' in conf
+    assert '"effect" = 1.0' in conf and '"Gain 1" = 0.5 "Gain 2" = 0.5 "Gain 3" = 0.0' in conf      # half wet
 
 
 def test_conf_nodes_are_named_and_never_autoconnected():
@@ -84,16 +112,81 @@ def test_conf_braces_balance():
 
 
 def test_every_control_names_a_node_in_the_chain():
-    names = {p.name for p in master_bus.CHAIN}
+    nodes = {port.split(":")[0] for link in chain_links() for port in link}
+    assert {name.split(":")[0] for name in chain_controls(defaults())} <= nodes
+
+
+def test_every_knob_changes_something():
+    """(Curve and Drive on a type that has them)"""
     for p in PARAMS:
-        node, symbol = p.control.split(":")
-        assert node in names and symbol
+        values = defaults() | {"drive_type": 3.0}
+        assert chain_controls(values) != chain_controls(values | {p.key: p.range[0]}), p.key
 
 
-def test_pages_split_compressor_and_saturation():
-    assert {p.control.split(":")[0] for p in COMP_PARAMS} == {"comp"}
-    assert {p.control.split(":")[0] for p in DRIVE_PARAMS} == {"sat"}
-    assert len(COMP_PARAMS) <= 8 and len(DRIVE_PARAMS) <= 8          # one encoder each
+def test_a_page_fits_the_encoders():
+    assert all(len(page) <= 8 for page in (COMP_PARAMS, DRIVE_PARAMS, EQ_PARAMS))
+
+
+# ------------------------------------------------------------------ the saturation
+
+
+def drive(**values):
+    return chain_controls(defaults() | values)
+
+
+def test_settings_saved_before_there_were_types_sound_the_same(tmp_path):
+    """Inflate, mixed with the dry signal as the plugin's own Mix did."""
+    bus = MasterBus(saved={"drive": 0.75, "curve": 0.54, "drive_mix": 0.35}, state_path=str(tmp_path / "x.json"))
+    controls = chain_controls(bus.values)
+    assert (controls["sat:drive"], controls["sat:curve"]) == (0.75, 0.54)
+    assert [controls[f"driveL:Gain {n}"] for n in range(1, 7)] == [0.65, 0.35, 0, 0, 0, 0]
+    assert controls["eq:bass"] == controls["eq:mid"] == controls["eq:treble"] == 0
+
+
+@pytest.mark.parametrize("kind", range(1, 5))
+def test_only_the_chosen_type_is_heard_and_both_sides_match(kind):
+    controls = drive(drive_type=kind, drive_mix=1.0)
+    heard = [n for n in range(1, 7) if controls[f"driveL:Gain {n}"]]
+    assert heard == [kind + 2]
+    assert all(value == controls[name.replace("L:", "R:")] for name, value in controls.items() if "L:" in name)
+
+
+@pytest.mark.parametrize("kind", range(1, 5))
+def test_more_drive_feeds_it_harder_and_takes_the_loudness_off(kind):
+    soft, hard = (drive(drive_type=kind, drive=d, drive_mix=1.0) for d in (0.2, 0.9))
+    assert hard["preL:Mult"] > 5 * soft["preL:Mult"]
+    assert hard[f"driveL:Gain {kind + 2}"] < soft[f"driveL:Gain {kind + 2}"]
+
+
+def test_the_loudness_table_is_read_between_its_points():
+    crunch = DRIVE_TYPES[3]
+    assert master_bus.loudness(crunch, 0.5, 0.5) == pytest.approx(17.0)
+    assert master_bus.loudness(crunch, 0.0, 0.25) == pytest.approx(3.25)
+    assert master_bus.loudness(crunch, 1.0, 1.0) == pytest.approx(18.8)
+    assert master_bus.loudness(DRIVE_TYPES[0], 1.0, 1.0) == 0.0
+
+
+def test_output_turns_the_dry_signal_down_too():
+    quiet = drive(drive_type=1, drive_output=0.25)
+    loud = drive(drive_type=1)
+    for n in (1, 3):
+        assert quiet[f"driveL:Gain {n}"] == pytest.approx(loud[f"driveL:Gain {n}"] / 4, abs=1e-4)
+
+
+def test_a_saved_type_that_doesnt_exist_is_the_nearest(tmp_path):
+    bus = MasterBus(saved={"drive_type": 9}, state_path=str(tmp_path / "x.json"))
+    assert bus.values["drive_type"] == len(DRIVE_TYPES) - 1
+
+
+# ------------------------------------------------------------------ the EQ
+
+
+def test_the_eq_shows_where_its_bands_really_start():
+    low, high = PARAMS_BY_KEY["eq_low_freq"], PARAMS_BY_KEY["eq_high_freq"]
+    assert [low.text(v) for v in (0, low.default, 1)] == ["40 Hz", "103 Hz", "798 Hz"]
+    assert [high.text(v) for v in (0, high.default, 1)] == ["289 Hz", "1.1 kHz", "5.9 kHz"]
+    controls = drive(eq_low_freq=1.0, eq_high_freq=0.0, eq_low=3.5)
+    assert (controls["eq:bassFrq"], controls["eq:trebFrq"], controls["eq:bass"]) == (1600.0, 1.0, 3.5)
 
 
 def test_set_param_args():
@@ -131,6 +224,9 @@ def test_a_click_moves_a_knob_one_percent_and_clamps(bus):
     ("comp_output", 0.25, "-12.0 dB"),
     ("comp_output", 0.0, "-inf dB"),
     ("drive_mix", 0.5, "50%"),
+    ("drive_type", 3.0, "Crunch"),
+    ("eq_low", 0.0, "0.0 dB"),
+    ("eq_low", -4.5, "-4.5 dB"),
 ])
 def test_value_text(key, value, text):
     assert PARAMS_BY_KEY[key].text(value) == text
@@ -138,7 +234,7 @@ def test_value_text(key, value, text):
 
 def test_keys_are_unique_and_every_knob_starts_in_range():
     assert len(PARAMS_BY_KEY) == len(PARAMS)
-    assert all(0.0 <= p.default <= 1.0 for p in PARAMS)
+    assert all(p.range[0] <= p.default <= p.range[1] for p in PARAMS)
 
 
 # ------------------------------------------------------------------ sending

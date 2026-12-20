@@ -6,7 +6,7 @@ LFOs, macros and mod matrix on the second; mono2k's machine, amp, filter, FX,
 distortion and LFOs, then velocity, key tracking and feedback. This reads the
 definition files the app loads and lays each device's controls out in pages of
 eight, as OSCDevice.pages does. "mixer" has the mixer's knob slots (MixerMode's
-Master Comp, Master Drive and MNM Reverb), from master_bus and m2k_reverb.
+Master Comp, Master Drive, Master EQ and MNM Reverb), from master_bus and m2k_reverb.
 
     python tools/build_manual_devices.py          # rewrite the file
     python tools/build_manual_devices.py --check  # exit 1 if it is out of date
@@ -210,14 +210,15 @@ def mixer() -> list[dict]:
     """MixerMode's knob slots, after its Synth and Post-fader slots: each as a
     device, starting on its default settings (MasterBus, M2KReverb)."""
     slots = [(master_bus.COMP_DEVICE, master_bus.PARAMS_BY_KEY), (master_bus.DRIVE_DEVICE, master_bus.PARAMS_BY_KEY),
-             (m2k_reverb.DEVICE, m2k_reverb.PARAMS_BY_KEY)]
+             (master_bus.EQ_DEVICE, master_bus.PARAMS_BY_KEY), (m2k_reverb.DEVICE, m2k_reverb.PARAMS_BY_KEY)]
     out = []
     for definition, params in slots:
         key = "mixer/" + definition["name"].lower().replace(" ", "_")
         controls = []
         for control in definition["controls"]:
             c = convert(control, key)
-            c["value"] = params[control["address"].lstrip("/")].default
+            address = control["address"] if "address" in control else control["items"][0]["onselect"]["address"]
+            c["value"] = params[address.lstrip("/")].default
             controls.append(c)
         out.append({"label": definition["name"], "pages": pages_of(controls)})
     return out
