@@ -61,6 +61,7 @@ def make_app(mocker):
 
     def make():
         app = PyshaApp.__new__(PyshaApp)
+        app.live_record = MagicMock()
         app.previously_active_mode_for_xor_group = {}
         app.push = MagicMock()
         app.instruments = {}

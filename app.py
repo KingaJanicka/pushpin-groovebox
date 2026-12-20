@@ -33,6 +33,7 @@ from engine import MONO2K_ENGINE, route_m2k_return
 from m2k_reverb import M2KReverb
 from master_bus import MasterBus
 from startup_screen import StartupScreen, first_boot_pending, run_first_boot
+from modes.live_record import LiveRecord
 from modes.melodic_mode import MelodicMode
 from modes.instrument_selection_mode import InstrumentSelectionMode
 from modes.instrument import mono2k_clock_port
@@ -260,6 +261,7 @@ class PyshaApp(object):
 
 
     def init_modes(self, settings):
+        self.live_record = LiveRecord(self)          # RECORD and UNDO
         self.instrument_selection_mode = InstrumentSelectionMode(
             self, settings=settings
         )
@@ -744,6 +746,16 @@ class PyshaApp(object):
                 instance = self.instruments.get(instrument["instrument_short_name"], None)
                 if instance is not None and instance.midi_in_device:
                     instance.midi_in_device.send(msg)
+                    self.record_midi_in(instrument["instrument_short_name"], msg)
+
+    def record_midi_in(self, track, msg):
+        """Live record takes a MIDI keyboard's notes too, on the selected track."""
+        if track != self.instrument_selection_mode.get_current_instrument_short_name():
+            return
+        if msg.type == "note_on" and msg.velocity > 0:
+            self.live_record.note_on(track, msg.note, msg.velocity)
+        elif msg.type in ("note_on", "note_off"):
+            self.live_record.note_off(track, msg.note)
 
     def notes_midi_in_handler(self, msg):
         # Check if message is note on or off and check if the MIDI channel is the one assigned to the currently selected instrument
@@ -876,6 +888,12 @@ class PyshaApp(object):
         # Refresh sequencer param snapshots so the MIDI clock thread can read
         # up-to-date UI state without touching mode objects directly.
         self.metro_sequencer_mode.refresh_sequencer_params()
+
+        # Live record: the beat on RECORD's light, and a take that's full
+        try:
+            self.live_record.poll()
+        except Exception:
+            logger.exception("live record failed")
 
         # mono2k tracks' sounds, saved into their slots when they change
         try:

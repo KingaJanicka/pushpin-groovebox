@@ -344,6 +344,31 @@ p.pads_need_update = True`);
     expect(pitch()[2] === 1 && pitch()[3] === 0, "not back to one page");
   });
 
+  await check("Record: what's played becomes the pattern; Undo brings the old one back", async () => {
+    const q = "m.instrument_sequencers['Pushpin 0']";
+    const seq = () => H.json(`dict(p=${q}.pitch[:64:8], o=${q}.octave[:64:8], g=[str(x) for x in ${q}.gate[:64]], rec=p.live_record.recording is not None)`);
+    if (H.S().playing) await H.press("play", 200);
+    await H.press("lower_row_1", 100); await H.press("note", 100);
+    const was = seq();
+    await H.press("record", 150); expect(has("MelodicMode"), "no keyboard");
+    expect(!H.S().playing && !seq().rec, "recording before a note");
+    const note = (r, c) => +H.py(`p.melodic_mode.pad_ij_to_midi_note([${r}, ${c}])`);
+    const notes = [note(6, 1), note(6, 4)];
+    await H.hit(6, 1, 150); await H.sleep(800); await H.hit(6, 4, 150);
+    expect(H.S().playing && seq().rec, "the first note didn't start it");
+    await H.sleep(600); await H.press("record", 200);
+    const now = seq();
+    const made = new Set(now.p.map((x, i) => x + 12 * now.o[i]));
+    expect(eq([...made], notes), `recorded ${[...made]}, played ${notes}`);
+    expect(now.g.filter((g) => g === "True").length === 2, `gates ${now.g}`);
+    H.take(); await H.sleep(2200);
+    const heard = new Set(H.notesOn(H.take()).filter((e) => e.t === "Pushpin 0" || e.t === 0).map((e) => e.b[1]));
+    expect(notes.every((n) => heard.has(n)), `heard ${[...heard]}`);
+    await H.press("undo", 150); const back = seq();
+    expect(eq([back.p, back.g], [was.p, was.g]), "not the old pattern");
+    await H.press("play", 200); await H.press("note", 100);
+  });
+
   // ── clips, mutes, presets, rename ───────────────────────────────────────
   await check("Clips: a pad switches its track's clip", async () => {
     await H.press("session", 150);

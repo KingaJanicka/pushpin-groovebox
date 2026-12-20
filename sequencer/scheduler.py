@@ -135,6 +135,16 @@ class Scheduler:
         return self._current / TICKS_PER_BEAT
 
     @property
+    def position(self) -> int:
+        """The next grid tick to run (TICKS_PER_BEAT a beat)."""
+        return self._pos
+
+    @property
+    def step_tick(self) -> int:
+        """The sequencer tick running, or run last."""
+        return self._current // TICKS_PER_STEP_TICK
+
+    @property
     def running(self) -> bool:
         return self._thread is not None
 

@@ -2,6 +2,7 @@ import definitions
 import push2_python
 import time
 from controllers import push2_constants
+from modes.live_record import RECORD_BUTTON, UNDO_BUTTON
 
 TOGGLE_DISPLAY_BUTTON = push2_python.constants.BUTTON_USER
 SETUP_BUTTON = push2_python.constants.BUTTON_SETUP
@@ -38,8 +39,11 @@ class MainControlsMode(definitions.PyshaMode):
         self.push.buttons.set_button_color(DEVICE_BUTTON, definitions.BLACK)
         self.push.buttons.set_button_color(CLIP_BUTTON, definitions.BLACK)
         self.push.buttons.set_button_color(MIX_BUTTON, definitions.BLACK)
+        self.push.buttons.set_button_color(RECORD_BUTTON, definitions.BLACK)
+        self.push.buttons.set_button_color(UNDO_BUTTON, definitions.BLACK)
 
     def update_buttons(self):
+        self.app.live_record.update_buttons()          # Record and Undo
         # Note: the sequencer. Layout: the keyboard, to play live
         for button, mode in ((NOTE_BUTTON, self.app.metro_sequencer_mode), (LAYOUT_BUTTON, self.app.melodic_mode)):
             if self.app.is_mode_active(mode):
@@ -138,6 +142,8 @@ class MainControlsMode(definitions.PyshaMode):
         return self.app.is_mode_active(self.app.preset_selection_mode) == True
 
     def on_button_pressed(self, button_name):
+        if self.app.live_record.on_button_pressed(button_name) is True:
+            return True
         if button_name == NOTE_BUTTON:
             self.app.set_metro_sequencer_mode()
             self.app.pads_need_update = True
