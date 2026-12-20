@@ -227,7 +227,10 @@
       <p><strong>Pages.</strong> A clip can be up to four pages long, eight stages each, played one after the other. Set
         <em>Pages</em> on the <kbd>Scale</kbd> page, then choose the page the pads show with the cross of buttons at the
         bottom right: <kbd>Page ◀</kbd> is page 1, <kbd>Octave ▲</kbd> page 2, <kbd>Page ▶</kbd> page 3 and
-        <kbd>Octave ▼</kbd> page 4. The page shown is lit white, the clip's other pages dim. When the clip starts over, from
+        <kbd>Octave ▼</kbd> page 4. The page shown is lit white, the clip's other pages dim. Hold <kbd>Shift</kbd> and press
+        <kbd>Page ◀</kbd> or <kbd>Page ▶</kbd> to move the page you're on a stage to the left or right: every layer at
+        once, and what goes off one side comes back on the other. The parameter locks go along when you do it from the gate
+        layer, and stay put from any other. When the clip starts over, from
         <em>Seq Steps</em> or the main clock, it goes back to page 1. <em>Seq Steps</em> counts every pulse, on through the pages, up to four full ones.</p>
       <p><strong>Timing.</strong> <kbd>Scale</kbd> opens the timing page, from any page: the track's gate length, how fast and how long
         its clip runs, and the main clock's own length. Clips with different lengths drift against each other, which
@@ -256,6 +259,11 @@
         (<kbd>1/32t</kbd> to <kbd>1/8</kbd>) to mute or unmute that layer of the track you're on. The layer buttons show
         the mutes: the layer you're on in its colour, dimmed when it's muted, and the others light gray, or dark gray
         when they're muted.</p>
+
+      <p>You can see which tracks are playing on every page: the buttons under the display are bright for those, and dim
+        for a track whose gate is muted. Along the bottom of the display the selected track is filled, the others that
+        play have an outline, and muted ones are dim. <kbd>Shift</kbd> and a track's button mutes or
+        unmutes its gate.</p>
 
       <h3 id="presets">Presets</h3>
       <p><kbd>Browse</kbd> shows eight sound slots per track. Tap a slot to load it. Hold a slot (or hold
@@ -399,7 +407,7 @@ python -m pytest --cov --cov-report=term-missing</code></pre>
   </footer>
 
   <script src="assets/push-drawing.js?v=3" defer></script>
-  <script src="assets/manual.js?v=34" defer></script>
+  <script src="assets/manual.js?v=35" defer></script>
 </body>
 
 </html>

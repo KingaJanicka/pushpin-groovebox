@@ -89,6 +89,18 @@ def show_text(ctx, x_part, pixels_from_top, text, height=20, font_color=definiti
 
     ctx.restore()
 
+def outline_part(ctx, x_part, pixels_from_top, height, color, line_width=1):
+    """A box's outline around the area show_text() fills for the same part."""
+    part_w = push2_python.constants.DISPLAY_LINE_PIXELS // 8
+    half = line_width / 2
+    ctx.save()
+    ctx.set_source_rgb(*definitions.get_color_rgb_float(color))
+    ctx.set_line_width(line_width)
+    ctx.rectangle(part_w * x_part + 1 + half, pixels_from_top + half, part_w - 2 - line_width, height - line_width)
+    ctx.stroke()
+    ctx.restore()
+
+
 def show_notification(ctx, text, opacity=1.0):
     ctx.save()
 

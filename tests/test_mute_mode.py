@@ -64,3 +64,9 @@ def test_gate_mute_uses_correct_track_name(mute):
 def test_play_button_toggles_transport(mute, app):
     mute.on_button_pressed(push2_python.constants.BUTTON_PLAY)
     app.metro_sequencer_mode.toggle_playback.assert_called_once()
+
+
+def test_a_muted_gate_redraws_the_track_buttons(mute, app):
+    app.buttons_need_update = False
+    mute.on_pad_pressed(0, (3, 0), 100)
+    assert app.buttons_need_update is True

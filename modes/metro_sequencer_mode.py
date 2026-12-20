@@ -125,6 +125,8 @@ CLICKS_PER_ITEM = 4             # encoder clicks from one of Pages' or Main Rese
 # The SCALE page's controls that are the clip's own, by position, and their
 # names in SequencerMetro.timing. The rest are the track's, or every track's.
 CLIP_TIMING_CONTROLS = {2: "pages", 3: "seq_time_scale", 4: "seq_steps", 5: "main_reset"}
+# Main Time Scale and Main Steps, the same on every track
+MAIN_CLOCK_CONTROLS = (6, 7)
 # Where scale_menu_metro.json has a track's Seq Time Scale and Seq Steps from
 # before they were saved in its clips: what a clip without its own plays at.
 SAVED_TRACK_TIMING = {4: "seq_time_scale", 5: "seq_steps"}
@@ -137,8 +139,17 @@ PAGE_BUTTONS = [
     push2_python.constants.BUTTON_PAGE_RIGHT,
     push2_python.constants.BUTTON_OCTAVE_DOWN,
 ]
+# With Shift, the two that move the shown page's steps a stage, and which way
+SHIFT_PAGE_BUTTONS = {
+    push2_python.constants.BUTTON_PAGE_LEFT: -1,
+    push2_python.constants.BUTTON_PAGE_RIGHT: 1,
+}
 
-SEQ_STEPS_PER_FAST_CLICK = 5    # (a slow click is an eighth of it: about two to a step)
+# Encoder clicks to one item of the SCALE page's lists. Never less than one: a
+# click that moved further would leave values no turn stops on.
+SEQ_STEPS_PER_CLICK = 2         # accelerated: 1/4 of a step when slow, up to 1
+MAIN_STEPS_PER_CLICK = 1 / 2
+TIME_SCALES_PER_CLICK = 1 / 3
 
 # What a new track's SCALE page starts on. scale_menu_metro.json, which a fresh
 # image starts with, has the same for every track.
@@ -174,12 +185,13 @@ def _make_track_controls(color_func):
         color_func, None,
     )
     seq_time_scale = OSCControlMenu(
-        {"$type": "control-menu", "menu_label": "Seq Time Scale", "items": _SCALE_ITEMS},
+        {"$type": "control-menu", "menu_label": "Seq Time Scale", "items": _SCALE_ITEMS,
+         "step": TIME_SCALES_PER_CLICK},
         color_func, None,
     )
     seq_steps = OSCControlMenu(
         {"$type": "control-menu", "menu_label": "Seq Steps", "items": _SEQ_STEP_ITEMS,
-         "step": SEQ_STEPS_PER_FAST_CLICK, "accelerate": True},
+         "step": SEQ_STEPS_PER_CLICK, "accelerate": True},
         color_func, None,
     )
     main_reset = OSCControlMenu(
@@ -188,11 +200,13 @@ def _make_track_controls(color_func):
         color_func, None,
     )
     main_time_scale = OSCControlMenu(
-        {"$type": "control-menu", "menu_label": "Main Time Scale", "items": _SCALE_ITEMS},
+        {"$type": "control-menu", "menu_label": "Main Time Scale", "items": _SCALE_ITEMS,
+         "step": TIME_SCALES_PER_CLICK},
         color_func, None,
     )
     main_steps = OSCControlMenu(
-        {"$type": "control-menu", "menu_label": "Main Steps", "items": _STEP_ITEMS},
+        {"$type": "control-menu", "menu_label": "Main Steps", "items": _STEP_ITEMS,
+         "step": MAIN_STEPS_PER_CLICK},
         color_func, None,
     )
 
@@ -393,18 +407,37 @@ class MetroSequencerMode(MelodicMode):
         self.update_page_buttons()
         self.app.add_display_notification(f"Page {page + 1} of {pages}")
 
+    def shift_page(self, direction):
+        """Shift + Page Left / Right: move the shown page's steps, on every layer,
+        a stage over. The p-locks play on the gate layer's stages, so they go
+        along only from there."""
+        if self.steps_held:
+            return                  # (the held step would move from under its pad)
+        name = self.get_current_instrument_short_name_helper()
+        # After the pads already pressed, as choose_page
+        self.app.queue.append(self.async_shift_page(name, self.shown_page(name), direction,
+                                                    with_locks=self.selected_track == TRACK_NAMES_METRO[3]))
+        self.app.add_display_notification(f"Page moved {'right' if direction > 0 else 'left'}")
+
+    async def async_shift_page(self, instrument_short_name, page, direction, with_locks):
+        self.instrument_sequencers[instrument_short_name].shift_page(page, direction, with_locks)
+        self.update_pads_to_seq_state(instrument_short_name)
+
     async def async_show_page(self, instrument_short_name):
         self.update_pads_to_seq_state(instrument_short_name)
 
     def update_page_buttons(self):
         """The page shown lit white, the clip's other pages dim; all dark on a
-        clip with one page."""
+        clip with one page. While Shift is held Page Left and Right are lit: they
+        move the page's steps."""
         name = self.get_current_instrument_short_name_helper()
         pages, shown = self.instrument_sequencers[name].pages, self.shown_page(name)
         for page, button in enumerate(PAGE_BUTTONS):
             color = definitions.BLACK
             if pages > 1 and page < pages:
                 color = definitions.WHITE if page == shown else definitions.OFF_BTN_COLOR
+            if button in SHIFT_PAGE_BUTTONS and getattr(self, "button_tie_pressed", False):
+                color = definitions.WHITE
             self.push.buttons.set_button_color(button, color)
 
     def clip_time_scale(self, instrument_short_name):
@@ -1193,9 +1226,13 @@ class MetroSequencerMode(MelodicMode):
 
         elif button_name == push2_constants.BUTTON_SHIFT:
             self.button_tie_pressed = True
+            self.update_page_buttons()
 
         elif button_name == push2_constants.BUTTON_SELECT:
             self.button_gate_stack = True
+
+        elif button_name in SHIFT_PAGE_BUTTONS and getattr(self, "button_tie_pressed", False):
+            self.shift_page(SHIFT_PAGE_BUTTONS[button_name])
 
         elif button_name in PAGE_BUTTONS:
             self.choose_page(PAGE_BUTTONS.index(button_name))
@@ -1216,6 +1253,7 @@ class MetroSequencerMode(MelodicMode):
 
         elif button_name == push2_constants.BUTTON_SHIFT:
             self.button_tie_pressed = False
+            self.update_page_buttons()
 
         elif button_name == push2_constants.BUTTON_SELECT:
             self.button_gate_stack = False
@@ -1278,55 +1316,25 @@ class MetroSequencerMode(MelodicMode):
                     return
                 if self.show_scale_menu == True:
                     
-                    # Update scale menu controls
-                    if encoder_idx == 6 or encoder_idx == 7:
-                        for instrument_name in self.instrument_scale_edit_controls:
-                            current_instrument_name = self.get_current_instrument_short_name_helper()
-                            controls = self.instrument_scale_edit_controls[instrument_name]
-                            control = controls[encoder_idx]
-                            current_control = self.instrument_scale_edit_controls[instrument_name][encoder_idx]
-                            low = control.min if hasattr(control, "min") else 0
-                            high = control.max if hasattr(control, "max") else len(control.items) - 1
-                            span = high - low
-                            incr = increment * span / 100
-                            if low < control.value + incr < high:
-                                control.value = current_control.value + incr
-                            if low >= (control.value + incr):
-                                control.value = low
-                            if high < (control.value + incr):
-                                control.value = high
-
-                    
-                    
-                    else:
-                        instrument_name = self.get_current_instrument_short_name_helper()
-                        controls = self.instrument_scale_edit_controls[instrument_name]
+                    # The main clock's two are every track's, the others this one's
+                    instrument_name = self.get_current_instrument_short_name_helper()
+                    controls = self.instrument_scale_edit_controls[instrument_name]
+                    if encoder_idx in MAIN_CLOCK_CONTROLS:
+                        for track_controls in self.instrument_scale_edit_controls.values():
+                            track_controls[encoder_idx].update_value(increment)
+                    elif isinstance(controls[encoder_idx], OSCControlMenu):
+                        controls[encoder_idx].update_value(increment)
+                    elif not isinstance(controls[encoder_idx], ControlSpacer):
                         control = controls[encoder_idx]
-                        control_final = control
-                        low = control.min if hasattr(control, "min") else 0
-                        high = control.max if hasattr(control, "max") else len(control.items) - 0.1
-                        span = high - low
-               
-                        # if control.name == "Menu":
-                            # x = control.get_active_menu_item()
-               
-                        incr = increment * span / 100
-                        if getattr(control, "step", None):
-                            control.update_value(increment)         # (it has a speed of its own)
-                        else:
-                            if low < control.value + incr < high:
-                                control.value = control.value + incr
-                            if low >= (control.value + incr):
-                                control.value = low
-                            if high < (control.value + incr):
-                                control.value = high
-                        if encoder_idx in CLIP_TIMING_CONTROLS:
-                            self.instrument_sequencers[instrument_name].timing = _clip_timing(controls)
-                            self.clip_timing_dirty |= {instrument_name}
-                            if CLIP_TIMING_CONTROLS[encoder_idx] == "pages":
-                                # (the page shown may be gone)
-                                self.app.queue.append(self.async_show_page(instrument_name))
-                                self.app.buttons_need_update = True
+                        value = control.value + increment * (control.max - control.min) / 100
+                        control.value = min(max(value, control.min), control.max)
+                    if encoder_idx in CLIP_TIMING_CONTROLS:
+                        self.instrument_sequencers[instrument_name].timing = _clip_timing(controls)
+                        self.clip_timing_dirty |= {instrument_name}
+                        if CLIP_TIMING_CONTROLS[encoder_idx] == "pages":
+                            # (the page shown may be gone)
+                            self.app.queue.append(self.async_show_page(instrument_name))
+                            self.app.buttons_need_update = True
 
                     if encoder_idx not in CLIP_TIMING_CONTROLS:
                         self.scale_state_dirty = True  # autosaved by the app loop

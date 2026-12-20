@@ -145,6 +145,21 @@
     if (n >= stageCount()) return Math.floor(i / 8);
     return (sq.advanced + (i === sq.step ? 0 : stagesBetween(sq.step, i))) % n;
   }
+  // SequencerMetro.shift_page: the page shown one stage right (1) or left (-1),
+  // round its ends (a shortened layer's: round the stages it plays)
+  function shiftPage(sq, direction) {
+    const page = padPage(sq), shown = sq.pageData[page];
+    const turn = (row, n) => {
+      const part = row.slice(0, n);
+      if (direction > 0) part.unshift(part.pop()); else part.push(part.shift());
+      for (let c = 0; c < n; c++) row[c] = part[c];
+    };
+    Object.entries(shown.layers).forEach(([L, rows]) => {
+      const n = L === "gate" ? 8 : Math.min(layerLength(sq, L) - page * 8, 8);
+      if (n > 0) rows.forEach((row) => turn(row, n));
+    });
+    if (state.layer === "gate") turn(shown.locks, 8);       // (locks belong to the gate layer)
+  }
   // SequencerMetro.increment_index: the next step whose gate isn't off-the-stack
   // (false) and whose stage isn't skipped
   function nextStep(sq) {
@@ -672,6 +687,10 @@
     if (PAGE_BUTTONS.includes(id) && state.mode === "seq") {
       // MetroSequencerMode.choose_page
       const page = PAGE_BUTTONS.indexOf(id);
+      if (state.held.shift && page % 2 === 0) {
+        if (heldStage() === null) shiftPage(DEMO.seq, page === 0 ? -1 : 1);
+        return render();
+      }
       if (page < pageCount() && heldStage() === null) DEMO.seq.page = page;
       return render();
     }
@@ -1124,8 +1143,8 @@
   function buttonLights() {
     const lit = {};
     const W_ = "on", D_ = "dim";
-    for (let i = 1; i <= 8; i++) lit["lower_row_" + i] = trackColor(i - 1);
-    lit["lower_row_" + (state.track + 1)] = "sel:" + trackColor(state.track);
+    // InstrumentSelectionMode: bright while the track plays, dim when its gate is muted
+    for (let i = 1; i <= 8; i++) lit["lower_row_" + i] = layerMuted("gate", i - 1) ? dim(bright(trackColor(i - 1)), 0.15) : bright(trackColor(i - 1));
     const showsDevices = state.mode !== "presets";
     // OSCMode lights an upper button for each device on the page, the shown one brighter
     if (showsDevices && !state.overlay) {
@@ -1161,6 +1180,7 @@
     if (state.mode === "seq" && pageCount() > 1) PAGE_BUTTONS.forEach((b, i) => {
       if (i < pageCount()) lit[b] = i === padPage(DEMO.seq) ? W_ : D_;
     });
+    if (state.mode === "seq" && state.held.shift) lit.page_left = lit.page_right = W_;     // (they move its steps)
     if (state.mode === "play") Object.assign(lit, { octave_up: W_, octave_down: W_, accent: D_ });
     if (state.mode === "seq" || state.mode === "mutes") {
       Object.values(data.modes.seq.layers).forEach((l) => { lit[l.button] = D_; });
@@ -1362,9 +1382,12 @@
   function drawTrackBar(g) {
     const S = data.screens;
     for (let i = 0; i < 8; i++) {
-      const sel = i === state.track, col = trackColor(i);
+      // Muted: dimmed. Playing: outlined (the selected one is filled)
+      const muted = layerMuted("gate", i);
+      const sel = i === state.track, col = muted ? darker1(trackColor(i)) : trackColor(i);
       const [vol, glob] = S.track_volumes[i];
       showText(g, i, SH - 20, `Trk ${i + 1}  ${vol} / ${glob}`, { color: sel ? "#000" : col, bg: sel ? col : "#000" });
+      if (!muted && !sel) svg("rect", { x: i * 120 + 1.5, y: SH - 19.5, width: 117, height: 19, fill: "none", stroke: col }, g);
     }
   }
 

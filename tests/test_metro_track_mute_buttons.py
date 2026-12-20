@@ -100,7 +100,7 @@ def test_muting_shows_a_notification(metro, app):
 
 def test_the_mute_reaches_playback(metro, app):
     metro.sequencer_is_playing = True
-    seq = MagicMock()
+    seq = MagicMock(pages=1)
     metro.instrument_sequencers = {"INST1": seq}
     metro.instrument_scale_edit_controls = {"INST1": [MagicMock(value=0.5)] + [MagicMock()] * 7}
     shift_press(metro, button_for(OCTAVE))
@@ -168,7 +168,7 @@ def test_the_buttons_follow_the_instrument_shown(metro, app, push):
 
 def test_an_instrument_the_mute_page_has_not_seen_starts_unmuted(metro, app):
     metro.current = "INST3"
-    metro.instrument_sequencers["INST3"] = MagicMock()
+    metro.instrument_sequencers["INST3"] = MagicMock(pages=1)
     assert metro.track_is_active(OCTAVE)
     shift_press(metro, button_for(OCTAVE))
     assert app.mute_mode.tracks_active["INST3"][OCTAVE] is False

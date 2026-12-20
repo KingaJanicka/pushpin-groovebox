@@ -124,6 +124,7 @@ class MuteMode(MelodicMode):
                         elif self.tracks_active[instrument_short_name][track_name] == True:
                             self.tracks_active[instrument_short_name][track_name] = False
         self.app.pads_need_update = True
+        self.app.buttons_need_update = True       # (a track's button shows its gate's mute)
 
     def on_button_pressed(self, button_name):
         if button_name in track_button_names:

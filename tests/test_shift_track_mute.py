@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 import pytest
 import push2_python.constants as P
 
+import definitions
 from definitions import TRACK_NAMES_METRO
 from modes.instrument_selection_mode import InstrumentSelectionMode
 from modes.metro_sequencer_mode import MetroSequencerMode
@@ -70,8 +71,8 @@ def test_a_muted_tracks_button_is_dimmed(setup, app, push):
     press(tracks, 1, shift=True)
     tracks.update_buttons()
     colors = {c.args[0]: c.args[1] for c in push.buttons.set_button_color.call_args_list}
-    assert colors[tracks.instrument_button_names_a[1]] == "green_darker1"
-    assert colors[tracks.instrument_button_names_a[0]] == "green"
+    assert colors[tracks.instrument_button_names_a[1]] == "green_muted"
+    assert colors[tracks.instrument_button_names_a[0]] == "green_bright"
 
 
 def test_the_sequencer_plays_the_mute(setup, app):
@@ -96,3 +97,31 @@ def test_shift_and_a_track_button_keeps_the_device_page(app, mocker):
     app.shift_held = False
     mode.on_button_pressed(P.BUTTON_LOWER_ROW_3)
     mode.update_current_device_page.assert_called_once_with(new_page=0)
+
+
+def test_the_display_outlines_the_tracks_that_play(setup, app, mocker):
+    """(#256) Outlined: playing. Dim: muted. Filled: selected."""
+    tracks, _ = setup
+    for info in tracks.instruments_info:
+        info["instrument_name"], info["instrument_index"] = info["instrument_short_name"], 0
+    app.volumes = [0.5] * 16
+    app.instruments = {n: MagicMock(instrument_global_volume=0.5) for n in TRACKS}
+    text = mocker.patch("modes.instrument_selection_mode.show_text")
+    outline = mocker.patch("modes.instrument_selection_mode.outline_part")
+    press(tracks, 2, shift=True)
+    tracks.update_display(MagicMock(), 960, 160)
+    assert [c.args[1] for c in outline.call_args_list] == [1, 3, 4, 5, 6, 7]
+    colors = [c.kwargs["font_color"] for c in text.call_args_list]
+    assert colors[2] == "green_darker1" and colors[3] == "green"
+    press(tracks, 0, shift=True)                               # the selected one, muted
+    text.reset_mock()
+    tracks.update_display(MagicMock(), 960, 160)
+    assert text.call_args_list[0].kwargs["background_color"] == "green_darker1"
+
+
+@pytest.mark.parametrize("color", definitions.COLORS_NAMES[:8])
+def test_a_muted_tracks_button_is_far_dimmer_than_a_playing_ones(color):
+    bright, muted = (definitions.get_color_rgb(f"{color}_{shade}") for shade in ("bright", "muted"))
+    assert max(bright) == 255 and max(muted) == 38
+    assert {f"{color}_bright", f"{color}_muted"} <= set(definitions.COLORS_NAMES)      # (in the Push's palette)
+    assert len(definitions.COLORS_NAMES) <= 128

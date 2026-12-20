@@ -13,7 +13,7 @@ from definitions import TRACK_NAMES_METRO
 from modes import clip_selection_mode as csm
 from modes.metro_sequencer_mode import MetroSequencerMode, _make_track_controls
 from sequencer import sequencer_metro
-from sequencer.sequencer_metro import SequencerMetro
+from sequencer.sequencer_metro import Gate, SequencerMetro
 from sequencer.sequencer_params import DEFAULT_TIMING, INF_STEPS, SequencerParams
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -353,3 +353,74 @@ def test_any_reset_goes_back_to_page_1(metro, app, reset):
         s.advance_and_evaluate_sequencer_tick()
         stages.append(s.step_index // 8)
     assert stages == list(range(12)) + [0, 1]
+
+
+# --------------------------------------------- Shift + Page Left / Right (#254)
+
+def stages_of(values):
+    return [values[i] for i in range(0, 64, 8)]
+
+
+def shift_page(metro, app, button):
+    metro.on_button_pressed(P.BUTTON_SHIFT)
+    press(metro, app, button)
+    metro.on_button_released(P.BUTTON_SHIFT)
+
+
+def test_shift_and_page_moves_the_shown_page_a_stage(metro, app):
+    metro.selected_track = GATE
+    set_pages(metro, app, 3)
+    s = seq(metro)
+    for step in range(256):
+        s.pitch[step] = step // 8 % 8
+        s.locks[step][0][0] = float(step)
+    s.gate[64 + 3] = Gate.TIE                                   # stage 1 of page 2, its 4th pulse
+    press(metro, app, UP)
+    shift_page(metro, app, RIGHT)
+    assert metro.shown_page(TRACK) == 1                          # still there
+    assert stages_of(s.pitch[64:128]) == [7, 0, 1, 2, 3, 4, 5, 6]
+    assert s.gate[64 + 8 + 3] == Gate.TIE and s.gate[64 + 3] is Gate.NONE
+    assert s.locks[64][0][0] == 120 and s.locks[72 + 5][0][0] == 69
+    for page in (0, 2, 3):
+        assert stages_of(s.pitch[page * 64:]) == list(range(8)) and s.locks[page * 64][0][0] == page * 64
+    assert len(s.pitch) == len(s.locks) == 256
+    assert metro.metro_seq_pad_state[TRACK][PITCH][7][1] is True  # the pads show it
+    shift_page(metro, app, LEFT)
+    shift_page(metro, app, LEFT)
+    assert stages_of(s.pitch[64:128]) == [1, 2, 3, 4, 5, 6, 7, 0]
+
+
+@pytest.mark.parametrize("layer", [PITCH, OCTAVE, VELOCITY, SKIPS, LOCK_SCALE])
+def test_locks_move_only_from_the_gate_layer(metro, app, layer):
+    s = seq(metro)
+    s.pitch[:8], s.locks[0][0][0] = [4] * 8, 0.5
+    metro.selected_track = layer
+    shift_page(metro, app, RIGHT)
+    assert s.pitch[8] == 4 and s.locks[0][0][0] == 0.5 and s.locks[8][0][0] is None
+    metro.selected_track = GATE
+    shift_page(metro, app, RIGHT)
+    assert s.pitch[16] == 4 and s.locks[0][0][0] is None and s.locks[8][0][0] == 0.5
+
+
+def test_a_short_layer_moves_within_the_stages_it_plays(metro, app):
+    s = seq(metro)
+    for step in range(64):
+        s.pitch[step] = s.octave[step] = step // 8
+    s.set_track_length(PITCH, 3)
+    shift_page(metro, app, RIGHT)
+    assert stages_of(s.pitch) == [2, 0, 1, 3, 4, 5, 6, 7]
+    assert stages_of(s.octave) == [7, 0, 1, 2, 3, 4, 5, 6]
+
+
+def test_a_held_step_keeps_the_page_still(metro, app):
+    seq(metro).pitch[:8] = [5] * 8
+    metro.on_pad_pressed(36 + 8 * 3 + 2, [4, 2], 100)
+    shift_page(metro, app, RIGHT)
+    assert seq(metro).pitch[0] == 5
+
+
+def test_shift_lights_the_two_buttons_that_move_it(metro, app, push):
+    metro.on_button_pressed(P.BUTTON_SHIFT)
+    assert [lit_button(push, b) for b in (LEFT, RIGHT, UP)] == [definitions.WHITE, definitions.WHITE, definitions.BLACK]
+    metro.on_button_released(P.BUTTON_SHIFT)
+    assert lit_button(push, LEFT) == definitions.BLACK

@@ -1193,8 +1193,8 @@ class OSCControlMenu(object):
         # Optional: items moved per encoder click. Without it a full 127-click
         # sweep covers the whole menu, so a short menu takes ~40 clicks an item.
         self.step: float | None = config.get("step", None)
-        # Optional, for a long menu: "step" is a click of a fast turn, and a
-        # slow one moves an eighth of it, as on a knob (EncoderAcceleration)
+        # Optional, for a long menu: a slow click moves an eighth of "step", and a
+        # faster one more (EncoderAcceleration), but never past an item
         self.acceleration: EncoderAcceleration | None = EncoderAcceleration() if config.get("accelerate") else None
 
         for item in config.get("items", []):
@@ -1229,12 +1229,13 @@ class OSCControlMenu(object):
         if self.step is not None:
             scaled = increment * self.step
             if self.acceleration is not None:
-                scaled *= self.acceleration.factor(increment)
+                scaled = increment * min(self.step * self.acceleration.factor(increment), 1)
         else:
             scaled = scale_value(increment, 0, len(self.items))
         current = self.value if self.value is not None else 0.0
         prev_item = self.get_active_menu_item()
-        new_value = current + scaled
+        # (rounded: 3.9999999999999996 + 1 is 5.0, which passed over item 4)
+        new_value = round(current + scaled, 6)
 
         # print(self.label, min_item_value, max_item_value, scaled, self.value, new_value)
         if 0 <= new_value < len(self.items):
