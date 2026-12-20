@@ -387,6 +387,17 @@ p.pads_need_update = True`);
     await H.hit(0, 4); await H.sleep(150);
     await H.press("session", 150);
   });
+  await check("Shift + a clip loads its preset too, and Shift + a preset its clip", async () => {
+    const on = () => [H.py("str(m.current_clip('Pushpin 4'))"), H.py("str(ps.current_slot('Pushpin 4'))")].join();
+    const was = on();
+    await H.press("session", 150);
+    await H.down("shift"); await H.hit(3, 4); await H.up("shift"); await H.sleep(200);
+    expect(on() === "3,3", `clip, preset: ${on()}`);
+    await H.press("browse", 150);
+    await H.down("shift"); await H.hit(0, 4); await H.up("shift"); await H.sleep(200);
+    expect(on() === "0,0" && was === "0,0", `preset, clip: ${on()} (was ${was})`);
+    await toDevices();
+  });
   await check("Clips: hold to copy and paste, DELETE and DELETE again", async () => {
     const pitch = (track) => H.py(`str(m.instrument_sequencers['${track}'].get_state() == m.instrument_sequencers['Pushpin 0'].get_state())`);
     await H.press("session", 150);

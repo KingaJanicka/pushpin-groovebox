@@ -512,7 +512,8 @@
       }
       lines.push("A clip is a track's whole sequence: every layer, the stages' parameter locks, and its Pages, Seq Time Scale, Seq Steps and Main Reset (SCALE). The sound (Presets), the mutes and the rest of the timing page aren't part of it.");
       lines.push("Hold it for half a second to see the clips' names; while you hold it, upper buttons 3 to 6 are Rename, Copy, Paste and Swap With Copy (exchange it with the clip you copied).");
-      return { where: track + ", clip " + (r + 1), title: title, lines: lines, text: "", foot: m.pads };
+      const text = state.held.shift ? `SHIFT is held: tap to load clip ${r + 1} and preset ${r + 1} together.` : "";
+      return { where: track + ", clip " + (r + 1), title: title, lines: lines, text: text, foot: m.pads };
     }
     if (state.mode === "mutes") {
       // What the muted layer does to playback (SequencerMetro, via the *_track_active flags)
@@ -530,7 +531,8 @@
       return { where: track + ", slot " + (r + 1), title: "Browsing", lines: lines, text: "", foot: m.pads };
     }
     if (state.mode === "presets") {
-      const text = state.held.select ? "SELECT is held: tap to open the browser on this slot. Turn the encoders to choose a sound, then let go." : "";
+      const text = state.held.select ? "SELECT is held: tap to open the browser on this slot. Turn the encoders to choose a sound, then let go."
+        : state.held.shift ? `SHIFT is held: tap to load preset ${r + 1} and clip ${r + 1} together.` : "";
       return Object.assign({ where: track + ", slot " + (r + 1), text: text, foot: m.pads }, slotHelp(r, c));
     }
     return { where: "", text: "" };
@@ -726,9 +728,9 @@
         if (state.mode === "presets" && !state.overlay) state.overlay = "rename";
         break;
       case "shift": case "select":
-        // Shift holds wherever OSCMode is on, for Shift + Master (the master volume)
+        // Shift holds on every page: Shift + Master (the master volume), Shift + a clip or preset
         if ((state.mode === "seq" && state.layer === "gate") || (state.mode === "presets" && id === "select")
-            || (id === "shift" && state.mode !== "presets")) {
+            || id === "shift") {
           state.held[id] = !state.held[id];
         }
         break;
@@ -869,6 +871,7 @@
       // the clip left is saved (if it holds anything) and the tapped one loads, empty or not
       if (state.mode === "clips") DEMO.clipSel[c] = r;
       if (state.mode === "presets") DEMO.slotSel[c] = r;
+      if (state.held.shift) DEMO.clipSel[c] = DEMO.slotSel[c] = r;      // SHIFT: both
     } else if (state.mode === "mutes") {
       const k = r + "," + c;
       if (DEMO.muted[k]) delete DEMO.muted[k]; else DEMO.muted[k] = 1;
@@ -957,6 +960,7 @@
     if (h && h.latched) { presetRelease(); if (h.r === r && h.c === c) return; }
     state.track = c;
     DEMO.slotSel[c] = r;
+    if (state.held.shift) DEMO.clipSel[c] = r;             // SHIFT: the clip of that number too
     const viaSelect = state.held.select;
     // the browser opens on the slot's own sound (set_knob_postions), else at the top
     const path = findInTree(browserTree(c), slotNames(c)[r]) || [0];
@@ -1175,7 +1179,7 @@
       ["left", "right"].forEach((b) => { lit[b] = null; });
     }
     // MetroSequencerMode.update_page_buttons: the page shown, and the clip's others dim
-    if (state.mode === "seq" && pageCount() > 1) PAGE_BUTTONS.forEach((b, i) => {
+    if (state.mode === "seq") PAGE_BUTTONS.forEach((b, i) => {
       if (i < pageCount()) lit[b] = i === padPage(DEMO.seq) ? W_ : D_;
     });
     if (state.mode === "seq" && state.held.shift) lit.page_left = lit.page_right = W_;     // (they move its steps)

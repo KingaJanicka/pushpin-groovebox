@@ -321,6 +321,22 @@ class ClipSelectionMode(definitions.PyshaMode):
             color_matrix.append(row_colors)
         self.push.pads.set_pads_color(color_matrix)
 
+    def switch_clip(self, track, pad_ij):
+        """Put the track on the clip of pad ``pad_ij``."""
+        sequencer = self.sequencer(track)
+        # A recording goes into the clip it was played in
+        self.app.live_record.clip_leaving(track)
+        # Keep the clip being left: switching used to drop its unsaved edits
+        sequencer.save_state(clip=self.last_pad_in_column_pressed[track][0])
+        self.last_pad_in_column_pressed[track] = pad_ij
+        self.list_clips()
+        sequencer.load_state(clip=pad_ij[0])
+
+    def load_matching_clip(self, track, pad_ij):
+        """SHIFT + a preset slot (the Presets page): the track's clip of the same number."""
+        if self.last_pad_in_column_pressed[track] != pad_ij:
+            self.switch_clip(track, pad_ij)
+
     def on_pad_pressed(self, pad_n, pad_ij, velocity):
         selected_pad_instrument_shortname = None
         for idx, instrument_short_name in enumerate(
@@ -329,20 +345,13 @@ class ClipSelectionMode(definitions.PyshaMode):
             if idx == pad_ij[1]:
                 selected_pad_instrument_shortname = instrument_short_name
 
-        sequencer = self.app.metro_sequencer_mode.instrument_sequencers[
-            selected_pad_instrument_shortname
-        ]
-        # A recording goes into the clip it was played in
-        self.app.live_record.clip_leaving(selected_pad_instrument_shortname)
-        last_pad_pressed = self.last_pad_in_column_pressed[selected_pad_instrument_shortname]
-        # Keep the clip being left: switching used to drop its unsaved edits
-        sequencer.save_state(clip=last_pad_pressed[0])
-
-        self.last_pad_in_column_pressed[selected_pad_instrument_shortname] = pad_ij
-        self.list_clips()
+        self.switch_clip(selected_pad_instrument_shortname, pad_ij)
         self.update_pads()
-
-        sequencer.load_state(clip=pad_ij[0])
+        if self.app.shift_held:
+            # SHIFT + clip: the track's preset slot of the same number too
+            self.app.shift_combo_used = True
+            self.app.preset_selection_mode.load_matching_preset(selected_pad_instrument_shortname, pad_ij)
+            self.app.add_display_notification(f"Clip and preset {pad_ij[0] + 1}")
 
         self.held_clip = (selected_pad_instrument_shortname, pad_ij[0])
         self._pad_down_at = time.monotonic()

@@ -32,6 +32,7 @@ from engine import disconnectPipewireLink, puredata_args, spawn_logged
 from engine import MONO2K_ENGINE, route_m2k_return
 from m2k_reverb import M2KReverb
 from master_bus import MasterBus
+from session_state import SessionState
 from startup_screen import StartupScreen, first_boot_pending, run_first_boot
 from modes.live_record import LiveRecord
 from modes.melodic_mode import MelodicMode
@@ -179,6 +180,7 @@ class PyshaApp(object):
     startup_screen: StartupScreen | None = None
     update_note: str = ""
     m2k_reverb: M2KReverb | None = None
+    session: SessionState | None = None
     
     def __init__(self, show_startup_screen=False):
         self.previously_active_mode_for_xor_group = {}
@@ -241,6 +243,12 @@ class PyshaApp(object):
             self.startup_stage("Loading tracks", 0.1)
             self.startup_screen.start()
         self.init_modes(settings)
+        # The clips, presets, volumes and mutes Pushpin was left on
+        self.session = SessionState(self)
+        try:
+            self.session.restore()
+        except Exception:
+            logger.exception("could not go back to where Pushpin was left")
 
     def startup_stage(self, text, fraction):
         """Say on the Push how far starting has got (0..1)."""
@@ -901,6 +909,13 @@ class PyshaApp(object):
         except Exception as e:
             logger.warning("mono2k autosave failed: %s", e)
 
+        # The clips, presets, volumes and mutes, saved when they change
+        try:
+            if self.session is not None:
+                self.session.autosave()
+        except Exception as e:
+            logger.warning("session autosave failed: %s", e)
+
         # The SCALE page, saved when it changes
         try:
             self.metro_sequencer_mode.autosave_scale_state()
@@ -971,7 +986,7 @@ class PyshaApp(object):
                 await asyncio.sleep(0)
 
     async def restore_surge_slots(self):
-        """Make any missing Surge slot state, then load each track's first slot."""
+        """Make any missing Surge slot state, then load the slot each track was on."""
         await self.preset_selection_mode.init_surge_preset_state()
         for instrument_shortname in self.instruments:
             self.queue.append(

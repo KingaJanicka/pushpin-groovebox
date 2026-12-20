@@ -244,6 +244,8 @@
         its other clips in a darker shade. A clip is the track's whole sequence: every layer, its parameter locks and its timing.
         Tap a pad
         to switch that track to the clip; the one you leave is saved first, and an empty pad starts a new pattern.
+        Hold <kbd>Shift</kbd> and tap to load the track's preset of the same number along with it. It works the other way
+        round in Presets: <kbd>Shift</kbd> and a slot also loads the clip of that number.
       </p>
       <p>Hold a pad for half a second to see every clip's name. While you hold it, four of the upper buttons work on that
         clip: <em>Rename</em>, <em>Copy</em>, <em>Paste</em> and <em>Swap With Copy</em>, which exchanges it with the
@@ -280,6 +282,11 @@
         They work between any two tracks on the same synth, and take the slot's name along. <kbd>Delete</kbd> resets the
         selected track's current slot to its default sound: Init Saw on Surge XT, the machine's own start sound on
         mono2k. Press it again before you leave Presets to bring the old sound back.</p>
+
+      <h3 id="remembered">Where you left off</h3>
+      <p>After a restart, Pushpin goes back to the clip and the preset each track was on, the synth volumes and faders,
+        the master volume and the mutes. They're saved a couple of seconds after you change them, so you can
+        switch off at the wall.</p>
 
       <h3 id="settings">Settings and MIDI</h3>
       <p><kbd>Setup</kbd> opens Settings and steps through its pages: Performance (root note and aftertouch), MIDI, and
@@ -407,7 +414,7 @@ python -m pytest --cov --cov-report=term-missing</code></pre>
   </footer>
 
   <script src="assets/push-drawing.js?v=3" defer></script>
-  <script src="assets/manual.js?v=36" defer></script>
+  <script src="assets/manual.js?v=37" defer></script>
 </body>
 
 </html>
