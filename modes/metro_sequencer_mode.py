@@ -407,6 +407,10 @@ class MetroSequencerMode(MelodicMode):
                 color = definitions.WHITE if page == shown else definitions.OFF_BTN_COLOR
             self.push.buttons.set_button_color(button, color)
 
+    def clip_time_scale(self, instrument_short_name):
+        """Seq Time Scale of the clip the track is on."""
+        return _menu_value(self.instrument_scale_edit_controls[instrument_short_name][3], 1)
+
     def current_clip(self, instrument_short_name):
         """The clip the track is playing (the last pad pressed in its column on
         the clip page); 0 until one is picked."""
@@ -536,6 +540,7 @@ class MetroSequencerMode(MelodicMode):
         if self.sequencer_is_playing:
             self.stop_timeline()
             self.sequencer_is_playing = False
+            self.app.live_record.finish()
         else:
             self.start_timeline()
             self.sequencer_is_playing = True

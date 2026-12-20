@@ -332,6 +332,8 @@ class ClipSelectionMode(definitions.PyshaMode):
         sequencer = self.app.metro_sequencer_mode.instrument_sequencers[
             selected_pad_instrument_shortname
         ]
+        # A recording goes into the clip it was played in
+        self.app.live_record.clip_leaving(selected_pad_instrument_shortname)
         last_pad_pressed = self.last_pad_in_column_pressed[selected_pad_instrument_shortname]
         # Keep the clip being left: switching used to drop its unsaved edits
         sequencer.save_state(clip=last_pad_pressed[0])

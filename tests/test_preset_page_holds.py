@@ -40,6 +40,7 @@ def pysha(app, surge, metro, mocker, monkeypatch):  # noqa: F811
     mocker.patch.object(MetroSequencerMode, "update_buttons")
     mocker.patch.object(MetroSequencerMode, "active_track_button_on")
     a = PyshaApp.__new__(PyshaApp)
+    a.live_record = MagicMock()
     a.previously_active_mode_for_xor_group = {}
     a.push, a.instruments, a.queue, a.steps_held = MagicMock(), app.instruments, [], []
     a.shift_held = False

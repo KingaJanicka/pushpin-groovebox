@@ -314,6 +314,7 @@ class MelodicMode(definitions.PyshaMode):
             self.app.send_midi(msg)
             instrument = self.app.instrument_selection_mode.get_current_instrument_short_name()
             self.app.send_osc("/mnote", [float(midi_note), float(velocity)], instrument)
+            self.app.live_record.note_on(instrument, midi_note, velocity)
             # print("after MIDO")
             # self.send_osc_func('/mnote', [float(midi_note), float(velocity)])
             self.update_pads()  # Directly calling update pads method because we want user to feel feedback as quick as possible
@@ -335,6 +336,7 @@ class MelodicMode(definitions.PyshaMode):
             self.app.send_midi(msg)
             instrument = self.app.instrument_selection_mode.get_current_instrument_short_name()
             self.app.send_osc("/mnote/rel", [float(midi_note), float(velocity)], instrument)
+            self.app.live_record.note_off(instrument, midi_note)
             # print("midi sent", pad_ij)
             # TODO: This send_osc_func makes so the sequencer pads don't update correctly
             # self.send_osc_func('/mnote/rel', [float(midi_note), float(velocity)])

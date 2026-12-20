@@ -140,6 +140,7 @@ class InstrumentSelectionMode(definitions.PyshaMode):
         # Note that if this is called from a mode form the same xor group with melodic/rhythmic modes,
         # that other mode will be deactivated.
         self.selected_instrument = instrument_idx
+        self.app.live_record.track_selected(self.get_current_instrument_short_name())
         # self.load_current_default_layout()
         # Commented out so that mode stays the same as intruments switch
         self.clean_currently_notes_being_played()

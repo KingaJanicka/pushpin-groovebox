@@ -154,6 +154,17 @@
         move it, <kbd>Accent</kbd> fixes the velocity, and <kbd>Shift</kbd> turns the touch strip from pitch bend into a
         mod wheel.</p>
 
+      <h3 id="record">Recording</h3>
+      <p><kbd>Record</kbd> (the circle) turns what you play into the clip's pattern. It opens the keyboard and waits,
+        blinking red; your first note starts the recording, and the sequencer too if it's stopped. If it's already playing,
+        the recording lines up with its bars. Press <kbd>Record</kbd> again and the take, rounded to whole bars, loops on
+        in time.</p>
+      <p>It records one note at a time, the newest, and moves each to the nearest pulse. Every change of note starts a new
+        stage; held notes become ties and gaps rests. Repeats of a note share a stage, up to eight pulses, at one
+        velocity, so a take needs fewer <a href="#sequencer">pages</a>. It stops by itself when four pages are full.</p>
+      <p>The recording replaces the clip's old pattern, with its parameter locks and layer lengths. <kbd>Undo</kbd> brings
+        that back, and pressed again, the recording.</p>
+
       <h3 id="sequencer">The sequencer</h3>
       <p>Each track's sequencer has eight stages, one per column of pads. You edit it a layer at a time, with the
         buttons right of the
@@ -388,7 +399,7 @@ python -m pytest --cov --cov-report=term-missing</code></pre>
   </footer>
 
   <script src="assets/push-drawing.js?v=3" defer></script>
-  <script src="assets/manual.js?v=32" defer></script>
+  <script src="assets/manual.js?v=33" defer></script>
 </body>
 
 </html>

@@ -1139,7 +1139,7 @@
     }
     // MainControlsMode: whichever of Device, Mix and Browse is shown white, the other two dim
     const shownPage = state.overlay === "mixer" ? "mix" : state.mode === "presets" ? "browse" : "device";
-    Object.assign(lit, { note: state.mode === "seq" ? W_ : D_, layout: state.mode === "play" ? W_ : D_, scale: D_, mute: state.mode === "mutes" ? W_ : D_,
+    Object.assign(lit, { record: D_, note: state.mode === "seq" ? W_ : D_, layout: state.mode === "play" ? W_ : D_, scale: D_, mute: state.mode === "mutes" ? W_ : D_,
       session: state.mode === "clips" ? W_ : D_, browse: shownPage === "browse" ? W_ : D_, device: shownPage === "device" ? W_ : D_,
       mix: shownPage === "mix" ? W_ : D_, setup: state.overlay === "settings" ? W_ : D_,
       add_device: state.overlay === "device_menu" ? W_ : D_, add_track: state.overlay === "engine_menu" ? W_ : D_,

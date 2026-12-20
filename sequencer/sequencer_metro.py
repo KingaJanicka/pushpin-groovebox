@@ -179,6 +179,11 @@ class SequencerMetro(object):
     # Every stage skipped: the playhead stays put and the track plays nothing
     # (set each time the next step is looked for)
     nothing_playable: bool = False
+    # Live record (modes/live_record.py): the track is being recorded, so its old
+    # pattern is silent; and the sequencer tick the new one's first step was at,
+    # for the clock thread to play on from where it is by now (None: done)
+    live_recording: bool = False
+    follow_from: int | None = None
 
     def __init__(
         self, instrument, tick_callback, playhead, send_osc_func, global_timeline, app
@@ -447,6 +452,9 @@ class SequencerMetro(object):
         # Seq Steps on INF: the track keeps stepping and never goes back to
         # its first step (only a main-pattern reset or stop/start does that)
         infinite = self.params.pattern_len == INF_STEPS
+        if self.follow_from is not None:
+            origin, self.follow_from = self.follow_from, None
+            self.seek(self.timeline.step_tick - origin)
         if self.params.clip_loads != self._clip_loads_played:
             # Another clip: what's left of a longer one's loop isn't this one's to play out
             self._clip_loads_played = self.params.clip_loads
@@ -469,6 +477,17 @@ class SequencerMetro(object):
             # Count down one more step instead of reaching the reset
             self.seq_ticks_to_reset = self.params.seq_time_scale
                 
+
+    def seek(self, ticks):
+        """Be where the pattern is ``ticks`` after its first step began: just
+        before the step, if one starts on this tick. For a recorded pattern: on
+        INF, with no stage skipped and every layer full length."""
+        steps = [i for i in range(STEPS_PER_PAGE * self.pages) if self.gate[i] != Gate.NONE]
+        scale = self.params.seq_time_scale
+        self.step_index = steps[(ticks - 1) // scale % len(steps)]
+        self.stages_advanced = self.step_index // STEPS_PER_STAGE
+        self.increment_next_step_index()
+        self.seq_ticks_to_reset = scale - ticks % scale
 
     def seq_playhead_update(self):
         # Take a single atomic reference to the param snapshot for this tick.
@@ -538,7 +557,7 @@ class SequencerMetro(object):
     def evaluate_and_play_notes(self):
         # Every stage skipped: the track plays nothing (not even its first
         # step, which a reset otherwise always plays)
-        if self.nothing_playable:
+        if self.nothing_playable or self.live_recording:
             return
         try:
             # Read all UI-owned values from the immutable snapshot — not from
