@@ -1505,9 +1505,6 @@ class PresetSelectionMode(definitions.PyshaMode):
             self.reset_slot()
             return True
 
-        elif button_name == push2_python.constants.BUTTON_SCALE:
-            return True  # (the sequencer under this page would open its scale menu)
-
         elif button_name == push2_python.constants.BUTTON_PLAY:
             self.app.metro_sequencer_mode.toggle_playback()
             return True

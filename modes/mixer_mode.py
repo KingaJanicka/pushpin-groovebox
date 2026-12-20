@@ -442,6 +442,10 @@ class MixerMode(definitions.PyshaMode):
         if button_name == BROWSE and self.app.is_mode_active(self.app.preset_selection_mode):
             self.close()                # the presets were open under the mixer: there they are
             return True
+        if button_name == push2_python.constants.BUTTON_SCALE:
+            self.close()
+            self.app.show_scale_page()      # (it may be open under this already: it stays)
+            return True
         if button_name in LEAVING_BUTTONS:
             self.close()
         return None

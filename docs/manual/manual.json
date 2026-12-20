@@ -29,6 +29,7 @@
   "global": {
     "note": "Shows the Sequencer on the pads, from any page.",
     "layout": "Opens Play: the pads become a keyboard, to play the selected track live. NOTE goes back to the Sequencer.",
+    "scale": "Opens the Sequencer's timing page, from any page: the selected track's gate length, and its clip's speed, length and main reset.",
     "session": "Opens Clips, where each track picks one of its eight clips. Press again to go back to the Sequencer.",
     "mute": "Opens Mutes, where you switch each track's sequencer layers on and off. Press again to go back to the Sequencer.",
     "browse": "Opens Presets: eight sound slots for every track. Press again to close.",

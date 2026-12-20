@@ -221,6 +221,10 @@ class EngineSelectionMode(definitions.PyshaMode):
             self.select(name)                # (does nothing on the track's own engine)
             self.close()
             return True
+        if button_name == push2_python.constants.BUTTON_SCALE:
+            self.close()
+            self.app.show_scale_page()      # (it may be open under this already: it stays)
+            return True
         if button_name in LEAVING_BUTTONS:
             self.close()
             if button_name == BROWSE and self.app.is_mode_active(self.app.preset_selection_mode):

@@ -504,9 +504,20 @@ class MetroSequencerMode(MelodicMode):
         self.draw_pads = False
         self.disable_controls = False
         self.all_track_buttons_off()
-        self.push.buttons.set_button_color(push2_constants.BUTTON_SCALE, definitions.BLACK)
+        self.push.buttons.set_button_color(push2_constants.BUTTON_SCALE, definitions.GRAY_DARK)
         self.push.buttons.set_button_color(push2_constants.BUTTON_SHIFT, definitions.OFF_BTN_COLOR)
         self.update_delete_button()
+
+    def set_scale_menu(self, shown):
+        """Show the SCALE page over the devices, or close it (MainControlsMode
+        has the button, which opens it from any page)."""
+        self.disable_controls = shown
+        self.show_scale_menu = shown
+        if shown:
+            self.push.buttons.set_button_color(
+                push2_constants.BUTTON_SCALE, definitions.WHITE, animation=definitions.DEFAULT_ANIMATION)
+        else:
+            self.push.buttons.set_button_color(push2_constants.BUTTON_SCALE, definitions.GRAY_DARK)
 
     def update_delete_button(self):
         """DELETE lights white while a step is held: it then clears that
@@ -1128,21 +1139,6 @@ class MetroSequencerMode(MelodicMode):
                 self.locks_changed()
         elif button_name == push2_constants.BUTTON_PLAY:
             self.toggle_playback()
-        elif button_name == push2_constants.BUTTON_SCALE:
-            # self.disable_controls = True if self.show_scale_menu == False else False
-            # self.show_scale_menu = True if self.show_scale_menu == False else False
-            try:
-                if self.show_scale_menu == False:
-                    self.disable_controls = True
-                    self.show_scale_menu = True
-                    self.push.buttons.set_button_color(push2_constants.BUTTON_SCALE, definitions.WHITE, animation=definitions.DEFAULT_ANIMATION)
-                
-                else: 
-                    self.disable_controls = False
-                    self.show_scale_menu = False
-                    self.push.buttons.set_button_color(push2_constants.BUTTON_SCALE, definitions.GRAY_DARK)
-            except Exception as e:
-                log.warning('Error in on_button_pressed, metro %s', e)
         else:
             # For the other buttons, refer to the base class
             super().on_button_pressed(button_name)

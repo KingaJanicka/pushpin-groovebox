@@ -488,6 +488,18 @@ class PyshaApp(object):
         # pass
         self.set_mode_for_xor_group(self.metro_sequencer_mode)
 
+    def show_scale_page(self):
+        """SCALE: the sequencer with its timing page, from whatever is showing."""
+        if self.is_mode_active(self.settings_mode):
+            self.active_modes = [m for m in self.active_modes if m != self.settings_mode]
+            self.settings_mode.deactivate()
+        if self.is_mode_active(self.menu_mode):
+            self.toggle_menu_mode()
+        self.set_metro_sequencer_mode()
+        self.metro_sequencer_mode.set_scale_menu(True)
+        self.pads_need_update = True
+        self.buttons_need_update = True
+
     def set_mute_mode(self):
         try:
             self.set_mode_for_xor_group(self.mute_mode)

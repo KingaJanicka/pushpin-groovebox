@@ -159,9 +159,10 @@ def test_browsing_with_a_pad_held_leaves_the_pattern_alone(pysha):
     assert pysha.preset_selection_mode._browsed
 
 
-def test_scale_does_not_open_the_sequencers_menu_under_the_presets(pysha):
+def test_scale_closes_the_presets_and_opens_the_sequencers_menu(pysha):
     press(BROWSE, B.BUTTON_SCALE)
-    assert pysha.metro_sequencer_mode.show_scale_menu is False
+    assert not pysha.is_mode_active(pysha.preset_selection_mode)
+    assert pysha.metro_sequencer_mode.show_scale_menu is True
 
 
 def test_the_other_encoders_go_on_to_the_modes_under_the_presets(pysha):

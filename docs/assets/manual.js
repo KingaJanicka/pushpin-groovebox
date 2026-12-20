@@ -689,7 +689,7 @@
         state.engineIndex = Object.keys(devices.engines).indexOf(trackState().engine);
         break;
       case "scale":
-        if (state.mode === "seq") state.overlay = state.overlay === "scale_menu" ? null : "scale_menu";
+        setMode("seq"); state.overlay = "scale_menu";      // PyshaApp.show_scale_page, from any page
         break;
       case "user": state.display = !state.display; break;
       case "play": togglePlay(); break;

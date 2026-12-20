@@ -7,6 +7,7 @@ TOGGLE_DISPLAY_BUTTON = push2_python.constants.BUTTON_USER
 SETUP_BUTTON = push2_python.constants.BUTTON_SETUP
 NOTE_BUTTON = push2_python.constants.BUTTON_NOTE
 LAYOUT_BUTTON = push2_python.constants.BUTTON_LAYOUT
+SCALE_BUTTON = push2_python.constants.BUTTON_SCALE
 ADD_TRACK_BUTTON = push2_python.constants.BUTTON_ADD_TRACK
 ADD_DEVICE_BUTTON = push2_python.constants.BUTTON_ADD_DEVICE
 DEVICE_BUTTON = push2_python.constants.BUTTON_DEVICE
@@ -148,6 +149,15 @@ class MainControlsMode(definitions.PyshaMode):
             self.app.set_melodic_mode()
             self.app.pads_need_update = True
             self.app.buttons_need_update = True
+            return True
+        elif button_name == SCALE_BUTTON:
+            # Open it from any page; on the page itself, close it. (The mixer and
+            # the ADD TRACK menu take the button first: it's always open then)
+            covered = any(self.app.is_mode_active(m) == True for m in (self.app.menu_mode, self.app.settings_mode))
+            if self.app.metro_sequencer_mode.show_scale_menu == True and not covered:
+                self.app.metro_sequencer_mode.set_scale_menu(False)
+            else:
+                self.app.show_scale_page()
             return True
         elif button_name == MUTE_BUTTON:
             # (under the presets, it isn't showing: open it rather than close it)

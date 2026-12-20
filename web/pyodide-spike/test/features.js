@@ -305,6 +305,14 @@ p.pads_need_update = True`);
     await H.sleep(150);
     expect(blinking().length === 0, `still blinking: ${blinking()}`);
   });
+  await check("Scale opens the timing page from any page", async () => {
+    for (const from of ["layout", "session", "mute", "browse", "mix", "add_track", "setup"]) {
+      await H.press("note", 150); await H.press(from, 150); await H.press("scale", 150);
+      expect(has("MetroSequencerMode") && H.py("m.show_scale_menu"), `not from ${from}`);
+      expect(!has("MixerMode") && !has("SettingsMode") && !has("EngineSelectionMode"), `${from} still open`);
+      await H.press("scale", 150); expect(!H.py("m.show_scale_menu"), "didn't close");
+    }
+  });
   await check("Timing page: Scale shows it, the encoders change it", async () => {
     await H.press("scale", 120);
     const t = () => H.json("[float(getattr(c, 'value', 0) or 0) for c in m.instrument_scale_edit_controls['Pushpin 0']]");
