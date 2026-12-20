@@ -8,7 +8,9 @@ import push2_python.constants as P
 import pytest
 
 from modes.clip_selection_mode import ClipSelectionMode
-from modes.metro_sequencer_mode import SCALE_AUTOSAVE_SECONDS, MetroSequencerMode, _make_track_controls
+from modes.metro_sequencer_mode import (
+    _SEQ_STEP_ITEMS, SCALE_AUTOSAVE_SECONDS, MetroSequencerMode, _make_track_controls)
+from osc_controls import EncoderAcceleration
 from sequencer import sequencer_metro
 from sequencer.sequencer_metro import SequencerMetro
 from sequencer.sequencer_params import DEFAULT_TIMING, INF_STEPS, SequencerParams
@@ -79,7 +81,7 @@ def test_each_clip_keeps_its_own_timing(metro, app):
     metro.refresh_sequencer_params()
     params = seq(metro).params
     assert (params.seq_time_scale, params.main_reset) == (seq(metro).timing["seq_time_scale"], False)
-    assert f"{params.pattern_len}/32" == first[1]
+    assert str(params.pattern_len) == first[1]
     go_to(metro, app, 1)
     assert shown(metro) == second
 
@@ -90,6 +92,40 @@ def test_main_reset_flips_in_a_few_clicks_either_way(metro):
     for _ in range(4):
         metro.on_encoder_rotated(MAIN_RESET, 1)
     assert shown(metro)[2] == "On"
+
+
+def test_seq_steps_reach_four_full_pages():
+    labels = {item["onselect"]["value"]: item["label"] for item in _SEQ_STEP_ITEMS}
+    assert list(labels) == list(range(2, 257)) + [INF_STEPS]
+    assert [labels[n] for n in (2, 33, 256, INF_STEPS)] == ["2", "33", "256", "INF"]
+
+
+def test_seq_steps_turns_one_step_at_a_time_slowly_and_far_when_fast():
+    steps = _make_track_controls(lambda: "cyan")[4]
+    now = [0.0]
+    steps.acceleration = EncoderAcceleration(clock=lambda: now[0])
+    steps.value = 0
+    seen = []
+    for _ in range(40):
+        now[0] += 0.5
+        steps.update_value(1)
+        seen.append(int(steps.value))
+    assert max(b - a for a, b in zip(seen, seen[1:])) == 1 and seen[-1] == 25
+    for _ in range(60):
+        now[0] += 0.005
+        steps.update_value(1)
+    assert steps.label == "INF"
+
+
+def test_a_clip_of_more_than_64_steps_comes_back(metro, app):
+    controls = metro.instrument_scale_edit_controls[TRACK]
+    seq(metro).timing = {**DEFAULT_TIMING, "pages": 4, "seq_steps": 200}
+    metro.show_clip_timing(TRACK)
+    assert controls[4].label == "200"
+    go_to(metro, app, 1)
+    go_to(metro, app, 0)
+    metro.refresh_sequencer_params()
+    assert seq(metro).params.pattern_len == 200
 
 
 def test_the_other_settings_stay_when_the_clip_changes(metro, app):
@@ -113,12 +149,12 @@ def test_an_older_clip_plays_at_its_tracks_old_timing(metro, app):
     old_clip(metro, 2)
     Path(metro.scale_menu_filename).write_text(json.dumps({TRACK: [0.5, None, None, None, 7.4, 14.9, 3, 63]}))
     metro.load_state()
-    assert shown(metro) == ["8/32", "16/32", "On"]
+    assert shown(metro) == ["8/32", "16", "On"]
     metro.on_encoder_rotated(SEQ_SCALE, 30)                 # this clip's only
     metro.save_state()
     assert json.loads(Path(metro.scale_menu_filename).read_text())[TRACK][4:6] == [7.4, 14.9]
     go_to(metro, app, 2)
-    assert shown(metro) == ["8/32", "16/32", "On"]
+    assert shown(metro) == ["8/32", "16", "On"]
     go_to(metro, app, 4)                                    # a new one isn't an older one
     assert shown(metro) == ["4/32", "INF", "On"]
 

@@ -1193,6 +1193,9 @@ class OSCControlMenu(object):
         # Optional: items moved per encoder click. Without it a full 127-click
         # sweep covers the whole menu, so a short menu takes ~40 clicks an item.
         self.step: float | None = config.get("step", None)
+        # Optional, for a long menu: "step" is a click of a fast turn, and a
+        # slow one moves an eighth of it, as on a knob (EncoderAcceleration)
+        self.acceleration: EncoderAcceleration | None = EncoderAcceleration() if config.get("accelerate") else None
 
         for item in config.get("items", []):
             self.items.append(OSCMenuItem(item, send_osc_func=send_osc_func))
@@ -1225,6 +1228,8 @@ class OSCControlMenu(object):
         self.turns += 1   # (see SequencerMetro.play_lock)
         if self.step is not None:
             scaled = increment * self.step
+            if self.acceleration is not None:
+                scaled *= self.acceleration.factor(increment)
         else:
             scaled = scale_value(increment, 0, len(self.items))
         current = self.value if self.value is not None else 0.0

@@ -92,7 +92,12 @@ TRACK_ATTRIBUTES = dict(zip(
     ("pitch", "octave", "velocity", "gate", "mutes_skips", "lock_scale", "aux_2", "aux_3"),
 ))
 
-default_number_of_steps = 64
+# A clip plays 1 to MAX_PAGES pages, one after the other: a page is the 8 stages
+# the pads show at once. The sequence's lists always hold every page, so the
+# clock thread's index is good whatever clip or page count comes along.
+MAX_PAGES = 4
+STEPS_PER_PAGE = 64
+default_number_of_steps = STEPS_PER_PAGE * MAX_PAGES
 STEP_TICKS_PER_BEAT = 16       # sequencer ticks: what the time scales count in
 TIE_OVERLAP = 1.2              # a note tied to the next lasts this many steps, to overlap it
 LOCKS_PER_DEVICE = 18          # the length of each device's list in self.locks
@@ -102,8 +107,8 @@ DEVICE_SLOTS = 17              # the devices (Surge's slots) a step has locks fo
 # other track holds one value per stage and can be shorter than the gate track
 # (Shift + a pad on its page): it then loops on its own, back to its first
 # stage after ``length`` stages, so it drifts against the gate track until the
-# pattern resets.
-STAGES = 8
+# pattern resets. With more pages, stages count on through them (1-32).
+STAGES = 8                     # on a page
 STEPS_PER_STAGE = 8
 LENGTH_TRACKS = (
     TRACK_NAMES_METRO[0],      # pitch
@@ -114,14 +119,26 @@ LENGTH_TRACKS = (
 )
 
 
-def stages_between(from_index, to_index):
+def stages_between(from_index, to_index, stages=STAGES):
     """How many stages the playhead moves going forward from step
-    ``from_index`` to step ``to_index``: skipped stages count, and coming back
-    round to the same stage is a whole loop (8)."""
-    delta = (to_index // STEPS_PER_STAGE - from_index // STEPS_PER_STAGE) % STAGES
+    ``from_index`` to step ``to_index`` in a clip of ``stages``: skipped stages
+    count, and coming back round to the same stage is a whole loop."""
+    delta = (to_index // STEPS_PER_STAGE - from_index // STEPS_PER_STAGE) % stages
     if delta == 0 and to_index <= from_index:
-        delta = STAGES
+        delta = stages
     return delta
+
+
+def empty_page():
+    """An empty clip's lists (TRACK_NAMES_METRO), each a page long."""
+    if INIT_STATE_FILENAME not in _init_state_cache:
+        init_state()
+    init = _init_state_cache.get(INIT_STATE_FILENAME) or {}
+    return {name: list(init.get(name) or [False] * STEPS_PER_PAGE) for name in TRACK_NAMES_METRO}
+
+
+def empty_locks(steps):
+    return [[[None] * LOCKS_PER_DEVICE for _ in range(DEVICE_SLOTS)] for _ in range(steps)]
 
 from typing import Any
 
@@ -166,18 +183,12 @@ class SequencerMetro(object):
     def __init__(
         self, instrument, tick_callback, playhead, send_osc_func, global_timeline, app
     ):
-        self.locks = []
         # each clip file's text as last written (save_state skips an unchanged one)
         self._saved_text: dict[str, str] = {}
 
         # stores values per step
-        for step_idx in range(default_number_of_steps):
-            self.locks.append([])
-            for device_idx in range(DEVICE_SLOTS):
-                self.locks[step_idx].append(
-                    [None] * LOCKS_PER_DEVICE
-                )
-        
+        self.locks = empty_locks(default_number_of_steps)
+
         self.app = app
         # Immutable param snapshot refreshed each frame by the asyncio thread.
         # The MIDI clock thread reads this atomically — see SequencerParams.
@@ -197,7 +208,7 @@ class SequencerMetro(object):
         self.name = instrument.name
         # Not used for playback (note_for_step reads pitch, octave and velocity);
         # kept as loaded so clip files keep the shape they always had
-        self.note = [None] * default_number_of_steps
+        self.note = [None] * STEPS_PER_PAGE
         self.pitch = [False] * default_number_of_steps
         self.octave = [False] * default_number_of_steps
         self.velocity = [False] * default_number_of_steps
@@ -217,6 +228,11 @@ class SequencerMetro(object):
         # self.load_state()
 
         self.timeline.every_step_tick(self.seq_playhead_update)
+
+    @property
+    def pages(self):
+        """How many pages the clip plays."""
+        return (self.timing or DEFAULT_TIMING).get("pages", 1)
 
     def get_track_by_name(self, name):
         """The list of track ``name`` (one of TRACK_NAMES_METRO), or None."""
@@ -239,21 +255,31 @@ class SequencerMetro(object):
                 if dump is None:
                     return
                 timing = dict(DEFAULT_TIMING)
-            self.locks = dump["locks"]
+            more_pages = dump.get("more_pages") or []
+            locks = dump["locks"] + empty_locks(default_number_of_steps - STEPS_PER_PAGE)
+            tracks = {name: list(dump[name]) for name in TRACK_ATTRIBUTES}
+            for page in range(1, MAX_PAGES):
+                saved = more_pages[page - 1] if page <= len(more_pages) else empty_page()
+                for name, values in tracks.items():
+                    values += saved[name]
+                for step, slot, parameter_idx, value in saved.get("locks", ()):
+                    locks[page * STEPS_PER_PAGE + step][slot][parameter_idx] = value
+            self.locks = locks
             self.note = dump["note"]
             for name, attribute in TRACK_ATTRIBUTES.items():
-                setattr(self, attribute, dump[name])
+                setattr(self, attribute, tracks[name])
             # Every stage has at least its bottom pad, and step 1 always plays
             # (reset_index). Clips made from the old init state have a blank
             # first stage: it sounded, but its pads were dark and did nothing.
             if self.gate[0] is Gate.NONE:
                 self.gate[0] = Gate.ON
-            self.track_lengths = {}
-            for name, length in (dump.get("track_lengths") or {}).items():
-                self.set_track_length(name, length)
-
             self.timing = timing if isinstance(timing, dict) else None
             self.app.metro_sequencer_mode.show_clip_timing(self.name)
+            self.track_lengths = {
+                name: min(max(int(length), 1), STAGES * MAX_PAGES)
+                for name, length in (dump.get("track_lengths") or {}).items()
+                if name in LENGTH_TRACKS and isinstance(length, (int, float))
+            }
             self.clip_loads += 1
 
             self.app.metro_sequencer_mode.update_pads_to_seq_state(self.name)
@@ -262,29 +288,53 @@ class SequencerMetro(object):
 
     def get_state(self):
         state = {
-            "locks": self.locks,
+            "locks": self.locks[:STEPS_PER_PAGE],
             "note": self.note,
-            **{name: getattr(self, attribute) for name, attribute in TRACK_ATTRIBUTES.items()},
+            **{name: getattr(self, attribute)[:STEPS_PER_PAGE] for name, attribute in TRACK_ATTRIBUTES.items()},
         }
         # Only shortened tracks, so a clip on full lengths (and the empty
         # init state) is saved as it was before tracks had lengths
-        lengths = {
-            name: self.get_track_length(name)
-            for name in LENGTH_TRACKS
-            if self.get_track_length(name) != STAGES
-        }
+        lengths = {name: self.track_lengths[name] for name in LENGTH_TRACKS if name in (self.track_lengths or {})}
         if lengths:
             state["track_lengths"] = lengths
+        # The first page as clips always had it, and the rest only when there's
+        # something on them (also on those past ``pages``: they can come back)
+        more_pages = [self.get_page_state(page) for page in range(1, MAX_PAGES)]
+        empty = {"locks": [], **empty_page()}
+        while more_pages and more_pages[-1] == empty:
+            more_pages.pop()
+        if more_pages:
+            state["more_pages"] = more_pages
         return state
+
+    def get_page_state(self, page):
+        """Page ``page`` (from 0) as clip files have the pages after the first:
+        its locks as (step, slot, parameter, value), few as they are."""
+        start, end = page * STEPS_PER_PAGE, (page + 1) * STEPS_PER_PAGE
+        empty = empty_page()
+        return {
+            "locks": [
+                [step, slot, parameter_idx, value]
+                for step, step_locks in enumerate(self.locks[start:end])
+                for slot, device_locks in enumerate(step_locks)
+                if device_locks.count(None) < len(device_locks)         # (most have none: quicker)
+                for parameter_idx, value in enumerate(device_locks) if value is not None
+            ],
+            **{
+                name: getattr(self, attribute)[start:end] or empty[name]
+                for name, attribute in TRACK_ATTRIBUTES.items()
+            },
+        }
 
     def is_empty(self):
         """Whether the clip is as an empty one starts: no steps, no timing of its own."""
         return self.timing in (None, DEFAULT_TIMING) and self.get_state() == init_state()
 
     def get_track_length(self, name):
-        """How many stages track ``name`` plays before looping (1-8). The gate
-        track, and any track not shortened, is the full 8."""
-        return (self.track_lengths or {}).get(name, STAGES)
+        """How many stages track ``name`` plays before looping. The gate track,
+        and any track not shortened, is all of the clip's: 8 a page."""
+        stages = STAGES * self.pages
+        return min((self.track_lengths or {}).get(name, stages), stages)
 
     def set_track_length(self, name, length):
         """Set how many stages track ``name`` plays before looping; ignored for
@@ -292,11 +342,11 @@ class SequencerMetro(object):
         if name not in LENGTH_TRACKS:
             return
         try:
-            length = min(max(int(length), 1), STAGES)
+            length = min(max(int(length), 1), STAGES * self.pages)
         except (TypeError, ValueError):
             return
         lengths = dict(self.track_lengths or {})
-        if length == STAGES:
+        if length == STAGES * self.pages:
             lengths.pop(name, None)
         else:
             lengths[name] = length
@@ -308,17 +358,17 @@ class SequencerMetro(object):
         current step when None). A full-length track follows the gate track's
         stage; a shorter one counts stages on its own and loops early."""
         index = self.step_index if index is None else index
-        length = self.get_track_length(name)
-        if length >= STAGES:
+        length, stages = self.get_track_length(name), STAGES * self.pages
+        if length >= stages:
             return index // STEPS_PER_STAGE
-        ahead = 0 if index == self.step_index else stages_between(self.step_index, index)
+        ahead = 0 if index == self.step_index else stages_between(self.step_index, index, stages)
         return (self.stages_advanced + ahead) % length
 
     def track_index(self, name, index=None):
         """Where in track ``name``'s 64-long list the value for step
         ``index`` (the current step when None) is."""
         index = self.step_index if index is None else index
-        if self.get_track_length(name) >= STAGES:
+        if self.get_track_length(name) >= STAGES * self.pages:
             return index
         return self.track_stage(name, index) * STEPS_PER_STAGE + index % STEPS_PER_STAGE
 
@@ -454,8 +504,9 @@ class SequencerMetro(object):
         is playable (every stage skipped). A bounded loop: the recursion this
         replaced never ended when every stage was skipped, and raised
         RecursionError on the clock thread on every tick."""
-        for offset in range(1, default_number_of_steps + 1):
-            candidate = (index + direction * offset) % default_number_of_steps
+        steps = STEPS_PER_PAGE * self.pages
+        for offset in range(1, steps + 1):
+            candidate = (index + direction * offset) % steps
             if self.step_is_playable(candidate):
                 return candidate
         return None
@@ -465,7 +516,7 @@ class SequencerMetro(object):
         next_step_index = self.find_playable_step(current_index)
         if next_step_index is None:
             return  # every stage is skipped: stay put (the track is silent)
-        self.stages_advanced += stages_between(self.step_index, next_step_index)
+        self.stages_advanced += stages_between(self.step_index, next_step_index, STAGES * self.pages)
         self.step_index = next_step_index
         # Signal the asyncio thread to update pads — calling update_pads()
         # directly here runs push2_python USB code from the MIDI clock thread,

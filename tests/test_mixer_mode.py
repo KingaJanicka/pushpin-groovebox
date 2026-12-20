@@ -108,27 +108,16 @@ def lit(push, button):
     return [c.args[1] for c in push.buttons.set_button_color.call_args_list if c.args[0] == button][-1]
 
 
-def test_page_buttons_go_through_the_slots_own_pages(mixer, push):
-    """As on a synth's device with two pages (MNM Reverb)."""
+def test_the_page_buttons_go_to_the_sequencer_under_it(mixer, push):
+    """They choose the page of the clip the pads still show."""
     mixer.on_button_pressed(B.BUTTON_UPPER_ROW_5)
-    assert (mixer.page, mixer.device.page) == (REVERB_PAGE, 0)
-    assert (lit(push, B.BUTTON_PAGE_LEFT), lit(push, B.BUTTON_PAGE_RIGHT)) == (definitions.BLACK, definitions.WHITE)
-    for _ in range(2):
-        assert mixer.on_button_pressed(B.BUTTON_PAGE_RIGHT) is True
-        assert (mixer.page, mixer.device.page) == (REVERB_PAGE, 1)
-    assert (lit(push, B.BUTTON_PAGE_LEFT), lit(push, B.BUTTON_PAGE_RIGHT)) == (definitions.WHITE, definitions.BLACK)
-    for _ in range(2):
-        mixer.on_button_pressed(B.BUTTON_PAGE_LEFT)
-        assert mixer.device.page == 0
-
-
-@pytest.mark.parametrize("slot", [SYNTH_PAGE, FADER_PAGE, COMP_PAGE, DRIVE_PAGE])
-def test_page_buttons_are_dark_and_stay_on_a_slot_with_one_page(mixer, push, slot):
-    mixer.set_page(slot)
+    push.buttons.set_button_color.reset_mock()
     for button in (B.BUTTON_PAGE_LEFT, B.BUTTON_PAGE_RIGHT):
-        assert lit(push, button) == definitions.BLACK
-        assert mixer.on_button_pressed(button) is True
-        assert mixer.page == slot and (mixer.device is None or mixer.device.page == 0)
+        assert mixer.on_button_pressed(button) is None
+        assert (mixer.page, mixer.device.page) == (REVERB_PAGE, 0)
+    mixer.update_buttons()
+    assert not {B.BUTTON_PAGE_LEFT, B.BUTTON_PAGE_RIGHT} & {
+        c.args[0] for c in push.buttons.set_button_color.call_args_list}
 
 
 def test_the_slots_button_again_turns_its_page(mixer):
@@ -136,7 +125,7 @@ def test_the_slots_button_again_turns_its_page(mixer):
     for page in (0, 1, 0):
         mixer.on_button_pressed(B.BUTTON_UPPER_ROW_5)
         assert (mixer.page, mixer.device.page) == (REVERB_PAGE, page)
-    mixer.on_button_pressed(B.BUTTON_PAGE_RIGHT)
+    mixer.on_button_pressed(B.BUTTON_UPPER_ROW_5)
     mixer.on_button_pressed(B.BUTTON_UPPER_ROW_3)
     mixer.on_button_pressed(B.BUTTON_UPPER_ROW_5)                 # back from another slot: its first page
     assert mixer.device.page == 0

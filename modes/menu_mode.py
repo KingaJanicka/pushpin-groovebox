@@ -19,7 +19,6 @@ class MenuMode(PyshaMode):
 
     lower_row_button_names = list(push2_constants.LOWER_ROW_BUTTONS)
 
-    page_n = 0
     selected_menu_item_index = 0
     upper_row_selected = ""
     lower_row_selected = ""
@@ -32,11 +31,6 @@ class MenuMode(PyshaMode):
 
     def should_be_enabled(self):
         return True
-
-    def get_should_show_next_prev(self):
-        show_prev = self.page_n == 1
-        show_next = self.page_n == 0
-        return show_prev, show_next
 
     def activate(self):
         instrument = self.app.osc_mode.get_current_instrument()
@@ -64,10 +58,6 @@ class MenuMode(PyshaMode):
         for button_name in (
             self.upper_row_button_names
             + self.lower_row_button_names
-            + [
-                push2_python.constants.BUTTON_PAGE_LEFT,
-                push2_python.constants.BUTTON_PAGE_RIGHT,
-            ]
         ):
             self.push.buttons.set_button_color(button_name, definitions.BLACK)
 
@@ -213,16 +203,4 @@ class MenuMode(PyshaMode):
             except IndexError:
                 # Do nothing because the button has no assigned tone
                 pass
-            return True
-
-        elif button_name in [
-            push2_python.constants.BUTTON_PAGE_LEFT,
-            push2_python.constants.BUTTON_PAGE_RIGHT,
-        ]:
-            show_prev, show_next = self.get_should_show_next_prev()
-            if button_name == push2_python.constants.BUTTON_PAGE_LEFT and show_prev:
-                self.page_n = 0
-            elif button_name == push2_python.constants.BUTTON_PAGE_RIGHT and show_next:
-                self.page_n = 1
-            self.app.buttons_need_update = True
             return True

@@ -96,15 +96,14 @@ def test_scale_items_count_and_range():
 
 def test_step_items_count_and_range():
     assert len(_STEP_ITEMS) == 64
-    # First chunk: 2/32 .. 32/32 (31 items)
-    assert _STEP_ITEMS[0]["label"] == "2/32"
+    # 2 to 64, whose positions saved files use
+    assert _STEP_ITEMS[0]["label"] == "2"
     assert _STEP_ITEMS[0]["onselect"]["value"] == 2
-    assert _STEP_ITEMS[30]["label"] == "32/32"
+    assert _STEP_ITEMS[30]["label"] == "32"
     assert _STEP_ITEMS[30]["onselect"]["value"] == 32
-    # Second chunk: 1+1/32 .. 1+32/32 (32 items)
-    assert _STEP_ITEMS[31]["label"] == "1+1/32"
+    assert _STEP_ITEMS[31]["label"] == "33"
     assert _STEP_ITEMS[31]["onselect"]["value"] == 33
-    assert _STEP_ITEMS[62]["label"] == "1+32/32"
+    assert _STEP_ITEMS[62]["label"] == "64"
     assert _STEP_ITEMS[62]["onselect"]["value"] == 64
     # Last: INF (never reset), after the others so saved positions still match
     assert _STEP_ITEMS[-1]["label"] == "INF"
@@ -127,14 +126,14 @@ def test_make_track_controls_default_values():
     controls = _make_track_controls(color_func)
     assert isinstance(controls[0], OSCControl), "index 0 should be Gate Len"
     assert isinstance(controls[1], ControlSpacer)
-    assert isinstance(controls[2], ControlSpacer)
+    assert isinstance(controls[2], OSCControlMenu), "index 2 should be Pages"
     assert isinstance(controls[3], OSCControlMenu), "index 3 should be Seq Time Scale"
     assert isinstance(controls[4], OSCControlMenu), "index 4 should be Seq Steps"
     assert isinstance(controls[5], OSCControlMenu), "index 5 should be Main Reset"
     assert isinstance(controls[6], OSCControlMenu), "index 6 should be Main Time Scale"
     assert isinstance(controls[7], OSCControlMenu), "index 7 should be Main Steps"
     assert controls[0].value == 0.5
-    assert [c.label for c in controls[3:]] == ["4/32", "INF", "On", "4/32", "INF"]
+    assert [c.label for c in controls[2:]] == ["1", "4/32", "INF", "On", "4/32", "INF"]
 
 
 def test_shipped_scale_page_is_the_default_on_every_track(app, mocker):
@@ -167,6 +166,7 @@ def test_shipped_scale_page_is_the_default_on_every_track(app, mocker):
 def test_make_track_controls_menu_labels():
     color_func = MagicMock(return_value="cyan")
     controls = _make_track_controls(color_func)
+    assert controls[2].menu_label == "Pages"
     assert controls[3].menu_label == "Seq Time Scale"
     assert controls[4].menu_label == "Seq Steps"
     assert controls[5].menu_label == "Main Reset"

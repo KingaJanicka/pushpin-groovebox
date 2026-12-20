@@ -35,7 +35,7 @@ def metro(app, mocker):
     mode = MetroSequencerMode(app, settings=None, send_osc_func=app.send_osc)
     mode.current = "INST1"
     mode.get_current_instrument_short_name_helper = lambda: mode.current
-    mode.instrument_sequencers = {"INST1": MagicMock(), "INST2": MagicMock()}
+    mode.instrument_sequencers = {"INST1": MagicMock(pages=1), "INST2": MagicMock(pages=1)}
     mode.selected_track = PITCH
     mode.button_tie_pressed = False
     mode.button_gate_stack = False

@@ -29,12 +29,16 @@ def has_locks(text):
     """Whether a clip (its file's text, or None) has any parameter lock."""
     if text is None:
         return False
-    return any(value is not None for step in json.loads(text)["locks"] for device in step for value in device)
+    state = json.loads(text)
+    return (any(value is not None for step in state["locks"] for device in step for value in device)
+            or any(page["locks"] for page in state.get("more_pages", ())))
 
 
 def without_locks(text):
     state = json.loads(text)
     state["locks"] = [[[None] * len(device) for device in step] for step in state["locks"]]
+    for page in state.get("more_pages", ()):
+        page["locks"] = []
     return json.dumps(state)
 
 

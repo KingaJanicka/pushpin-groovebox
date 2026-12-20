@@ -70,7 +70,7 @@ def test_round_trip_keeps_every_track_including_velocity(app):
     other = make_seq(app)
     other.load_state(clip=3)
     assert other.get_state() == seq.get_state()
-    assert other.velocity == [v % 8 for v in range(64)]
+    assert other.velocity[:64] == [v % 8 for v in range(64)]
 
 
 def test_loading_a_clip_replaces_the_previous_clips_velocity(app):
@@ -81,7 +81,7 @@ def test_loading_a_clip_replaces_the_previous_clips_velocity(app):
     seq.save_state(clip=2)
 
     seq.load_state(clip=1)
-    assert seq.velocity == [5] * 64
+    assert seq.velocity[:64] == [5] * 64
 
 
 def test_clip_without_file_loads_the_init_state(app):
@@ -89,7 +89,7 @@ def test_clip_without_file_loads_the_init_state(app):
     seq.velocity = [6] * 64
     seq.load_state(clip=7)
     assert seq.get_state() == empty_state()
-    assert seq.velocity == [False] * 64
+    assert seq.velocity[:64] == [False] * 64
 
 
 def test_shipped_init_state_has_every_stage_on():
@@ -108,7 +108,7 @@ def test_loading_a_clip_with_a_blank_first_step_turns_it_on(app, in_tmp_dir):
     with open(in_tmp_dir / seq.get_state_filename(2), "w") as f:
         json.dump(clip, f)
     seq.load_state(clip=2)
-    assert seq.gate == [True] + [False] * 7 + [True] + [False] * 55
+    assert seq.gate[:64] == [True] + [False] * 7 + [True] + [False] * 55
 
 
 def test_loading_a_clip_keeps_a_first_step_set_off_or_tied(app):
@@ -164,7 +164,7 @@ def test_delete_removes_the_file_and_empties_the_sequence(app, in_tmp_dir):
 
     seq.delete_state(clip=2)
     assert not (in_tmp_dir / seq.get_state_filename(2)).exists()
-    assert seq.gate == empty_state()["gate"]
+    assert seq.gate[:64] == empty_state()["gate"]
     seq.save_state(clip=2)            # switching away doesn't bring it back
     assert not (in_tmp_dir / seq.get_state_filename(2)).exists()
 
@@ -233,7 +233,7 @@ def test_track_missing_from_file_keeps_defaults_and_others_still_load(metro, in_
     metro.load_scale_state()
 
     assert scale_values(metro.instrument_scale_edit_controls["INST2"]) == [
-        0.75, None, None, 3, 63, 1, 6, 20]
+        0.75, None, 0, 3, 255, 1, 6, 20]
     assert scale_values(metro.instrument_scale_edit_controls["INST1"]) == scale_values(
         _make_track_controls(lambda: "cyan"))
 
@@ -243,7 +243,7 @@ def test_old_file_with_values_in_spacer_slots_still_loads(metro, in_tmp_dir):
         json.dump({"INST1": [0.3, 2, 2, 1.8, 3.1, 6.2, 3.1, 6.2]}, f)
     metro.load_scale_state()
     controls = metro.instrument_scale_edit_controls["INST1"]
-    assert scale_values(controls) == [0.3, None, None, 3, 63, 1, 3.1, 6.2]
+    assert scale_values(controls) == [0.3, None, 0, 3, 255, 1, 3.1, 6.2]
     assert not hasattr(controls[1], "value")
 
 

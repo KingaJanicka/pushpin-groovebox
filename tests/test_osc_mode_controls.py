@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 import pytest
 import push2_python.constants as P
 
+from modes.osc_device import page_after
 from modes.osc_mode import OSCMode
 from user_interface.recording_context import RecordingContext
 
@@ -68,13 +69,23 @@ def test_a_button_past_the_pages_devices_does_nothing(mode):
     assert mode.current_device_index_and_page == [0, 0]
 
 
-def test_page_left_and_right(mode, track):
-    mode.on_button_pressed(P.BUTTON_PAGE_RIGHT)
-    assert mode.current_device_index_and_page[1] == 1
-    mode.on_button_pressed(P.BUTTON_PAGE_RIGHT)               # no third page
-    assert mode.current_device_index_and_page[1] == 1
-    mode.on_button_pressed(P.BUTTON_PAGE_LEFT)
-    assert mode.current_device_index_and_page[1] == 0
+def test_the_page_buttons_leave_the_devices_page(mode, track):
+    """They choose the sequencer's page (MetroSequencerMode)."""
+    for button in (P.BUTTON_PAGE_RIGHT, P.BUTTON_PAGE_LEFT):
+        assert mode.on_button_pressed(button) is None
+        assert mode.current_device_index_and_page == [0, 0]
+
+
+def test_the_devices_button_reaches_every_page():
+    """Forward and round: back if it could, else on, never got to a third."""
+    device = MagicMock()
+    device.get_next_prev_pages.side_effect = lambda: (device.page > 0, device.page < 2)
+    seen = []
+    device.page = 0
+    for _ in range(4):
+        device.page = page_after(device, device.page)
+        seen.append(device.page)
+    assert seen == [1, 2, 0, 1]
 
 
 def test_a_lower_button_goes_back_to_page_0(mode, track):
