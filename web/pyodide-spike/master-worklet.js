@@ -1,6 +1,7 @@
 // Pushpin's master bus on the audio thread: the chain master_bus.py runs on the Pi
-// (Airwindows Pressure5 -> Inflamer, as LV2 in PipeWire), ported to
-// JavaScript from the airwindows-lv2 C sources (github.com/hannesbraun/airwindows-lv2).
+// (Airwindows Pressure5 -> one of five saturations -> EQ -> ClipOnly2, in
+// PipeWire). The Airwindows plugins are ported to JavaScript from the airwindows-lv2
+// C sources (github.com/hannesbraun/airwindows-lv2); the rest is PipeWire's builtins.
 //
 // Airwindows plugins: Copyright (c) Chris Johnson (airwindows.com), MIT license.
 // LV2 port: Hannes Braun, MIT license. Ported to JavaScript for Pushpin.
@@ -15,7 +16,7 @@
 const bitsGain = (bits) => (bits >= 17 ? 0 : 2 ** -bits);
 const clampBits = (bits) => Math.min(Math.max(bits, -2), 17);
 
-/** ClipOnly2 on one channel (Pressure5's last stage): rounds off what goes past
+/** ClipOnly2 on one channel (Pressure5's last stage, and the bus's): rounds off what goes past
  * 0.955 (about -0.4 dBFS), delaying by one 44.1k sample (spacing samples) to do it. */
 class ClipOnly2Channel {
   constructor(spacing) {
@@ -235,16 +236,161 @@ class Inflamer {
   }
 }
 
+// The other saturations, one channel each. The level into them (the drive) and out
+// of them is set around them (master_bus.py's pre* and drive* nodes).
+
+/** TapeHack: a sine-shaped soft clip. */
+class TapeHack {
+  process(x) {
+    x = Math.min(Math.max(x, -2.305929007734908), 2.305929007734908);
+    const x2 = x * x;
+    let e = x * x2;
+    x -= e / 6;
+    x += (e *= x2) / 69;
+    x -= (e *= x2) / 2530.08;
+    x += (e *= x2) / 224985.6;
+    x -= (e *= x2) / 9979200;
+    return x * 0.9239;
+  }
+}
+
+/** Mackity: an overdriven mixing desk, a hard clip between two lowpass filters. */
+class Mackity {
+  constructor(sr) {
+    const scale = sr / 44100;
+    this.hpA = 0.001860867 / scale;
+    this.hpB = 0.000287496 / scale;
+    this.iirA = this.iirB = 0;
+    const lowpass = (reso) => {
+      const K = Math.tan((Math.PI * 19160) / sr);
+      const norm = 1 / (1 + K / reso + K * K);
+      return { a: K * K * norm, b1: 2 * (K * K - 1) * norm, b2: (1 - K / reso + K * K) * norm, x1: 0, x2: 0, y1: 0, y2: 0 };
+    };
+    this.A = lowpass(0.431684981684982);
+    this.B = lowpass(1.1582298);
+  }
+
+  static filter(f, x) {
+    const y = f.a * (x + 2 * f.x1 + f.x2) - f.b1 * f.y1 - f.b2 * f.y2;
+    f.x2 = f.x1;
+    f.x1 = x;
+    f.y2 = f.y1;
+    f.y1 = y;
+    return y;
+  }
+
+  process(x) {
+    this.iirA = this.iirA * (1 - this.hpA) + x * this.hpA;
+    x = Math.min(Math.max(Mackity.filter(this.A, x - this.iirA), -1), 1);
+    x = Mackity.filter(this.B, x - x ** 5 * 0.1768);
+    this.iirB = this.iirB * (1 - this.hpB) + x * this.hpB;
+    return x - this.iirB;
+  }
+}
+
+/** Drive: a hard clip, then the same cubic shape over and over. */
+class Drive {
+  process(x, { drive }) {
+    x = Math.min(Math.max(x, -1), 1);
+    let left = (drive / 50) ** 2;
+    for (; left > 0.6; left -= 0.6) x = x * (1 - x * x * 0.36) * 1.6;
+    return x * (1 - x * x * left * left) * (1 + left);
+  }
+}
+
+/** Fracture: a sine that folds the wave back on itself. */
+class Fracture {
+  process(x, { fracture }) {
+    const top = fracture * Math.PI;
+    const y = Math.sin(Math.min(Math.abs(x) * top, top));
+    return x > 0 ? y : -y;
+  }
+}
+
+/** EQ: three bands split by simple filters, each turned up through a sine's curve
+ * (so a boost also saturates) or down through a cosine's. Left out: its highpass,
+ * lowpass and output, which the bus doesn't use. One channel. */
+class EQ {
+  constructor(sr) {
+    this.sr = sr;
+    this.x1 = 0;
+    this.triplet = new Float64Array(3);
+    this.high3 = new Float64Array(3);
+    this.low3 = new Float64Array(3);
+    this.high2 = new Float64Array(2);
+    this.low2 = new Float64Array(2);
+    this.high = this.low = 0;
+    this.at = 0;
+    this.flip = 0;
+  }
+
+  static band(x, density) {
+    const out = Math.abs(density);
+    x *= density + 1;
+    let y = Math.min(Math.abs(x) * 1.57079633, 1.57079633);
+    y = density > 0 ? Math.sin(y) : 1 - Math.cos(y);
+    return x * (1 - out) + (x > 0 ? y : -y) * out;
+  }
+
+  process(x, n, p) {
+    if (p.treble === 0 && p.mid === 0 && p.bass === 0) return;
+    const density = (db) => 10 ** (db / 40) - 1;
+    const treble = density(p.treble);
+    const mid = density(p.mid);
+    const bass = density(p.bass);
+    const a = (p.trebFrq * 1000) / this.sr;
+    const b = (p.bassFrq * 10) / this.sr;
+    for (let i = 0; i < n; i++) {
+      const input = x[i];
+      const k = this.at;
+      const step = this.x1 - input;
+      this.x1 = input;
+      this.triplet[k] += step;
+      this.triplet[(k + 2) % 3] -= step;
+      const extra = this.triplet[k] * -treble;
+      for (let j = 0; j < 3; j++) this.triplet[j] /= 2;
+      this.high3[k] += (input - this.high3[k]) * a;
+      this.low3[k] += (input - this.low3[k]) * b;
+      let high = input - this.high3[k] + extra;
+      const f = this.flip;
+      this.high2[f] += (high - this.high2[f]) * a;
+      high -= this.high2[f];
+      this.low2[f] += (this.low3[k] - this.low2[f]) * b;
+      this.high += (high - this.high) * a;
+      high -= this.high;
+      this.low += (this.low2[f] - this.low) * b;
+      x[i] = EQ.band(input - this.low - high, mid) + EQ.band(high, treble) + EQ.band(this.low, bass);
+      this.at = (k + 1) % 3;
+      this.flip = 1 - f;
+    }
+  }
+}
+
+const SHAPERS = { tape: TapeHack, desk: Mackity, crunch: Drive, fold: Fracture };
+
 class MasterProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.nodes = { comp: new Pressure5(sampleRate), sat: new Inflamer() };
+    const spacing = Math.min(Math.max(Math.floor(sampleRate / 44100), 1), 16);
+    this.comp = new Pressure5(sampleRate);
+    this.sat = new Inflamer();
+    this.shapers = Object.entries(SHAPERS).map(([name, Shaper]) => ({ name, at: [new Shaper(sampleRate), new Shaper(sampleRate)] }));
+    // PipeWire's builtins are mono, so one a channel; both get the same settings,
+    // which are kept here under their left one's name
+    this.eqs = [new EQ(sampleRate), new EQ(sampleRate)];
+    this.clips = [new ClipOnly2Channel(spacing), new ClipOnly2Channel(spacing)];
+    this.params = {
+      comp: this.comp.p, sat: this.sat.p, crunch: { drive: 50 }, fold: { fracture: 2.5 }, preL: { Mult: 1 },
+      driveL: { "Gain 1": 1, "Gain 2": 0, "Gain 3": 0, "Gain 4": 0, "Gain 5": 0, "Gain 6": 0 },
+      eq: { bass: 0, mid: 0, treble: 0, bassFrq: 281.2, trebFrq: 3.4 },
+    };
+    this.satOut = [new Float32Array(128), new Float32Array(128)];
     this.port.onmessage = ({ data }) => {
       if (data.type !== "params") return;
       for (const [name, value] of Object.entries(data.params)) {
         const [node, symbol] = name.split(":");
-        const params = this.nodes[node]?.p;
-        if (params && symbol in params) params[symbol] = Math.min(Math.max(Number(value), 0), 1);
+        const params = this.params[node];
+        if (params && symbol in params && Number.isFinite(Number(value))) params[symbol] = Number(value);
       }
     };
   }
@@ -260,8 +406,29 @@ class MasterProcessor extends AudioWorkletProcessor {
       L.set(input[0]);
       R.set(input[1] || input[0]);
     }
-    this.nodes.comp.process(L, R, n);
-    this.nodes.sat.process(L, R, n);
+    this.comp.process(L, R, n);
+
+    // Every saturation beside the dry signal, as driveL / driveR mix them
+    const mix = this.params.driveL;
+    if (this.satOut[0].length !== n) this.satOut = [new Float32Array(n), new Float32Array(n)];
+    const inflate = mix["Gain 2"];
+    if (inflate !== 0) {
+      this.satOut[0].set(L);
+      this.satOut[1].set(R);
+      this.sat.process(this.satOut[0], this.satOut[1], n);
+    }
+    const on = this.shapers.map(({ name, at }, i) => ({ at, p: this.params[name], gain: mix[`Gain ${i + 3}`] })).filter((s) => s.gain !== 0);
+    const pre = this.params.preL.Mult;
+    [L, R].forEach((x, channel) => {
+      for (let i = 0; i < n; i++) {
+        let y = x[i] * mix["Gain 1"];
+        if (inflate !== 0) y += this.satOut[channel][i] * inflate;
+        for (const s of on) y += s.at[channel].process(x[i] * pre, s.p) * s.gain;
+        x[i] = y;
+      }
+      this.eqs[channel].process(x, n, this.params.eq);
+      for (let i = 0; i < n; i++) x[i] = this.clips[channel].process(x[i]);
+    });
     return true;
   }
 }

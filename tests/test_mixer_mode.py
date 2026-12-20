@@ -14,7 +14,7 @@ from modes.main_controls_mode import MainControlsMode
 from master_bus import COMP_PARAMS, DRIVE_PARAMS, MasterBus
 from m2k_reverb import M2KReverb
 from modes.mixer_mode import (
-    COMP_PAGE, DRIVE_PAGE, FADER_PAGE, REVERB_PAGE, SYNTH_PAGE, MixerMode, fader_db_text)
+    COMP_PAGE, DRIVE_PAGE, EQ_PAGE, FADER_PAGE, REVERB_PAGE, SYNTH_PAGE, MixerMode, fader_db_text)
 from user_interface.recording_context import RecordingContext
 
 ENCODERS = [getattr(B, f"ENCODER_TRACK{i}_ENCODER") for i in range(1, 9)]
@@ -110,7 +110,7 @@ def lit(push, button):
 
 def test_the_page_buttons_go_to_the_sequencer_under_it(mixer, push):
     """They choose the page of the clip the pads still show."""
-    mixer.on_button_pressed(B.BUTTON_UPPER_ROW_5)
+    mixer.on_button_pressed(B.BUTTON_UPPER_ROW_6)
     push.buttons.set_button_color.reset_mock()
     for button in (B.BUTTON_PAGE_LEFT, B.BUTTON_PAGE_RIGHT):
         assert mixer.on_button_pressed(button) is None
@@ -123,11 +123,11 @@ def test_the_page_buttons_go_to_the_sequencer_under_it(mixer, push):
 def test_the_slots_button_again_turns_its_page(mixer):
     """As a synth's device button does."""
     for page in (0, 1, 0):
-        mixer.on_button_pressed(B.BUTTON_UPPER_ROW_5)
+        mixer.on_button_pressed(B.BUTTON_UPPER_ROW_6)
         assert (mixer.page, mixer.device.page) == (REVERB_PAGE, page)
-    mixer.on_button_pressed(B.BUTTON_UPPER_ROW_5)
+    mixer.on_button_pressed(B.BUTTON_UPPER_ROW_6)
     mixer.on_button_pressed(B.BUTTON_UPPER_ROW_3)
-    mixer.on_button_pressed(B.BUTTON_UPPER_ROW_5)                 # back from another slot: its first page
+    mixer.on_button_pressed(B.BUTTON_UPPER_ROW_6)                 # back from another slot: its first page
     assert mixer.device.page == 0
 
 
@@ -146,7 +146,7 @@ def test_upper_row_buttons_1_and_2_pick_the_slot_as_on_a_device_page(mixer, app)
 
 
 def test_the_other_upper_row_buttons_do_nothing_underneath(mixer, app):
-    assert mixer.on_button_pressed(B.BUTTON_UPPER_ROW_6) is True
+    assert mixer.on_button_pressed(B.BUTTON_UPPER_ROW_7) is True
     assert mixer.page == SYNTH_PAGE
 
 
@@ -167,7 +167,7 @@ def test_slot_buttons_are_white_not_the_tracks_colour(mixer, app, push):
     push.buttons.set_button_color.assert_any_call(B.BUTTON_UPPER_ROW_3, definitions.OFF_BTN_COLOR)
     push.buttons.set_button_color.assert_any_call(B.BUTTON_UPPER_ROW_4, definitions.OFF_BTN_COLOR)
     push.buttons.set_button_color.assert_any_call(B.BUTTON_UPPER_ROW_5, definitions.OFF_BTN_COLOR)
-    push.buttons.set_button_color.assert_any_call(B.BUTTON_UPPER_ROW_6, definitions.BLACK)
+    push.buttons.set_button_color.assert_any_call(B.BUTTON_UPPER_ROW_7, definitions.BLACK)
     mixer.set_page(FADER_PAGE)
     push.buttons.set_button_color.assert_any_call(B.BUTTON_UPPER_ROW_2, definitions.WHITE)
 
@@ -478,8 +478,33 @@ def test_master_comp_page_shows_the_compressors_knobs(mixer):
 def test_master_drive_page_shows_the_saturations_knobs(mixer):
     mixer.set_page(DRIVE_PAGE)
     texts = drawn_text(mixer)
-    assert {"Drive", "Curve", "Mix"} <= set(texts)
+    assert {"Type", "Drive", "Curve", "Mix", "Output", "Inflate"} <= set(texts)
     assert "50%" in texts
+
+
+def test_the_type_knob_picks_a_saturation_three_clicks_at_a_time(mixer, app):
+    mixer.set_page(DRIVE_PAGE)
+    picked = []
+    for _ in range(15):
+        mixer.on_encoder_rotated(ENCODERS[0], 1)
+        picked.append(app.master_bus.values["drive_type"])
+    assert sorted(set(picked)) == [0, 1, 2, 3, 4]                   # every one, none skipped
+    assert "Fold" in drawn_text(mixer)
+    for _ in range(20):
+        mixer.on_encoder_rotated(ENCODERS[0], -1)
+    assert app.master_bus.values["drive_type"] == 0
+
+
+def test_master_eq_is_the_fifth_slot(mixer, app):
+    assert mixer.on_button_pressed(B.BUTTON_UPPER_ROW_5) is True
+    assert mixer.page == EQ_PAGE
+    texts = drawn_text(mixer)
+    assert {"Master EQ", "Low", "Mid", "High", "Low Freq", "High Freq", "103 Hz", "1.1 kHz"} <= set(texts)
+    mixer.on_encoder_rotated(ENCODERS[2], -3)                       # high, half a dB a click
+    assert app.master_bus.values["eq_high"] == -1.5
+    assert "-1.5 dB" in drawn_text(mixer)
+    mixer.on_encoder_rotated(ENCODERS[2], 100)
+    assert app.master_bus.values["eq_high"] == 12.0
 
 
 def test_master_page_says_when_the_bus_isnt_running(mixer, app):
@@ -496,7 +521,7 @@ def test_encoder_n_turns_the_master_pages_nth_knob(mixer, app):
     assert mixer.on_encoder_rotated(ENCODERS[0], 4) is True         # pressure, 1% a click
     assert app.master_bus.values["pressure"] == pytest.approx(0.29)
     mixer.set_page(DRIVE_PAGE)
-    mixer.on_encoder_rotated(ENCODERS[2], 10)                       # mix, 1% a click
+    mixer.on_encoder_rotated(ENCODERS[3], 10)                       # mix, 1% a click
     assert app.master_bus.values["drive_mix"] == pytest.approx(0.6)
     # the tracks' levels are left alone
     assert all(not inst.set_global_volume.called for inst in app.instruments.values())

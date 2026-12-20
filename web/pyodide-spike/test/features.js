@@ -145,16 +145,27 @@ def mutes(track):
   });
   await check("Mix: MNM Reverb's two pages, and its knobs", async () => {
     await H.press("mix", 120); expect(has("MixerMode"), "no mixer");
-    await H.press("upper_row_5", 120);
+    await H.press("upper_row_6", 120);
     const reverb = () => H.json("dict(page=p.mixer_mode.device.page, values=p.m2k_reverb.values)");
     const { values: { decay } } = reverb();
     await H.turn("enc_1", 5); expect(reverb().values.decay === decay + 5, `decay ${reverb().values.decay}`);
     await H.turn("enc_1", -5); expect(reverb().values.decay === decay, "decay didn't come back");
-    await H.press("upper_row_5", 120); expect(reverb().page === 1, "no second page");
-    await H.press("upper_row_5", 120); expect(reverb().page === 0, "the slot's button didn't turn the page");
+    await H.press("upper_row_6", 120); expect(reverb().page === 1, "no second page");
+    await H.press("upper_row_6", 120); expect(reverb().page === 0, "the slot's button didn't turn the page");
     await H.press("mix", 120); expect(!has("MixerMode"), "the mixer stayed open");
   });
 
+  await check("Mix: Master Drive's types and Master EQ", async () => {
+    const bus = () => H.json("p.master_bus.values");
+    const was = bus();
+    await H.press("mix", 120); await H.press("upper_row_4", 120);
+    await H.turn("enc_1", 10); expect(bus().drive_type === 3, `type ${bus().drive_type}`);
+    await H.turn("enc_1", -12); expect(bus().drive_type === 0, "not back to Inflate");
+    await H.press("upper_row_5", 120);
+    await H.turn("enc_1", 4); expect(bus().eq_low === was.eq_low + 2, `low ${bus().eq_low}`);
+    await H.turn("enc_1", -4); expect(eq(bus(), { ...was }), "the EQ didn't come back");
+    await H.press("mix", 120);
+  });
   await check("Master encoder: the sound's level reaches the synth", async () => {
     H.take(); await H.turn("enc_master", -3);
     expect(H.take().some((e) => e.k === "midi" && e.b[1] === 98 && e.b[2] === 7), "no level change sent");

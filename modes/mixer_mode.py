@@ -12,24 +12,24 @@ encoders 1-8 turn (for tracks 1-8); that fader is drawn a little bigger:
 * **Post-fader** (slot 2): each track's post-synth fader (``PyshaApp.volumes``, on
   the Pd volume node), the level after that split, shown in dB.
 
-Two more slots turn the master bus (``master_bus.py``), every track summed
-through a compressor and saturation, laid out as a synth's device
+Three more slots turn the master bus (``master_bus.py``), every track summed
+through a compressor, a saturation and an EQ, laid out as a synth's device
 page (encoder N turns the Nth knob):
 
 * **Master Comp** (slot 3): the compressor (Airwindows Pressure5): pressure,
   speed, mewiness, pawclaw, output, mix.
-* **Master Drive** (slot 4): the saturation (Airwindows Inflamer): drive,
-  curve, mix.
+* **Master Drive** (slot 4): the saturation: its type, drive, curve, mix, output.
+* **Master EQ** (slot 5): low, mid, high, and where they meet.
 
 The bus keeps its settings itself (``MasterBus.save`` on exit). If it isn't
 running its pages say so; the knobs still change its settings, for the next
 start.
 
-* **MNM Reverb** (slot 5): the Monomachine tracks' shared reverb
+* **MNM Reverb** (slot 6): the Monomachine tracks' shared reverb
   (``m2k_reverb.py``), two pages: decay, damping, size, pre-delay, low cut,
   modulation, shimmer, return; then width, duck, crunch, freeze.
 
-Slots 3 to 5 are devices (``OSCDevice``), as a synth's are: the same knobs, pages,
+Slots 3 to 6 are devices (``OSCDevice``), as a synth's are: the same knobs, pages,
 other page previewed along the bottom, and the slot's
 button pressed again to turn the page. Left / Right switch between rows of slots there; the mixer has
 one row, so here they're dark and do nothing. MIX closes the mixer, and so does a button that opens another mode (NOTE, SESSION,
@@ -62,8 +62,8 @@ RIGHT = push2_python.constants.BUTTON_RIGHT
 
 TRACK_ENCODERS = list(push2_constants.TRACK_ENCODERS)
 
-# Above the display: the slot buttons. The first five pick Synth, Post-fader,
-# Master Comp, Master Drive and MNM Reverb; the rest do nothing (the device page underneath mustn't change while hidden)
+# Above the display: the slot buttons. The first six pick Synth, Post-fader,
+# Master Comp, Master Drive, Master EQ and MNM Reverb; the rest do nothing (the device page underneath mustn't change while hidden)
 UPPER_ROW = list(push2_constants.UPPER_ROW_BUTTONS)
 
 # Buttons that open another mode: they close the mixer, then do their own job
@@ -83,8 +83,9 @@ SYNTH_PAGE = 0
 FADER_PAGE = 1
 COMP_PAGE = 2
 DRIVE_PAGE = 3
-REVERB_PAGE = 4
-PAGE_NAMES = ["Synth", "Post-fader", "Master Comp", "Master Drive", "MNM Reverb"]
+EQ_PAGE = 4
+REVERB_PAGE = 5
+PAGE_NAMES = ["Synth", "Post-fader", "Master Comp", "Master Drive", "Master EQ", "MNM Reverb"]
 LAST_PAGE = len(PAGE_NAMES) - 1
 # Where a master page says the bus isn't running
 NOT_RUNNING_Y = 100
@@ -279,6 +280,7 @@ class MixerMode(definitions.PyshaMode):
             DRIVE_PAGE: MixDevice(master_bus.DRIVE_DEVICE, *bus),
             REVERB_PAGE: MixDevice(m2k_reverb.DEVICE, self.app, lambda: self.app.m2k_reverb, turn_reverb,
                                    "The Monomachine engine isn't running"),
+            EQ_PAGE: MixDevice(master_bus.EQ_DEVICE, *bus),
         }
 
     def get_settings_to_save(self) -> dict[str, Any]:

@@ -145,6 +145,12 @@
         tracks 1&ndash;8. That fader is drawn bigger. The synth volume is set before a track feeds another track's Audio
         In, so it also changes what that track receives. The post-fader volume comes after, so it only changes the
         track's own output. Press <kbd>Mix</kbd> again to close it.</p>
+      <p>The other slots hold effects. <em>Master Comp</em>, <em>Master Drive</em> and <em>Master EQ</em> work on the
+        whole mix, in that order. Master Drive has five types of saturation, gentlest first: <em>Inflate</em>,
+        <em>Tape</em>, <em>Desk</em>, <em>Crunch</em> and <em>Fold</em>. <em>Drive</em> pushes it harder and <em>Mix</em>
+        blends the clean sound back in. On all but Inflate the loudness is evened out, so more drive means more dirt,
+        not just more volume. Master EQ has <em>Low</em>, <em>Mid</em> and <em>High</em>, and the two frequencies where
+        they meet. <em>MNM Reverb</em> is the Monomachine tracks' own reverb.</p>
 
       <h3 id="play">Playing live</h3>
       <p><kbd>Layout</kbd> turns the pads into a keyboard, and <kbd>Note</kbd> goes back to the sequencer. The keyboard is laid out in fourths,
@@ -414,7 +420,7 @@ python -m pytest --cov --cov-report=term-missing</code></pre>
   </footer>
 
   <script src="assets/push-drawing.js?v=3" defer></script>
-  <script src="assets/manual.js?v=37" defer></script>
+  <script src="assets/manual.js?v=39" defer></script>
 </body>
 
 </html>

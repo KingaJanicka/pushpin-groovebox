@@ -178,7 +178,7 @@ else
 fi
 
 echo "Installing the master bus plugins (Airwindows, LV2)"
-# master_bus.py runs two of these (Pressure5 and Inflamer) in PipeWire's
+# master_bus.py runs some of these (a compressor, saturations, an EQ) in PipeWire's
 # filter-chain. Without them the mixer says "Master bus not running" and the
 # tracks go straight to the hardware.
 AIRWINDOWS_VERSION="v34.0"

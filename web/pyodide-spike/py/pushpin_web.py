@@ -320,7 +320,7 @@ class PageMasterBus(master_bus_module.MasterBus):
 
     def send_all(self) -> None:
         """Every knob's value, for the page's chain to start from."""
-        send_to_page({p.control: self.values[p.key] for p in master_bus_module.PARAMS})
+        send_to_page(master_bus_module.chain_controls(self.values))
 
 
 def send_to_page(controls: dict[str, float]) -> None:

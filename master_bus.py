@@ -1,22 +1,29 @@
 """The master bus: every track's post-fader output, summed, then run through
-two Airwindows plugins before the hardware output:
+a compressor, a saturation and an EQ before the hardware output:
 
-    Pressure5 (compressor) -> Inflamer (saturation)
+    Pressure5 (compressor) -> one of five saturations -> EQ -> ClipOnly2
 
 * Pressure5 is Airwindows' vari-mu style bus compressor. It has no threshold:
   Pressure sets how hard it works (and makes up the gain), Speed how fast,
   Mewiness and PawClaw the character of its movement. It ends in its own
   clipper (Airwindows ClipOnly2), which rounds off anything that would go
   over 0 dBFS.
-* Inflamer is a take on the Oxford Inflator's waveshapers: a lift that makes
-  the mix sound fuller and louder, in the spirit of an "enhance" circuit.
+* The saturation (DRIVE_TYPES) is one of five Airwindows plugins. They all run,
+  side by side, and a mixer after them lets the chosen one through, next to
+  the dry signal: a filter-chain's plugins can't be swapped while it plays.
+  Inflamer (a take on the Oxford Inflator) has a drive of its own; the others
+  are driven by the level they're fed, and what that adds in loudness is taken
+  off again (``loudness``).
+* EQ is Airwindows' own: three bands, and where the outer two start. It's
+  bypassed with every band at 0; a band turned up is saturated a little too.
+* ClipOnly2 again after it, so a boost is rounded off as well.
 
-Both are MIT-licensed. On the Pi they're the LV2 port
+The plugins are MIT-licensed. On the Pi they're the LV2 port
 (github.com/hannesbraun/airwindows-lv2) hosted by PipeWire's own filter-chain
 module, in a process of its own (``pipewire -c <generated conf>``). Its input is
 a node called ``pushpin_master`` and its output ``pushpin_master_out``; pushpin
 makes both ends' links itself, as it does for every other node. The browser
-demo runs a JavaScript port of the same two (web/pyodide-spike/master-worklet.js)
+demo runs a JavaScript port of the same chain (web/pyodide-spike/master-worklet.js)
 and gives the bus a ``send`` of its own.
 
 If the chain doesn't come up (the plugins or PipeWire's LV2 support missing),
@@ -50,63 +57,142 @@ class Plugin:
     outputs: tuple[str, str] = ("outL", "outR")
 
 
-# Input to output
-CHAIN = (
-    Plugin("comp", AIRWINDOWS_URI.format("pressure5")),
-    Plugin("sat", AIRWINDOWS_URI.format("inflamer")),
+COMP = Plugin("comp", AIRWINDOWS_URI.format("pressure5"))
+EQ = Plugin("eq", AIRWINDOWS_URI.format("eq"))
+CLIP = Plugin("clip", AIRWINDOWS_URI.format("cliponly2"))
+
+
+@dataclass(frozen=True)
+class DriveType:
+    label: str                      # shown on the Push
+    plugin: Plugin
+    # The level into it at Drive 0 and 1, in dB (None: it has a drive of its own)
+    feed_db: tuple[float, float] | None = None
+    # How much louder it makes a mix, in dB, at Drive 0, 25, 50, 75 and 100 %:
+    # at Curve 0, 50 and 100 % (one row: it has no curve). Measured on a kick, a
+    # bass, a chord and hats at -14 and -20 dBFS RMS.
+    louder_db: tuple[tuple[float, ...], ...] = ((0.0,) * 5,)
+
+
+# Gentlest first. The order is what master-bus.json's drive_type counts
+DRIVE_TYPES = (
+    DriveType("Inflate", Plugin("sat", AIRWINDOWS_URI.format("inflamer"))),
+    DriveType("Tape", Plugin("tape", AIRWINDOWS_URI.format("tapehack")), (0.0, 36.0),
+              ((0.0, 7.5, 13.4, 16.0, 16.9),)),
+    DriveType("Desk", Plugin("desk", AIRWINDOWS_URI.format("mackity")), (0.0, 36.0),
+              ((0.0, 8.0, 13.0, 14.8, 15.3),)),
+    DriveType("Crunch", Plugin("crunch", AIRWINDOWS_URI.format("drive")), (0.0, 36.0),
+              ((0.0, 8.6, 14.3, 16.4, 17.0), (6.5, 13.3, 17.0, 18.2, 18.7), (17.3, 18.4, 18.7, 18.8, 18.8))),
+    DriveType("Fold", Plugin("fold", AIRWINDOWS_URI.format("fracture")), (-18.0, 6.0),
+              ((-4.6, 1.3, 6.8, 11.2, 13.7), (-0.2, 5.5, 10.3, 13.3, 14.3), (2.5, 7.9, 12.0, 13.9, 14.4))),
 )
+PLUGINS = (COMP, *(t.plugin for t in DRIVE_TYPES), EQ, CLIP)
+# PipeWire's builtins are mono: one a channel, named with its letter after
+SIDES = ("L", "R")
 CAPTURE_NODE = "pushpin_master"        # the chain's input side
 PLAYBACK_NODE = "pushpin_master_out"   # and its output side
 CHANNELS = ("FL", "FR")
 
-# One encoder click: every knob runs 0..1
-STEP = 0.01
+# One encoder click
+STEP = 0.01             # a 0..1 knob
+EQ_DB = 12.0            # an EQ band's most, up and down
+EQ_STEP = 0.5
+# Where the EQ's low band ends and its high band starts: what the plugin's bassFrq
+# (Hz) and trebFrq (kHz) are set to, and where a boost is down to half there (Hz,
+# measured), which is what the Push shows. The knob runs over the first evenly in pitch.
+EQ_FREQS = {
+    "low": ((108.0, 40), (200.0, 73), (281.0, 104), (500.0, 194), (900.0, 379), (1600.0, 798)),
+    "high": ((1.0, 289), (2.0, 609), (3.4, 1055), (6.0, 1975), (10.0, 3558), (16.0, 5924)),
+}
+TYPE_STEP = 1 / 3       # (three clicks a type)
 
 
 @dataclass(frozen=True)
 class MasterParam:
     key: str            # name in master-bus.json
     label: str          # shown on the Push
-    control: str        # filter-chain control: "<node>:<LV2 port symbol>"
-    default: float      # all run 0..1
-    unit: str = "%"     # "%", or "gain": Pressure5's Output, (2 x value)^2, shown in dB
+    default: float
+    # "%", "gain" (Pressure5's Output: (2 x value)^2, shown in dB), both 0..1,
+    # "dB" (-EQ_DB..EQ_DB), "low" or "high" (0..1 over EQ_FREQS), or "type" (an
+    # index into DRIVE_TYPES)
+    unit: str = "%"
+
+    @property
+    def range(self) -> tuple[float, float]:
+        return {"dB": (-EQ_DB, EQ_DB), "type": (0.0, len(DRIVE_TYPES) - 1.0)}.get(self.unit, (0.0, 1.0))
 
     def knob(self) -> dict[str, Any]:
         """Its knob, as a device definition's control."""
-        return {"$type": "control-range", "label": self.label, "address": f"/{self.key}", "min": 0.0, "max": 1.0,
-                "step": STEP, "value_table": [self.text(i * STEP) for i in range(round(1 / STEP) + 1)]}
+        address = f"/{self.key}"
+        if self.unit == "type":
+            return {"$type": "control-menu", "menu_label": self.label, "step": TYPE_STEP, "items": [
+                {"$type": "menu-item", "label": t.label, "onselect": {"$type": "message", "address": address, "value": i}}
+                for i, t in enumerate(DRIVE_TYPES)]}
+        low, high = self.range
+        step = EQ_STEP if self.unit == "dB" else STEP
+        return {"$type": "control-range", "label": self.label, "address": address, "min": low, "max": high,
+                "bipolar": self.unit == "dB",
+                "step": step, "value_table": [self.text(low + i * step) for i in range(round((high - low) / step) + 1)]}
 
     def clamp(self, value: float) -> float:
-        return min(max(float(value), 0.0), 1.0)
+        low, high = self.range
+        value = min(max(float(value), low), high)
+        return float(round(value)) if self.unit == "type" else value
+
+    def frequency(self, value: float) -> tuple[float, float]:
+        """(what the plugin is set to, the Hz shown) with an EQ_FREQS knob at ``value``."""
+        points = EQ_FREQS[self.unit]
+        setting = points[0][0] * (points[-1][0] / points[0][0]) ** value
+        for (x0, y0), (x1, y1) in zip(points, points[1:]):
+            if setting <= x1:
+                break
+        return setting, y0 * (y1 / y0) ** (math.log(setting / x0) / math.log(x1 / x0))
 
     def text(self, value: float) -> str:
+        if self.unit == "type":
+            return DRIVE_TYPES[int(value)].label
+        if self.unit in EQ_FREQS:
+            hz = self.frequency(value)[1]
+            return f"{hz / 1000:.1f} kHz" if hz >= 1000 else f"{hz:.0f} Hz"
+        if self.unit == "dB":
+            return "0.0 dB" if abs(value) < 0.05 else f"{value:+.1f} dB"
         if self.unit == "gain":
             if value <= 0.0:
                 return "-inf dB"
-            db = 40.0 * math.log10(2.0 * value)
-            return "0.0 dB" if abs(db) < 0.05 else f"{db:+.1f} dB"
+            return f"{40.0 * math.log10(2.0 * value):+.1f} dB" if abs(value - 0.5) > 1e-3 else "0.0 dB"
         return f"{round(value * 100)}%"
 
 
 # The "Master Comp" page: Pressure5 (its LV2 defaults, but some pressure)
 COMP_PARAMS = (
-    MasterParam("pressure", "Pressure", "comp:pressure", 0.25),
-    MasterParam("speed", "Speed", "comp:speed", 0.25),
-    MasterParam("mewiness", "Mewiness", "comp:mewiness", 1.0),
-    MasterParam("pawclaw", "PawClaw", "comp:pawclaw", 0.5),
-    MasterParam("comp_output", "Output", "comp:output", 0.5, "gain"),
-    MasterParam("comp_mix", "Mix", "comp:drywet", 1.0),
+    MasterParam("pressure", "Pressure", 0.25),
+    MasterParam("speed", "Speed", 0.25),
+    MasterParam("mewiness", "Mewiness", 1.0),
+    MasterParam("pawclaw", "PawClaw", 0.5),
+    MasterParam("comp_output", "Output", 0.5, "gain"),
+    MasterParam("comp_mix", "Mix", 1.0),
 )
-# The "Master Drive" page: Inflamer
+# The "Master Drive" page: the saturation
 DRIVE_PARAMS = (
-    MasterParam("drive", "Drive", "sat:drive", 0.5),
-    MasterParam("curve", "Curve", "sat:curve", 0.5),
-    MasterParam("drive_mix", "Mix", "sat:effect", 0.5),
+    MasterParam("drive_type", "Type", 0.0, "type"),
+    MasterParam("drive", "Drive", 0.5),
+    MasterParam("curve", "Curve", 0.5),
+    MasterParam("drive_mix", "Mix", 0.5),
+    MasterParam("drive_output", "Output", 0.5, "gain"),
 )
-PARAMS = COMP_PARAMS + DRIVE_PARAMS
-# The mixer's Master Comp and Master Drive, as a synth's devices are defined
+# The "Master EQ" page
+EQ_PARAMS = (
+    MasterParam("eq_low", "Low", 0.0, "dB"),
+    MasterParam("eq_mid", "Mid", 0.0, "dB"),
+    MasterParam("eq_high", "High", 0.0, "dB"),
+    MasterParam("eq_low_freq", "Low Freq", 0.35, "low"),        # (the plugin's defaults, nearly)
+    MasterParam("eq_high_freq", "High Freq", 0.44, "high"),
+)
+PARAMS = COMP_PARAMS + DRIVE_PARAMS + EQ_PARAMS
+# The mixer's Master Comp, Master Drive and Master EQ, as a synth's devices are defined
 COMP_DEVICE = {"name": "Master Comp", "controls": [p.knob() for p in COMP_PARAMS]}
 DRIVE_DEVICE = {"name": "Master Drive", "controls": [p.knob() for p in DRIVE_PARAMS]}
+EQ_DEVICE = {"name": "Master EQ", "controls": [p.knob() for p in EQ_PARAMS]}
 PARAMS_BY_KEY = {p.key: p for p in PARAMS}
 
 
@@ -116,29 +202,95 @@ def state_dir() -> str:
     return os.path.dirname(child_log_dir())
 
 
+def db_to_gain(db: float) -> float:
+    return 10.0 ** (db / 20.0)
+
+
+def _between(points: Any, at: float) -> float:
+    """``points``, evenly spaced over 0..1, read ``at`` (a straight line between two)."""
+    place = at * (len(points) - 1)
+    i = min(int(place), max(len(points) - 2, 0))
+    return points[i] if len(points) == 1 else points[i] + (points[i + 1] - points[i]) * (place - i)
+
+
+def loudness(drive_type: DriveType, drive: float, curve: float) -> float:
+    """How much louder the saturation makes a mix, in dB."""
+    return _between([_between(row, drive) for row in drive_type.louder_db], curve)
+
+
+def chain_controls(values: dict[str, float]) -> dict[str, float]:
+    """What every filter-chain control ("<node>:<port symbol>") is set to for the
+    knobs' ``values``."""
+    drive, curve, wet = values["drive"], values["curve"], values["drive_mix"]
+    chosen = int(values["drive_type"])
+    drive_type = DRIVE_TYPES[chosen]
+    output = (2.0 * values["drive_output"]) ** 2
+    feed = 1.0
+    if drive_type.feed_db is not None:
+        low, high = drive_type.feed_db
+        feed = db_to_gain(low + (high - low) * drive)
+    controls = {
+        "comp:pressure": values["pressure"],
+        "comp:speed": values["speed"],
+        "comp:mewiness": values["mewiness"],
+        "comp:pawclaw": values["pawclaw"],
+        "comp:output": values["comp_output"],
+        "comp:drywet": values["comp_mix"],
+        # The plugins' own dry/wet is all wet: the mixer after them does that
+        "sat:drive": drive,
+        "sat:curve": curve,
+        "sat:effect": 1.0,
+        "tape:input": 0.1,                              # (x 10: as it comes)
+        "desk:intrim": 0.1,                             # (the same, squared)
+        "crunch:drive": 100.0 * curve,                  # from a plain hard clip to several shapers in a row
+        "fold:fracture": 1.5 + 2.0 * curve,             # how many times it can fold
+        "eq:bass": values["eq_low"],
+        "eq:mid": values["eq_mid"],
+        "eq:treble": values["eq_high"],
+        "eq:bassFrq": PARAMS_BY_KEY["eq_low_freq"].frequency(values["eq_low_freq"])[0],
+        "eq:trebFrq": PARAMS_BY_KEY["eq_high_freq"].frequency(values["eq_high_freq"])[0],
+    }
+    for side in SIDES:
+        controls[f"pre{side}:Mult"] = feed
+        controls[f"drive{side}:Gain 1"] = (1.0 - wet) * output
+        for i in range(len(DRIVE_TYPES)):
+            gain = wet * output * db_to_gain(-loudness(drive_type, drive, curve)) if i == chosen else 0.0
+            controls[f"drive{side}:Gain {i + 2}"] = gain
+    return {name: round(float(value), 5) for name, value in controls.items()}
+
+
+def chain_links() -> list[tuple[str, str]]:
+    """(output, input) of every connection inside the chain."""
+    links = []
+    for side in SIDES:
+        links.append((f"comp:out{side}", f"pre{side}:In"))
+        links.append((f"comp:out{side}", f"drive{side}:In 1"))
+        for i, drive_type in enumerate(DRIVE_TYPES):
+            name = drive_type.plugin.name
+            fed = f"comp:out{side}" if drive_type.feed_db is None else f"pre{side}:Out"
+            links += [(fed, f"{name}:in{side}"), (f"{name}:out{side}", f"drive{side}:In {i + 2}")]
+        links += [(f"drive{side}:Out", f"eq:in{side}"), (f"eq:out{side}", f"clip:in{side}")]
+    return links
+
+
 def filter_chain_conf(values: dict[str, float]) -> str:
     """A PipeWire config that runs the chain with ``values`` (by key) as its
     starting settings."""
     controls: dict[str, list[str]] = {}
-    for p in PARAMS:
-        node, symbol = p.control.split(":")
-        controls.setdefault(node, []).append(f'"{symbol}" = {float(values[p.key])!r}')
+    for control, value in chain_controls(values).items():
+        node, symbol = control.split(":")
+        controls.setdefault(node, []).append(f'"{symbol}" = {value!r}')
+    kinds = [(p.name, f'type = lv2 name = {p.name} plugin = "{p.uri}"') for p in PLUGINS]
+    for side in SIDES:
+        kinds += [(f"{name}{side}", f"type = builtin name = {name}{side} label = {label}")
+                  for name, label in (("pre", "linear"), ("drive", "mixer"))]
     nodes = []
-    for plugin in CHAIN:
-        control = " ".join(controls.get(plugin.name, []))
-        nodes.append(
-            f'{{ type = lv2 name = {plugin.name} plugin = "{plugin.uri}"'
-            + (f" control = {{ {control} }}" if control else "")
-            + " }"
-        )
-    links = [
-        f'{{ output = "{a.name}:{out}" input = "{b.name}:{inp}" }}'
-        for a, b in zip(CHAIN, CHAIN[1:])
-        for out, inp in zip(a.outputs, b.inputs)
-    ]
-    first, last = CHAIN[0], CHAIN[-1]
-    inputs = " ".join(f'"{first.name}:{port}"' for port in first.inputs)
-    outputs = " ".join(f'"{last.name}:{port}"' for port in last.outputs)
+    for name, kind in kinds:
+        control = " ".join(controls.get(name, []))
+        nodes.append(f"{{ {kind}" + (f" control = {{ {control} }}" if control else "") + " }")
+    links = [f'{{ output = "{out}" input = "{inp}" }}' for out, inp in chain_links()]
+    inputs = " ".join(f'"{COMP.name}:{port}"' for port in COMP.inputs)
+    outputs = " ".join(f'"{CLIP.name}:{port}"' for port in CLIP.outputs)
     positions = " ".join(CHANNELS)
     nl = "\n" + " " * 20
     return f"""# Generated by pushpin (master_bus.py) on every start: edit that, not this.
@@ -315,8 +467,10 @@ class MasterBus:
         p = PARAMS_BY_KEY[key]
         value = round(p.clamp(value), 3)
         with self._lock:
+            before = chain_controls(self.values)
             self.values[key] = value
-            self._pending[p.control] = value
+            self._pending.update(
+                {name: v for name, v in chain_controls(self.values).items() if v != before[name]})
         return value
 
     def schedule_flush(self, queue: list[Any]) -> None:
