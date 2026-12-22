@@ -14,7 +14,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import definitions  # noqa: E402
-from web_page import WebPage  # noqa: E402
+from web_page import WebPage, sequence  # noqa: E402
 from web_page.http_server import Response, Server  # noqa: E402
 from modes.rename_mode import CHARSET, MAX_LENGTH  # noqa: E402
 
@@ -94,6 +94,7 @@ class Preview(WebPage):
                 "gate": [["on"] + ["none"] * 7 if s % 3 else ["on", "off", "tie"] + ["none"] * 5 for s in range(stages)],
                 "skip": [s == 5 for s in range(stages)], "probability": [6] * stages,
                 "locks": [s in (2, 9) for s in range(stages)],
+                "colors": sequence.colors(),
             }
         return self.clips[key]
 

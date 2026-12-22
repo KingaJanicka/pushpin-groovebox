@@ -31,6 +31,23 @@ GATE_NAMES = {Gate.NONE: "none", Gate.ON: "on", Gate.OFF: "off", Gate.TIE: "tie"
 GATES = {name: value for value, name in GATE_NAMES.items()}
 
 
+def colors() -> dict[str, str]:
+    """The colours the Push's pads use on each sequencer page, as CSS: each
+    layer's own, and the gate page's rest, tie and empty pads."""
+    from modes.metro_sequencer_mode import TRACK_COLORS     # (it imports the sequencer)
+
+    def css(rgb: list[int]) -> str:
+        return "#%02x%02x%02x" % tuple(int(c) for c in rgb)
+    out = {layer: css(definitions.get_color_rgb(name)) for layer, name in TRACK_COLORS.items()}
+    out.update({
+        "rest": css(definitions.get_color_rgb(definitions.OFF_BTN_COLOR)),
+        "tie": css(definitions.GREEN_RGB),
+        "none": css(definitions.BLACK_RGB),
+        "past": css(definitions.GRAY_DARK_RGB),
+    })
+    return out
+
+
 def refused(text: str) -> definitions.ActionRefused:
     return definitions.ActionRefused(text)
 
@@ -164,6 +181,7 @@ def table(app: Any, track: str, clip: int) -> dict[str, Any]:
         "skip": [lists[SKIPS][i] is True for i in first],
         "probability": [probability(s) for s in range(stages)],
         "locks": [any(c.has_locks(i + k) for k in range(STEPS_PER_STAGE)) for i in first],
+        "colors": colors(),
     }
 
 

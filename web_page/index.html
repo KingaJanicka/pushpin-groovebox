@@ -81,13 +81,15 @@
   table.steps select { width: 100%; background: #0c0c0c; color: var(--text); border: 1px solid #333;
                        border-radius: 4px; padding: 3px; font: inherit; }
   .stack { display: flex; flex-direction: column-reverse; gap: 2px; align-items: stretch; }
-  .pulse { height: 15px; border-radius: 3px; border: 1px solid #333; cursor: pointer; background: #111; }
-  .pulse.on { background: var(--c, #ddd); border-color: transparent; }
-  .pulse.off { background: #3a3a3a; }
-  .pulse.tie { background: repeating-linear-gradient(90deg, var(--c, #ddd) 0 6px, #3a3a3a 6px 9px); }
+  /* as the Push's gate page lights its pads (colours from the server) */
+  .pulse { height: 15px; border-radius: 3px; border: 1px solid #2a2a2a; cursor: pointer; background: var(--none, #000); }
+  .pulse.on { background: var(--gate, #00b294); border-color: transparent; }
+  .pulse.off { background: var(--rest, #1e1e1e); border-color: #4a4a4a; }
+  .pulse.tie { background: var(--tie, #009e49); border-color: transparent; }
+  .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
   .pulse:hover { outline: 1px solid #888; }
   button.fewer { width: 100%; margin-top: 4px; padding: 0 4px; line-height: 16px; font-size: 13px; }
-  .lockdot { color: var(--accent); }
+  .lockdot { color: #fff; }
   .legend { display: flex; gap: 14px; color: var(--dim); margin: 6px 0 0; flex-wrap: wrap; align-items: center; }
   .legend .pulse { display: inline-block; width: 22px; height: 11px; vertical-align: middle; margin-right: 4px; }
   .devices { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 12px; }
@@ -551,8 +553,7 @@ function choose(options, value, onchange) {
 }
 
 function drawClip(message) {
-  const d = editing.data, t = track(d.track);
-  const color = t ? t.color : "#ddd";
+  const d = editing.data;
   const ed = $("editor");
   const pageButtons = el("div", {class: "pages"});
   for (let pg = 0; pg < d.pages; pg++)
@@ -569,16 +570,22 @@ function drawClip(message) {
   const first = editing.page * 8, stages = [...Array(8).keys()].map(i => first + i);
 
   const table = el("table", {class: "steps"});
-  table.style.setProperty("--c", color);
+  const colors = d.colors || {};
+  for (const [k, v] of Object.entries({gate: colors.gate, rest: colors.rest, tie: colors.tie, none: colors.none}))
+    if (v) table.style.setProperty("--" + k, v);
   const head = el("tr", {}, el("th"));
   for (const s of stages) head.append(el("th", {textContent: `${s + 1}`},
-    d.locks[s] ? el("span", {class: "lockdot", title: "This stage has parameter locks", textContent: " ●"}) : null));
+    d.locks[s] ? el("span", {class: "lockdot", textContent: " ●",
+                             title: "This stage has parameter locks (the Push blinks them white)"}) : null));
   table.append(el("thead", {}, head));
   const body = el("tbody");
 
+  // Each row in the colour of its page on the Push
+  const ROW_COLOR = {gate: "gate", pitch: "pitch", octave: "octave", velocity: "velocity",
+                     mutes_skips: "mutes_skips", skip: "mutes_skips", lock_scale: "lock_scale"};
   function row(name, layer, cell) {
     const length = d.lengths[layer];
-    const th = el("th", {textContent: name});
+    const th = el("th", {}, el("span", {class: "swatch", style: `background:${colors[ROW_COLOR[layer]] || "#888"}`}), name);
     if (length !== undefined) {
       const options = [...Array(d.stages).keys()].map(i => `plays ${i + 1}`);
       const sel = choose(options, length - 1, v => editClip({length: layer, value: v + 1}));
@@ -609,10 +616,13 @@ function drawClip(message) {
   table.append(body);
 
   const legend = el("div", {class: "legend"},
-    el("span", {}, el("span", {class: "pulse on", style: `--c:${color}`}), "on"),
+    el("span", {}, el("span", {class: "pulse on"}), "note"),
     el("span", {}, el("span", {class: "pulse off"}), "rest"),
-    el("span", {}, el("span", {class: "pulse tie", style: `--c:${color}`}), "tied to the one before"),
-    el("span", {}, "Click a pulse to change it: on → rest → tie. Click above a stage to add pulses; − (or a right-click on the top one) takes one away."));
+    el("span", {}, el("span", {class: "pulse tie"}), "tied to the one before"),
+    el("span", {}, el("span", {class: "pulse"}), "no pulse"),
+    el("span", {}, "Colours as on the Push's gate page. Click a pulse to change it: note → rest → tie. Click above a stage to add pulses; − (or a right-click on the top one) takes one away."));
+  for (const [k, v] of Object.entries({gate: colors.gate, rest: colors.rest, tie: colors.tie, none: colors.none}))
+    if (v) legend.style.setProperty("--" + k, v);
   ed.replaceChildren(top, el("div", {style: "overflow-x:auto"}, table), legend);
   editorSay(message || "");
 }
@@ -622,7 +632,7 @@ function gateStack(pulses, s) {
   const height = pulses.indexOf("none") === -1 ? 8 : pulses.indexOf("none");
   pulses.forEach((p, k) => {
     const cell = el("div", {class: "pulse " + (p === "none" ? "" : p),
-      title: p === "none" ? `Add pulses up to ${k + 1}` : `Pulse ${k + 1}: ${p === "off" ? "rest" : p}`});
+      title: p === "none" ? `Add pulses up to ${k + 1}` : `Pulse ${k + 1}: ${{on: "note", off: "rest", tie: "tie"}[p]}`});
     cell.addEventListener("click", () => {
       const next = [...pulses];
       if (p === "none") { for (let i = height; i <= k; i++) next[i] = i === k ? "on" : "off"; }
