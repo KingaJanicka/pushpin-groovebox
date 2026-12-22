@@ -26,33 +26,51 @@
   button.primary { background: #3a3a20; border-color: #6a6420; }
   input[type=text], input[type=password] { background: #0c0c0c; color: var(--text); border: 1px solid #3a3a3a;
            border-radius: 6px; padding: 6px 9px; font: inherit; }
-  main { padding: 14px 16px 190px; }
+  main { padding: 0 16px 170px; }
   #login { max-width: 360px; margin: 12vh auto; text-align: center; }
   #login input { font-size: 28px; letter-spacing: .3em; width: 9em; text-align: center; margin: 12px 0; }
   .hint { color: var(--dim); }
-  .grid { display: grid; grid-template-columns: 34px repeat(8, minmax(92px, 1fr)); gap: 4px; overflow-x: auto; }
+
+  .tabs { display: flex; gap: 2px; margin: 14px 0 0; border-bottom: 1px solid var(--line); align-items: flex-end; }
+  .tabs button { border: 1px solid transparent; border-bottom: none; border-radius: 8px 8px 0 0; background: none;
+                 padding: 8px 18px; font-size: 15px; color: var(--dim); margin-bottom: -1px; }
+  .tabs button[aria-selected=true] { background: var(--bg); color: var(--text); border-color: var(--line);
+                                     border-bottom: 1px solid var(--bg); font-weight: 600; }
+  .tabs .options { margin-left: auto; padding: 0 0 8px; color: var(--dim); }
+  .tabs .options label { cursor: pointer; }
+  #how { margin: 10px 0; }
+
+  .grid { display: grid; grid-template-columns: 30px repeat(8, minmax(92px, 1fr)); gap: 4px; overflow-x: auto;
+          padding-bottom: 4px; }
   .head { padding: 4px 6px 6px; font-weight: 600; border-bottom: 3px solid; white-space: nowrap;
           overflow: hidden; text-overflow: ellipsis; }
   .head small { display: block; font-weight: 400; color: var(--dim); }
   .num { color: var(--dim); display: flex; align-items: center; justify-content: center; }
-  .cell { background: var(--panel); border: 2px solid transparent; border-radius: 6px; padding: 5px 7px;
-          cursor: pointer; min-height: 52px; user-select: none; overflow: hidden; }
+  .cell { background: var(--panel); border: 2px solid transparent; border-radius: 6px; padding: 8px 8px;
+          cursor: grab; min-height: 42px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+          overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: flex; align-items: center; }
   .cell:hover { border-color: #444; }
+  .cell:focus-visible { outline: 2px solid #777; outline-offset: 1px; }
+  .cell.empty { color: #555; }
   .cell.source { border-color: var(--accent); }
   .cell.target { border-color: var(--target); }
-  .cell .clip, .cell .sound { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .cell .clip.empty, .cell .sound.empty { color: #555; }
-  .cell .sound { color: #bbb; font-size: 12px; margin-top: 2px; }
+  .cell .text { overflow: hidden; text-overflow: ellipsis; }
   .cell .on { color: #000; background: var(--c); border-radius: 3px; padding: 0 4px; }
-  .cell .tag { font-size: 10px; color: var(--dim); margin-right: 4px; }
+  .cell.dragging { opacity: .35; }
+  .cell.drop-ok { border-color: var(--target); background: #12303a; }
+  .cell.drop-bad { border-color: var(--bad); cursor: not-allowed; }
+  body.is-dragging, body.is-dragging .cell { cursor: grabbing; }
+  #ghost { position: fixed; z-index: 10; pointer-events: none; padding: 8px 10px; border-radius: 6px;
+           background: #2b2b2b; border: 2px solid var(--accent); box-shadow: 0 6px 20px #000c;
+           white-space: nowrap; transform: translate(-50%, -120%); }
+  #ghost .verb { color: var(--dim); font-size: 12px; margin-left: 8px; }
+
   #panel { position: fixed; left: 0; right: 0; bottom: 0; background: #181818f2; border-top: 1px solid var(--line);
            padding: 10px 16px; display: flex; flex-direction: column; gap: 7px; backdrop-filter: blur(4px); }
-  #panel .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  #panel .label { color: var(--dim); min-width: 58px; }
-  #panel .what { font-weight: 600; }
+  #panel .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-height: 32px; }
+  #panel .what { font-weight: 600; margin-right: 4px; }
   #message { min-height: 1.3em; }
   #message.error { color: #ff6b74; }
-  .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; }
   dialog { background: var(--panel); color: var(--text); border: 1px solid #444; border-radius: 10px; max-width: 460px; }
   dialog::backdrop { background: #000a; }
   dialog .buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
@@ -82,18 +100,26 @@
   </section>
 
   <section id="set" class="hidden">
-    <p class="hint">Click a place to pick it (yellow). Click another to pick a target (blue). Each place is a clip
-      and the preset slot with its number. ▶ is what a track plays now.</p>
-    <div class="grid" id="grid"></div>
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-clips" data-tab="clips">Clips</button>
+      <button role="tab" id="tab-presets" data-tab="presets">Presets</button>
+      <span class="options" id="clip-options">
+        <label title="Dragging a clip also swaps the preset slots with the same numbers">
+          <input type="checkbox" id="with-sounds"> Sounds go with their clips</label>
+      </span>
+    </div>
+    <p class="hint" id="how"></p>
+    <div class="grid" id="grid" role="tabpanel"></div>
   </section>
 </main>
 
 <div id="panel" class="hidden">
   <div id="message"></div>
-  <div class="row" id="clip-row"></div>
-  <div class="row" id="sound-row"></div>
-  <div class="row" id="both-row"></div>
+  <div class="row" id="actions"></div>
+  <div class="row" id="pair"></div>
 </div>
+
+<div id="ghost" class="hidden"></div>
 
 <dialog id="dialog"><form method="dialog">
   <div id="dialog-text"></div>
@@ -103,8 +129,10 @@
 
 <script>
 "use strict";
-let set = null, source = null, target = null, busy = false;
+let set = null, source = null, target = null, busy = false, drag = null;
+let tab = location.hash === "#presets" ? "presets" : "clips";
 const $ = id => document.getElementById(id);
+const LONG_PRESS_MS = 250, DRAG_PX = 6;
 
 async function api(path, options = {}) {
   const headers = {"X-Pushpin": "1", ...(options.headers || {})};
@@ -147,12 +175,40 @@ function show(data) {
   draw();
 }
 
+// ------------------------------------------------------------------ the tabs
+
+for (const b of document.querySelectorAll(".tabs [data-tab]")) {
+  b.addEventListener("click", () => { tab = b.dataset.tab; history.replaceState(null, "", "#" + tab);
+                                      source = target = null; say(""); draw(); });
+}
+
 const track = name => set.tracks.find(t => t.name === name);
 const same = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
 const place = p => `${p[0]} · ${p[1] + 1}`;
 const clipLabel = (t, n) => t.clips[n].name || (t.clips[n].full ? `Clip ${n + 1}` : "–");
+const withSounds = () => tab === "clips" && $("with-sounds").checked;
+const isClips = () => tab === "clips";
+
+// What a place shows on this tab, whether it's empty, and whether the track plays it
+function look(t, n) {
+  if (isClips()) return {text: clipLabel(t, n), empty: !t.clips[n].full && !t.clips[n].name, on: t.clip === n};
+  return {text: t.slots[n].label, empty: t.slots[n].empty, on: t.slot === n};
+}
+
+// Why two places can't trade (or be copied), or null
+function problem(a, b, copying = false) {
+  if (same(a, b)) return "That's the same place";
+  const ka = track(a[0]).slots[a[1]].kind, kb = track(b[0]).slots[b[1]].kind;
+  if ((!isClips() || (withSounds() && !copying)) && ka !== kb) return "Surge and mono2k sounds can't be mixed";
+  return null;
+}
 
 function draw() {
+  for (const b of document.querySelectorAll(".tabs [data-tab]")) b.setAttribute("aria-selected", b.dataset.tab === tab);
+  $("clip-options").classList.toggle("hidden", !isClips());
+  $("how").textContent = isClips()
+    ? "Drag a clip onto another to swap them (hold Alt/Option as you drop to copy instead). Click one for more. ▶ is the clip a track plays."
+    : "Drag a sound onto another slot to swap them (hold Alt/Option as you drop to copy instead). Click one for more. ▶ is the slot a track plays.";
   const grid = $("grid");
   grid.replaceChildren(document.createElement("div"));
   for (const t of set.tracks) {
@@ -165,24 +221,22 @@ function draw() {
   for (let n = 0; n < 8; n++) {
     const num = document.createElement("div"); num.className = "num"; num.textContent = n + 1; grid.append(num);
     for (const t of set.tracks) {
+      const p = [t.name, n], l = look(t, n);
       const cell = document.createElement("div");
-      cell.className = "cell"; cell.style.setProperty("--c", t.color);
-      if (same(source, [t.name, n])) cell.classList.add("source");
-      if (same(target, [t.name, n])) cell.classList.add("target");
-      const clip = document.createElement("div");
-      clip.className = "clip" + (t.clips[n].full || t.clips[n].name ? "" : " empty");
-      clip.innerHTML = '<span class="tag">clip</span>';
-      const cl = document.createElement("span"); cl.textContent = clipLabel(t, n);
-      if (t.clip === n) { cl.className = "on"; cl.textContent = "▶ " + cl.textContent; }
-      clip.append(cl);
-      const sound = document.createElement("div");
-      sound.className = "sound" + (t.slots[n].empty ? " empty" : "");
-      sound.innerHTML = '<span class="tag">sound</span>';
-      const sl = document.createElement("span"); sl.textContent = t.slots[n].label;
-      if (t.slot === n) { sl.className = "on"; sl.textContent = "▶ " + sl.textContent; }
-      sound.append(sl);
-      cell.append(clip, sound);
-      cell.addEventListener("click", () => pick([t.name, n]));
+      cell.className = "cell" + (l.empty ? " empty" : "");
+      cell.tabIndex = 0;
+      cell.dataset.track = t.name; cell.dataset.n = n;
+      cell.style.setProperty("--c", t.color);
+      if (same(source, p)) cell.classList.add("source");
+      if (same(target, p)) cell.classList.add("target");
+      const text = document.createElement("span");
+      text.className = "text" + (l.on ? " on" : "");
+      text.textContent = (l.on ? "▶ " : "") + l.text;
+      cell.title = `${place(p)}: ${l.text}`;
+      cell.append(text);
+      cell.addEventListener("pointerdown", ev => pointerDown(ev, p, cell));
+      cell.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pick(p); } });
+      cell.addEventListener("contextmenu", ev => ev.preventDefault());
       grid.append(cell);
     }
   }
@@ -197,6 +251,105 @@ function pick(p) {
   draw();
 }
 
+// -------------------------------------------------------------- dragging
+// Pointer events, so a mouse and a finger both work. A mouse drags once it
+// moves a few pixels; a finger has to rest a moment first, so the grid still
+// scrolls under a quick swipe.
+
+function pointerDown(ev, p, cell) {
+  if (busy || ev.button !== 0) return;
+  drag = {from: p, cell, x: ev.clientX, y: ev.clientY, id: ev.pointerId, active: false, over: null,
+          touch: ev.pointerType !== "mouse", ready: ev.pointerType === "mouse", timer: null};
+  if (drag.touch) drag.timer = setTimeout(() => { if (drag) { drag.ready = true; startDrag(drag.x, drag.y); } }, LONG_PRESS_MS);
+}
+
+function startDrag(x, y) {
+  drag.active = true;
+  drag.cell.classList.add("dragging");
+  document.body.classList.add("is-dragging");
+  const t = track(drag.from[0]);
+  const ghost = $("ghost");
+  ghost.textContent = look(t, drag.from[1]).text || "–";
+  const verb = document.createElement("span"); verb.className = "verb"; ghost.append(verb);
+  ghost.style.borderColor = t.color;
+  ghost.classList.remove("hidden");
+  moveGhost(x, y, false);
+}
+
+function moveGhost(x, y, copying) {
+  const ghost = $("ghost");
+  ghost.style.left = x + "px"; ghost.style.top = y + "px";
+  const el = document.elementFromPoint(x, y), cell = el && el.closest(".cell");
+  if (drag.over && drag.over !== cell) drag.over.classList.remove("drop-ok", "drop-bad");
+  drag.over = cell && cell !== drag.cell ? cell : null;
+  let verb = "";
+  if (drag.over) {
+    const to = [drag.over.dataset.track, +drag.over.dataset.n];
+    const why = problem(drag.from, to, copying);
+    drag.over.classList.toggle("drop-ok", !why);
+    drag.over.classList.toggle("drop-bad", !!why);
+    verb = why || `${copying ? "copy to" : withSounds() ? "swap, with sounds," : "swap with"} ${place(to)}`;
+  }
+  ghost.querySelector(".verb").textContent = verb;
+}
+
+document.addEventListener("pointermove", ev => {
+  if (!drag || ev.pointerId !== drag.id) return;
+  if (!drag.active) {
+    const far = Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) > DRAG_PX;
+    if (drag.touch && !drag.ready) { if (far) cancelDrag(); return; }       // (a swipe: let it scroll)
+    if (far) startDrag(ev.clientX, ev.clientY);
+    return;
+  }
+  moveGhost(ev.clientX, ev.clientY, ev.altKey);
+});
+
+// While a finger drags, the page mustn't scroll instead
+document.addEventListener("touchmove", ev => { if (drag && (drag.active || drag.ready)) ev.preventDefault(); },
+                          {passive: false});
+
+document.addEventListener("pointerup", ev => {
+  if (!drag || ev.pointerId !== drag.id) return;
+  const d = drag;
+  if (!d.active) { cancelDrag(); pick(d.from); return; }       // a click (or a tap)
+  const over = d.over && [d.over.dataset.track, +d.over.dataset.n];
+  cancelDrag();
+  if (over) drop(d.from, over, ev.altKey);
+});
+document.addEventListener("pointercancel", ev => { if (drag && ev.pointerId === drag.id) cancelDrag(); });
+document.addEventListener("keydown", ev => { if (ev.key === "Escape" && drag) cancelDrag(); });
+
+function cancelDrag() {
+  if (!drag) return;
+  clearTimeout(drag.timer);
+  drag.cell.classList.remove("dragging");
+  if (drag.over) drag.over.classList.remove("drop-ok", "drop-bad");
+  document.body.classList.remove("is-dragging");
+  $("ghost").classList.add("hidden");
+  drag = null;
+}
+
+function drop(from, to, copying) {
+  const why = problem(from, to, copying);
+  if (why) { say(why, true); return; }
+  source = from; target = to;
+  if (copying) copy(from, to); else swap(from, to);
+}
+
+function swap(a, b) {
+  if (!isClips()) return act({action: "swap_sounds", a, b});
+  act(withSounds() ? {action: "swap_sound_and_clip", a, b} : {action: "swap_clips", a, b});
+}
+
+function copy(from, to) {
+  const t = track(to[0]), n = to[1];
+  if (isClips()) return overwrite(t.clips[n].full || t.clips[n].name,
+    `Replace ${place(to)}'s clip with ${place(from)}'s?`, {action: "copy_clip", from, to});
+  confirmThen(`Replace ${place(to)}'s sound with ${place(from)}'s?`, {action: "copy_sound", from, to});
+}
+
+// ---------------------------------------------------------------- the panel
+
 function button(text, fn, {danger = false, disabled = false, title = ""} = {}) {
   const b = document.createElement("button");
   b.textContent = text; b.disabled = disabled || busy; b.title = title;
@@ -204,42 +357,35 @@ function button(text, fn, {danger = false, disabled = false, title = ""} = {}) {
   b.addEventListener("click", fn);
   return b;
 }
-function label(text) { const s = document.createElement("span"); s.className = "label"; s.textContent = text; return s; }
 function what(text) { const s = document.createElement("span"); s.className = "what"; s.textContent = text; return s; }
 
 function drawPanel() {
-  const clipRow = $("clip-row"), soundRow = $("sound-row"), bothRow = $("both-row");
-  [clipRow, soundRow, bothRow].forEach(r => r.replaceChildren());
-  if (!source) { clipRow.append(label(""), what("Pick a place on the grid")); return; }
+  const row = $("actions"), pair = $("pair");
+  row.replaceChildren(); pair.replaceChildren();
+  if (!source) { row.append(what(isClips() ? "Drag clips to swap them, or click one" : "Drag sounds to swap them, or click one")); return; }
   const s = track(source[0]), n = source[1];
-  const c = s.clips[n], slot = s.slots[n];
-  clipRow.append(label("Clip"), what(`${place(source)}: ${clipLabel(s, n)}`),
-    button("Play", () => act({action: "play_clip", place: source}), {disabled: s.clip === n}),
-    button("Rename…", () => renameClip(source)),
-    c.restorable ? button("Bring back", () => act({action: "delete_clip", place: source}))
-                 : button("Delete", () => confirmThen(`Delete ${place(source)}'s clip?`, {action: "delete_clip", place: source}),
-                          {danger: true, disabled: !c.full && !c.name}));
-  soundRow.append(label("Sound"), what(`${place(source)}: ${slot.label}`),
-    button("Play", () => act({action: "play_sound", place: source}), {disabled: s.slot === n}),
-    button("Rename preset…", () => renameSound(source), {disabled: !slot.renamable,
-      title: slot.renamable ? "Renames the user preset, in every slot that uses it" : "Only user presets can be renamed"}),
-    button("Reset", () => confirmThen(`Reset ${place(source)}'s sound to the default? Its edits are lost.`,
-      {action: "reset_sound", place: source}), {danger: true}));
-  if (!target) { bothRow.append(label(""), what("Pick a second place to copy or swap")); return; }
-  const t = track(target[0]), m = target[1];
-  const mix = slot.kind !== t.slots[m].kind;
-  const mixTitle = mix ? "Surge and mono2k slots can't be mixed" : "";
-  clipRow.append(
-    button(`Copy to ${place(target)}`, () => overwrite(t.clips[m].full || t.clips[m].name,
-      `Replace ${place(target)}'s clip with ${place(source)}'s?`, {action: "copy_clip", from: source, to: target})),
-    button(`Swap with ${place(target)}`, () => act({action: "swap_clips", a: source, b: target})));
-  soundRow.append(
-    button(`Copy to ${place(target)}`, () => confirmThen(`Replace ${place(target)}'s sound with ${place(source)}'s?`,
-      {action: "copy_sound", from: source, to: target}), {disabled: mix, title: mixTitle}),
-    button(`Swap with ${place(target)}`, () => act({action: "swap_sounds", a: source, b: target}), {disabled: mix, title: mixTitle}));
-  bothRow.append(label("Both"), what(`${place(source)} ⇄ ${place(target)}`),
-    button("Swap sound and clip", () => act({action: "swap_sound_and_clip", a: source, b: target}),
-      {disabled: mix, title: mix ? mixTitle : "The two places trade their sounds and their clips"}));
+  if (isClips()) {
+    const c = s.clips[n];
+    row.append(what(`${place(source)}: ${clipLabel(s, n)}`),
+      button("Play", () => act({action: "play_clip", place: source}), {disabled: s.clip === n}),
+      button("Rename…", () => renameClip(source)),
+      c.restorable ? button("Bring back", () => act({action: "delete_clip", place: source}))
+                   : button("Delete", () => confirmThen(`Delete ${place(source)}'s clip?`, {action: "delete_clip", place: source}),
+                            {danger: true, disabled: !c.full && !c.name}));
+  } else {
+    const slot = s.slots[n];
+    row.append(what(`${place(source)}: ${slot.label}`),
+      button("Play", () => act({action: "play_sound", place: source}), {disabled: s.slot === n}),
+      button("Rename preset…", () => renameSound(source), {disabled: !slot.renamable,
+        title: slot.renamable ? "Renames the user preset, in every slot that uses it" : "Only user presets can be renamed"}),
+      button("Reset", () => confirmThen(`Reset ${place(source)}'s sound to the default? Its edits are lost.`,
+        {action: "reset_sound", place: source}), {danger: true}));
+  }
+  if (!target) { pair.append(what("Click a second one to copy or swap without dragging")); return; }
+  const swapWhy = problem(source, target), copyWhy = problem(source, target, true);
+  pair.append(what(`${place(source)} → ${place(target)}`),
+    button("Copy", () => copy(source, target), {disabled: !!copyWhy, title: copyWhy || ""}),
+    button(withSounds() ? "Swap, with sounds" : "Swap", () => swap(source, target), {disabled: !!swapWhy, title: swapWhy || ""}));
 }
 
 function say(text, error = false) { const m = $("message"); m.textContent = text || ""; m.classList.toggle("error", error); }
@@ -283,6 +429,7 @@ async function renameSound(p) {
   if (name !== null) act({action: "rename_sound", place: p, name});
 }
 
+$("with-sounds").addEventListener("change", drawPanel);
 $("dialog-cancel").addEventListener("click", () => $("dialog").close("cancel"));
 $("refresh").addEventListener("click", load);
 
@@ -317,7 +464,7 @@ $("file").addEventListener("change", async () => {
 });
 
 // What the Push changes shows here too, every few seconds while this tab is in front
-setInterval(() => { if (set && !busy && !document.hidden && !$("dialog").open) load(); }, 4000);
+setInterval(() => { if (set && !busy && !drag && !document.hidden && !$("dialog").open) load(); }, 4000);
 load().then(() => { if (!set) showLogin(); });
 </script>
 </body>
