@@ -19,7 +19,7 @@ from typing import Any, Callable
 import definitions
 import shutdown
 import updater
-from web_page import actions, backup
+from web_page import actions, backup, sequence, sound
 from web_page.http_server import HTTPError, Request, Response, Server
 
 log = logging.getLogger(__name__)
@@ -144,6 +144,10 @@ class WebPage:
             ("GET", "/api/backup"): self.download_backup,
             ("POST", "/api/restore"): self.upload_backup,
             ("POST", "/api/logout"): self.logout,
+            ("GET", "/api/clip"): self.get_clip,
+            ("POST", "/api/clip"): self.edit_clip,
+            ("GET", "/api/sound"): self.get_sound,
+            ("POST", "/api/sound"): self.edit_sound,
         }.get((request.method, request.path))
         if route is None:
             raise HTTPError(404)
@@ -189,6 +193,60 @@ class WebPage:
             log.warning("web page action %r failed: %s", request.body[:200], e)
             return Response.json({"error": "That didn't work", "state": self.state()}, 500)
         return Response.json({"message": message, "state": self.state()})
+
+    # -------------------------------------------------------------- editors
+
+    def _place(self, track: Any, clip: Any) -> tuple[str, int]:
+        try:
+            return actions.place(self.app, [track, clip])
+        except definitions.ActionRefused as e:
+            raise HTTPError(404, str(e)) from e
+
+    def _query(self, request: Request, name: str) -> str:
+        values = request.query.get(name)
+        if not values:
+            raise HTTPError(400, f"Say which {name}")
+        return values[0]
+
+    async def get_clip(self, request: Request) -> Response:
+        clip = self._query(request, "clip")
+        track, clip = self._place(self._query(request, "track"), int(clip) if clip.isdigit() else -1)
+        try:
+            return Response.json(sequence.table(self.app, track, clip))
+        except definitions.ActionRefused as e:
+            raise HTTPError(409, str(e)) from e
+
+    async def edit_clip(self, request: Request) -> Response:
+        body = request.json()
+        if not isinstance(body, dict):
+            raise HTTPError(400, "That isn't an edit")
+        track, clip = self._place(body.get("track"), body.get("clip"))
+        try:
+            message = sequence.edit(self.app, track, clip, body.get("change"))
+            status = 200
+        except definitions.ActionRefused as e:
+            message, status = str(e), 409
+        data = {"clip": sequence.table(self.app, track, clip)}
+        data["message" if status == 200 else "error"] = message
+        return Response.json(data, status)
+
+    async def get_sound(self, request: Request) -> Response:
+        track, _ = self._place(self._query(request, "track"), 0)
+        return Response.json(sound.describe(self.app, track, refresh=request.query.get("refresh") == ["1"]))
+
+    async def edit_sound(self, request: Request) -> Response:
+        body = request.json()
+        if not isinstance(body, dict):
+            raise HTTPError(400, "That isn't an edit")
+        track, _ = self._place(body.get("track"), 0)
+        try:
+            message = sound.set_control(self.app, track, body.get("path"), body.get("label"), body.get("value"))
+            status = 200
+        except definitions.ActionRefused as e:
+            message, status = str(e), 409
+        data = {"sound": sound.describe(self.app, track)}
+        data["message" if status == 200 else "error"] = message
+        return Response.json(data, status)
 
     # ---------------------------------------------------------- backup/restore
 

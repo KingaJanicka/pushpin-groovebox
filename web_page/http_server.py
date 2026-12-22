@@ -176,5 +176,5 @@ class Server:
         finally:
             try:
                 writer.close()
-            except Exception:
-                pass
+            except Exception as e:
+                log.debug("closing a web page connection: %s", e)

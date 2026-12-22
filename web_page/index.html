@@ -65,6 +65,42 @@
            white-space: nowrap; transform: translate(-50%, -120%); }
   #ghost .verb { color: var(--dim); font-size: 12px; margin-left: 8px; }
 
+  /* the editors */
+  #editor { padding-top: 12px; }
+  #editor .top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  #editor h2 { font-size: 17px; margin: 0; }
+  #editor .note { color: var(--dim); }
+  .pages { display: flex; gap: 4px; }
+  .pages button[aria-pressed=true] { background: #3a3a20; border-color: #6a6420; }
+  table.steps { border-collapse: separate; border-spacing: 4px; }
+  table.steps th { text-align: right; font-weight: 500; color: #bbb; padding-right: 6px; white-space: nowrap; }
+  table.steps th small { display: block; font-weight: 400; color: var(--dim); }
+  table.steps td { background: var(--panel); border-radius: 6px; padding: 4px; text-align: center; min-width: 70px; }
+  table.steps td.past { opacity: .35; }
+  table.steps thead th { text-align: center; padding: 0; }
+  table.steps select { width: 100%; background: #0c0c0c; color: var(--text); border: 1px solid #333;
+                       border-radius: 4px; padding: 3px; font: inherit; }
+  .stack { display: flex; flex-direction: column-reverse; gap: 2px; align-items: stretch; }
+  .pulse { height: 15px; border-radius: 3px; border: 1px solid #333; cursor: pointer; background: #111; }
+  .pulse.on { background: var(--c, #ddd); border-color: transparent; }
+  .pulse.off { background: #3a3a3a; }
+  .pulse.tie { background: repeating-linear-gradient(90deg, var(--c, #ddd) 0 6px, #3a3a3a 6px 9px); }
+  .pulse:hover { outline: 1px solid #888; }
+  .lockdot { color: var(--accent); }
+  .legend { display: flex; gap: 14px; color: var(--dim); margin: 6px 0 0; flex-wrap: wrap; align-items: center; }
+  .legend .pulse { display: inline-block; width: 22px; height: 11px; vertical-align: middle; margin-right: 4px; }
+  .devices { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 12px; }
+  .devices button[aria-pressed=true] { background: #3a3a20; border-color: #6a6420; }
+  .page-title { color: var(--dim); margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+  .controls { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+  .control { background: var(--panel); border-radius: 6px; padding: 7px 9px; }
+  .control .name { display: flex; justify-content: space-between; gap: 8px; color: #ccc; }
+  .control .name .val { color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .control input[type=range] { width: 100%; margin: 6px 0 2px; accent-color: var(--c, #ddd); }
+  .control select { width: 100%; margin-top: 5px; background: #0c0c0c; color: var(--text); border: 1px solid #333;
+                    border-radius: 4px; padding: 4px; font: inherit; }
+  .control.switch { grid-column: 1 / -1; background: #161616; border: 1px solid #2a2a2a; }
+  .control.switch > .controls { margin-top: 8px; }
   #panel { position: fixed; left: 0; right: 0; bottom: 0; background: #181818f2; border-top: 1px solid var(--line);
            padding: 10px 16px; display: flex; flex-direction: column; gap: 7px; backdrop-filter: blur(4px); }
   #panel .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-height: 32px; }
@@ -111,6 +147,8 @@
     <p class="hint" id="how"></p>
     <div class="grid" id="grid" role="tabpanel"></div>
   </section>
+
+  <section id="editor-main" class="hidden"><div id="editor"></div></section>
 </main>
 
 <div id="panel" class="hidden">
@@ -129,7 +167,7 @@
 
 <script>
 "use strict";
-let set = null, source = null, target = null, busy = false, drag = null;
+let set = null, source = null, target = null, busy = false, drag = null, editing = null;
 let tab = location.hash === "#presets" ? "presets" : "clips";
 const $ = id => document.getElementById(id);
 const LONG_PRESS_MS = 250, DRAG_PX = 6;
@@ -146,7 +184,8 @@ async function api(path, options = {}) {
 
 function showLogin(text) {
   $("login").classList.remove("hidden");
-  ["set", "panel", "tools"].forEach(id => $(id).classList.add("hidden"));
+  ["set", "panel", "tools", "editor-main"].forEach(id => $(id).classList.add("hidden"));
+  editing = null;
   $("login-error").textContent = text || "";
   $("code").value = ""; $("code").focus();
 }
@@ -169,7 +208,8 @@ async function load() {
 function show(data) {
   set = data;
   $("login").classList.add("hidden");
-  ["set", "panel", "tools"].forEach(id => $(id).classList.remove("hidden"));
+  ["panel", "tools"].forEach(id => $(id).classList.remove("hidden"));
+  $("set").classList.toggle("hidden", !!editing);
   $("version").textContent = data.version;
   $("playing").textContent = data.playing ? "● playing" : "";
   draw();
@@ -237,6 +277,7 @@ function draw() {
       cell.addEventListener("pointerdown", ev => pointerDown(ev, p, cell));
       cell.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pick(p); } });
       cell.addEventListener("contextmenu", ev => ev.preventDefault());
+      cell.addEventListener("dblclick", () => isClips() ? openClip(p) : openSound(p));
       grid.append(cell);
     }
   }
@@ -368,6 +409,7 @@ function drawPanel() {
     const c = s.clips[n];
     row.append(what(`${place(source)}: ${clipLabel(s, n)}`),
       button("Play", () => act({action: "play_clip", place: source}), {disabled: s.clip === n}),
+      button("Edit steps…", () => openClip(source)),
       button("Rename…", () => renameClip(source)),
       c.restorable ? button("Bring back", () => act({action: "delete_clip", place: source}))
                    : button("Delete", () => confirmThen(`Delete ${place(source)}'s clip?`, {action: "delete_clip", place: source}),
@@ -376,6 +418,8 @@ function drawPanel() {
     const slot = s.slots[n];
     row.append(what(`${place(source)}: ${slot.label}`),
       button("Play", () => act({action: "play_sound", place: source}), {disabled: s.slot === n}),
+      button(s.slot === n ? "Edit sound…" : "Play and edit sound…", () => openSound(source),
+        {title: "The sound editor changes what the track plays, as the encoders do"}),
       button("Rename preset…", () => renameSound(source), {disabled: !slot.renamable,
         title: slot.renamable ? "Renames the user preset, in every slot that uses it" : "Only user presets can be renamed"}),
       button("Reset", () => confirmThen(`Reset ${place(source)}'s sound to the default? Its edits are lost.`,
@@ -429,6 +473,256 @@ async function renameSound(p) {
   if (name !== null) act({action: "rename_sound", place: p, name});
 }
 
+// --------------------------------------------------------------- the editors
+
+const DEGREES = ["1", "1♯", "2", "2♯", "3", "4", "4♯", "5", "5♯", "6", "6♯", "7", "8"];
+const PROBABILITY = ["never", "1 in 6", "2 in 6", "3 in 6", "4 in 6", "5 in 6", "always"];
+let sliding = false;
+const editorBusy = () => sliding || (document.activeElement && document.activeElement.closest &&
+                                       document.activeElement.closest("#editor select"));
+
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "class") e.className = v; else if (k === "style") e.style.cssText = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e[k] = v;
+  }
+  e.append(...kids.filter(k => k !== null && k !== undefined));
+  return e;
+}
+
+function showEditor() {
+  $("set").classList.add("hidden");
+  $("editor-main").classList.remove("hidden");
+  $("panel").classList.add("hidden");
+  window.scrollTo(0, 0);
+}
+
+function closeEditor() {
+  editing = null;
+  $("editor-main").classList.add("hidden");
+  $("panel").classList.remove("hidden");
+  load();
+}
+
+async function reloadEditor() {
+  if (!editing) return;
+  try {
+    if (editing.kind === "clip") {
+      const {data} = await api(`/api/clip?track=${encodeURIComponent(editing.track)}&clip=${editing.clip}`);
+      if (editing && editing.kind === "clip") { editing.data = data; drawClip(); }
+    } else {
+      const {data} = await api(`/api/sound?track=${encodeURIComponent(editing.track)}`);
+      if (editing && editing.kind === "sound" && !sliding) { editing.data = data; drawSound(); }
+    }
+  } catch (e) { say(e.message, true); }
+}
+
+// -------------------------------------------- a clip, as a table of stages
+
+async function openClip(p) {
+  editing = {kind: "clip", track: p[0], clip: p[1], page: 0, data: null};
+  showEditor();
+  $("editor").replaceChildren(el("p", {class: "hint"}, "…"));
+  await reloadEditor();
+}
+
+async function editClip(change) {
+  try {
+    const {data} = await api("/api/clip", {method: "POST",
+      body: JSON.stringify({track: editing.track, clip: editing.clip, change})});
+    editing.data = data.clip; drawClip(data.message);
+  } catch (e) {
+    if (e.data && e.data.clip) { editing.data = e.data.clip; drawClip(); }
+    editorSay(e.message, true);
+  }
+}
+
+function editorSay(text, error = false) {
+  const m = $("editor-message");
+  if (m) { m.textContent = text || ""; m.style.color = error ? "#ff6b74" : "var(--dim)"; }
+}
+
+function choose(options, value, onchange) {
+  const s = el("select", {onchange: () => onchange(+s.value)});
+  options.forEach((label, i) => s.append(el("option", {value: i, textContent: label, selected: i === value})));
+  return s;
+}
+
+function drawClip(message) {
+  const d = editing.data, t = track(d.track);
+  const color = t ? t.color : "#ddd";
+  const ed = $("editor");
+  const pageButtons = el("div", {class: "pages"});
+  for (let pg = 0; pg < d.pages; pg++)
+    pageButtons.append(el("button", {textContent: `Page ${pg + 1}`, ariaPressed: String(pg === editing.page),
+                                     onclick: () => { editing.page = pg; drawClip(); }}));
+  const top = el("div", {class: "top"},
+    el("button", {textContent: "← Back", onclick: closeEditor}),
+    el("h2", {textContent: `${d.track} · clip ${d.clip + 1}${d.name ? ": " + d.name : ""}`}),
+    el("span", {class: "note", textContent: d.playing ? "The track plays this clip: you hear each change."
+                                                        : "Not playing: changes go to the clip's file."}),
+    d.pages > 1 ? pageButtons : null,
+    el("span", {id: "editor-message", class: "note"}));
+  if (editing.page >= d.pages) editing.page = 0;
+  const first = editing.page * 8, stages = [...Array(8).keys()].map(i => first + i);
+
+  const table = el("table", {class: "steps"});
+  table.style.setProperty("--c", color);
+  const head = el("tr", {}, el("th"));
+  for (const s of stages) head.append(el("th", {textContent: `${s + 1}`},
+    d.locks[s] ? el("span", {class: "lockdot", title: "This stage has parameter locks", textContent: " ●"}) : null));
+  table.append(el("thead", {}, head));
+  const body = el("tbody");
+
+  function row(name, layer, cell) {
+    const length = d.lengths[layer];
+    const th = el("th", {textContent: name});
+    if (length !== undefined) {
+      const options = [...Array(d.stages).keys()].map(i => `plays ${i + 1}`);
+      const sel = choose(options, length - 1, v => editClip({length: layer, value: v + 1}));
+      sel.title = "How many stages this row plays before it loops";
+      th.append(el("small", {}, sel));
+    }
+    const tr = el("tr", {}, th);
+    for (const s of stages) {
+      const td = el("td", {}, cell(s));
+      if (length !== undefined && s >= length) { td.classList.add("past"); td.title = "Past this row's length"; }
+      tr.append(td);
+    }
+    body.append(tr);
+  }
+
+  row("Gate", "gate", s => gateStack(d.gate[s], s));
+  row("Pitch", "pitch", s => choose(DEGREES, d.pitch[s], v => editClip({layer: "pitch", stage: s, value: v})));
+  row("Octave", "octave", s => choose([...Array(8).keys()].map(String), d.octave[s],
+                                     v => editClip({layer: "octave", stage: s, value: v})));
+  row("Velocity", "velocity", s => choose([...Array(8).keys()].map(v => String((v + 1) * 16 - 1)), d.velocity[s],
+                                         v => editClip({layer: "velocity", stage: s, value: v})));
+  row("Chance", "mutes_skips", s => choose(PROBABILITY, d.probability[s],
+                                          v => editClip({layer: "probability", stage: s, value: v})));
+  row("Skip", "skip", s => el("input", {type: "checkbox", checked: d.skip[s], title: "Skip this stage",
+                                        onchange: e => editClip({layer: "skip", stage: s, value: e.target.checked})}));
+  row("Lock amount", "lock_scale", s => choose([...Array(8).keys()].map(v => `${Math.round(v / 7 * 100)}%`), d.lock_scale[s],
+                                               v => editClip({layer: "lock_scale", stage: s, value: v})));
+  table.append(body);
+
+  const legend = el("div", {class: "legend"},
+    el("span", {}, el("span", {class: "pulse on", style: `--c:${color}`}), "on"),
+    el("span", {}, el("span", {class: "pulse off"}), "rest"),
+    el("span", {}, el("span", {class: "pulse tie", style: `--c:${color}`}), "tied to the one before"),
+    el("span", {}, "Click a pulse to change it: on → rest → tie. Click above a stage to add pulses; right-click the top one to take it away."));
+  ed.replaceChildren(top, el("div", {style: "overflow-x:auto"}, table), legend);
+  editorSay(message || "");
+}
+
+function gateStack(pulses, s) {
+  const stack = el("div", {class: "stack"});
+  const height = pulses.indexOf("none") === -1 ? 8 : pulses.indexOf("none");
+  pulses.forEach((p, k) => {
+    const cell = el("div", {class: "pulse " + (p === "none" ? "" : p),
+      title: p === "none" ? `Add pulses up to ${k + 1}` : `Pulse ${k + 1}: ${p === "off" ? "rest" : p}`});
+    cell.addEventListener("click", () => {
+      const next = [...pulses];
+      if (p === "none") { for (let i = height; i <= k; i++) next[i] = i === k ? "on" : "off"; }
+      else next[k] = {on: "off", off: "tie", tie: "on"}[p];
+      editClip({layer: "gate", stage: s, value: next});
+    });
+    cell.addEventListener("contextmenu", ev => {
+      ev.preventDefault();
+      if (k === height - 1 && height > 1) { const next = [...pulses]; next[k] = "none"; editClip({layer: "gate", stage: s, value: next}); }
+    });
+    stack.append(cell);
+  });
+  return stack;
+}
+
+// ----------------------------------------- a sound, as its device pages
+
+async function openSound(p) {
+  const t = track(p[0]);
+  if (t.slot !== p[1]) await act({action: "play_sound", place: p});
+  editing = {kind: "sound", track: p[0], device: 0, data: null};
+  showEditor();
+  $("editor").replaceChildren(el("p", {class: "hint"}, "…"));
+  try {
+    const {data} = await api(`/api/sound?track=${encodeURIComponent(p[0])}&refresh=1`);
+    editing.data = data; drawSound();
+    setTimeout(reloadEditor, 700);           // (the synth's answers to the refresh)
+  } catch (e) { say(e.message, true); }
+}
+
+// (a slider pressed and let go without moving sends no change event)
+document.addEventListener("pointerup", () => { if (sliding) setTimeout(() => { sliding = false; }, 0); });
+
+let pending = null, sendTimer = null;
+function sendControl(c, value, final) {
+  pending = {track: editing.track, path: c.path, label: c.label, value};
+  if (sendTimer && !final) return;
+  const go = async () => {
+    sendTimer = null;
+    const body = pending; pending = null;
+    if (!body) return;
+    try {
+      const {data} = await api("/api/sound", {method: "POST", body: JSON.stringify(body)});
+      if (!sliding && editing && editing.kind === "sound") { editing.data = data.sound; drawSound(); }
+    } catch (e) {
+      if (e.data && e.data.sound && editing) { editing.data = e.data.sound; drawSound(); }
+      editorSay(e.message, true);
+    }
+  };
+  if (final) { clearTimeout(sendTimer); go(); } else sendTimer = setTimeout(go, 80);
+}
+
+function controlView(c, color) {
+  if (c.kind === "range") {
+    const val = el("span", {class: "val", textContent: c.text});
+    const input = el("input", {type: "range", min: c.min, max: c.max, step: c.step || "any", value: c.value});
+    input.style.setProperty("--c", color);
+    input.addEventListener("pointerdown", () => { sliding = true; });
+    input.addEventListener("input", () => { val.textContent = (+input.value).toFixed(c.step >= 1 ? 0 : 2); sendControl(c, +input.value, false); });
+    input.addEventListener("change", () => { sliding = false; sendControl(c, +input.value, true); });
+    return el("div", {class: "control"}, el("div", {class: "name"}, el("span", {textContent: c.label}), val), input);
+  }
+  if (c.kind === "menu" || c.kind === "switch") {
+    const box = el("div", {class: "control" + (c.kind === "switch" ? " switch" : "")},
+      el("div", {class: "name"}, el("span", {textContent: c.title || (c.kind === "switch" ? "Type" : c.label)})),
+      choose(c.items, c.index, v => sendControl(c, v, true)));
+    if (c.children && c.children.length) box.append(controlsView(c.children, color));
+    return box;
+  }
+  if (c.kind === "group") return controlsView(c.children, color);
+  return null;
+}
+
+function controlsView(list, color) {
+  const grid = el("div", {class: "controls"});
+  for (const c of list) { const v = controlView(c, color); if (v) grid.append(v); }
+  return grid;
+}
+
+function drawSound() {
+  const d = editing.data, t = track(d.track), color = t ? t.color : "#ddd";
+  if (editing.device >= d.devices.length) editing.device = 0;
+  const top = el("div", {class: "top"},
+    el("button", {textContent: "← Back", onclick: closeEditor}),
+    el("h2", {textContent: `${d.track} · slot ${d.slot + 1}: ${d.sound}`}),
+    el("span", {class: "note", textContent: `${d.engine}. You hear each change; it's kept in the slot as the Push's edits are.`}),
+    el("span", {id: "editor-message", class: "note"}));
+  const tabs = el("div", {class: "devices"});
+  d.devices.forEach((dev, i) => tabs.append(el("button", {textContent: dev.label, ariaPressed: String(i === editing.device),
+    onclick: () => { editing.device = i; drawSound(); }})));
+  const dev = d.devices[editing.device];
+  const body = el("div");
+  if (!dev) body.append(el("p", {class: "hint", textContent: "This track has no device pages."}));
+  else if (!dev.editable) body.append(el("p", {class: "hint", textContent: `${dev.label} can only be changed on the Push for now.`}));
+  else dev.pages.forEach((page, i) => {
+    if (dev.pages.length > 1) body.append(el("div", {class: "page-title", textContent: `Page ${i + 1}`}));
+    body.append(controlsView(page, color));
+  });
+  $("editor").replaceChildren(top, tabs, body);
+}
+
 $("with-sounds").addEventListener("change", drawPanel);
 $("dialog-cancel").addEventListener("click", () => $("dialog").close("cancel"));
 $("refresh").addEventListener("click", load);
@@ -464,7 +758,12 @@ $("file").addEventListener("change", async () => {
 });
 
 // What the Push changes shows here too, every few seconds while this tab is in front
-setInterval(() => { if (set && !busy && !drag && !document.hidden && !$("dialog").open) load(); }, 4000);
+setInterval(() => {
+  if (!set || busy || drag || document.hidden || $("dialog").open) return;
+  if (!editing) load();
+  else if (editing.kind === "clip" && editing.data && editing.data.playing && !editorBusy()) reloadEditor();
+  else if (editing.kind === "sound" && !editorBusy()) reloadEditor();
+}, 4000);
 load().then(() => { if (!set) showLogin(); });
 </script>
 </body>

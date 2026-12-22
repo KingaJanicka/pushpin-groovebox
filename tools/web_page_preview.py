@@ -43,6 +43,7 @@ class Preview(WebPage):
         self.set = made_up_set()
         self.code = "123456"
         self._version = "preview"
+        self.clips, self.sounds = {}, {}
 
     def state(self):
         return {**self.set, "version": self._version}
@@ -77,6 +78,79 @@ class Preview(WebPage):
         else:
             return Response.json({"error": "No such action", "state": self.state()}, 409)
         return Response.json({"message": f"Done: {a}", "state": self.state()})
+
+    # -------------------------------------------------------- the editors
+
+    def clip_table(self, track, clip):
+        key = (track, clip)
+        if key not in self.clips:
+            stages = 16 if clip == 0 else 8
+            self.clips[key] = {
+                "track": track, "clip": clip, "playing": clip == 0, "name": None,
+                "pages": stages // 8, "stages": stages,
+                "lengths": {"pitch": stages, "octave": stages, "velocity": stages, "mutes_skips": stages, "lock_scale": stages},
+                "pitch": [(s * 2) % 13 for s in range(stages)], "octave": [4] * stages, "velocity": [5] * stages,
+                "lock_scale": [7] * stages,
+                "gate": [["on"] + ["none"] * 7 if s % 3 else ["on", "off", "tie"] + ["none"] * 5 for s in range(stages)],
+                "skip": [s == 5 for s in range(stages)], "probability": [6] * stages,
+                "locks": [s in (2, 9) for s in range(stages)],
+            }
+        return self.clips[key]
+
+    async def get_clip(self, request):
+        return Response.json(self.clip_table(request.query["track"][0], int(request.query["clip"][0])))
+
+    async def edit_clip(self, request):
+        body = request.json()
+        t = self.clip_table(body["track"], body["clip"])
+        change = body["change"]
+        if "length" in change:
+            t["lengths"][change["length"]] = change["value"]
+        else:
+            t[change["layer"]][change["stage"]] = change["value"]
+        return Response.json({"message": f"Changed {change.get('layer') or change.get('length')}", "clip": t})
+
+    def sound(self, track):
+        if track not in self.sounds:
+            def rng(label, lo=0.0, hi=1.0, v=0.5, step=0.001):
+                return {"kind": "range", "label": label, "min": lo, "max": hi, "value": v, "step": step, "text": f"{v:.2f}"}
+            self.sounds[track] = {"track": track, "slot": 0, "sound": "Init Saw", "engine": "Surge", "devices": [
+                {"label": "Osc 1", "editable": True, "pages": [[
+                    {"kind": "switch", "label": "Classic", "title": "Type", "items": ["Classic", "Sine", "Wavetable", "FM2"], "index": 0,
+                     "children": [rng("Shape"), rng("Width 1"), rng("Width 2"), rng("Sub Mix"), rng("Sync", 0, 60, 0, 0.06)]},
+                    rng("Pitch", -7, 7, 0, 0.014), {"kind": "menu", "label": "Off", "title": "Keytrack", "items": ["Off", "On"], "index": 1},
+                ]]},
+                {"label": "Filter 1", "editable": True, "pages": [[rng("Cutoff", -60, 70, 3), rng("Resonance"), rng("Env amount", -1, 1, 0)],
+                                                                [rng("Drive"), rng("Mix")]]},
+                {"label": "Amp EG", "editable": True, "pages": [[rng("Attack"), rng("Decay"), rng("Sustain", v=1), rng("Release", v=0.2)]]},
+                {"label": "Mod Matrix", "editable": False, "pages": []},
+            ]}
+            for d, dev in enumerate(self.sounds[track]["devices"]):
+                for p, page in enumerate(dev["pages"]):
+                    for i, c in enumerate(page):
+                        c["path"] = [d, p, i]
+                        for j, child in enumerate(c.get("children", [])):
+                            child["path"] = [d, p, i, j]
+        return self.sounds[track]
+
+    def find(self, track, path):
+        dev = self.sound(track)["devices"][path[0]]
+        c = dev["pages"][path[1]][path[2]]
+        for j in path[3:]:
+            c = c["children"][j]
+        return c
+
+    async def get_sound(self, request):
+        return Response.json(self.sound(request.query["track"][0]))
+
+    async def edit_sound(self, request):
+        body = request.json()
+        c = self.find(body["track"], body["path"])
+        if c["kind"] in ("menu", "switch"):
+            c["index"] = body["value"]
+        else:
+            c["value"] = body["value"]; c["text"] = f"{body['value']:.2f}"
+        return Response.json({"message": f"{c['label']} set", "sound": self.sound(body["track"])})
 
     async def download_backup(self, request):
         return Response.json({"error": "The preview has no files to back up"}, 409)
