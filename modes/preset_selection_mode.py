@@ -234,10 +234,10 @@ class PresetSelectionMode(definitions.PyshaMode):
 
     # --------------------------------------------------------------- renaming
 
-    def rename_target(self, instrument_short_name):
-        """The current slot's preset, if it's a user preset that can be renamed:
-        ("mono2k", name) or ("surge", path without .fxp); else None."""
-        slot = self.current_slot(instrument_short_name)
+    def rename_target(self, instrument_short_name, slot=None):
+        """The slot's preset (default: the current slot's), if it's a user preset
+        that can be renamed: ("mono2k", name) or ("surge", path without .fxp); else None."""
+        slot = self.current_slot(instrument_short_name) if slot is None else slot
         if self.m2k_instrument(instrument_short_name) is not None:
             sound_id = self.m2k_presets.get(instrument_short_name, [None] * 8)[slot]
             if sound_id and sound_id.startswith(m2k_state.USER + "/") and sound_id.split("/", 1)[1] in self.m2k_sounds.user_files():
@@ -254,14 +254,14 @@ class PresetSelectionMode(definitions.PyshaMode):
             return "That name can't be used"
         return None
 
-    def rename_preset(self, instrument_short_name, new_name):
-        """Rename the current slot's user preset to ``new_name``, and every slot
-        that uses it. Returns None when done, or why not."""
+    def rename_preset(self, instrument_short_name, new_name, slot=None):
+        """Rename the slot's user preset (default: the current slot's) to
+        ``new_name``, and every slot that uses it. Returns None when done, or why not."""
         new_name = new_name.strip()
         problem = self._name_problem(new_name)
         if problem:
             return problem
-        target = self.rename_target(instrument_short_name)
+        target = self.rename_target(instrument_short_name, slot)
         if target is None:
             return "This slot's preset isn't a user preset"
         kind, old = target
@@ -516,7 +516,15 @@ class PresetSelectionMode(definitions.PyshaMode):
             self._slot_replaced = bool(self.app.steps_held)
             self.app.queue.append(self._refresh_after_replacing([instrument_short_name]))
         self.set_knob_postions()
-        self.update_pads()
+        self.refresh_pads()
+
+    def refresh_pads(self):
+        """The slot grid, if it's on the pads; else whatever is (the web page
+        changes slots while the Push shows another page)."""
+        if self.app.is_mode_active(self):
+            self.update_pads()
+        else:
+            self.app.pads_need_update = True
 
     def swap_with_copy(self):
         """Upper button 6: exchange the held slot with the slot that was copied."""
@@ -547,19 +555,22 @@ class PresetSelectionMode(definitions.PyshaMode):
         sounds = [self.m2k_sounds.read(self.m2k_slot_path(*place)) for place in (held, copied)]
         if None in sounds:
             self.app.add_display_notification("Couldn't swap the slots")
-            return
+            return False
         try:
             self.m2k_sounds.write(self.m2k_slot_path(*held), sounds[1])
             self.m2k_sounds.write(self.m2k_slot_path(*copied), sounds[0])
         except OSError as e:
             log.warning("could not swap %s and %s: %s", held, copied, e)
             self.app.add_display_notification("Couldn't swap the slots")
-            return
+            return False
         self._finish_swap("mono2k", held, copied)
+        return True
 
     async def _swap_surge_slots(self, held, copied):
         """Save the two slots' live sounds (a slot its track isn't on has only
-        its file), exchange their files, then play them where they're on."""
+        its file), exchange their files, then play them where they're on.
+        Whether it worked."""
+        swapped = False
         try:
             playing = [place for place in (held, copied) if self.current_slot(place[0]) == place[1]]
             saved = await self._save_surge_slots(playing)
@@ -571,12 +582,14 @@ class PresetSelectionMode(definitions.PyshaMode):
                 self._write_audio_in(*held, routing[1])
                 self._write_audio_in(*copied, routing[0])
                 self._finish_swap("surge", held, copied)
+                swapped = True
         except OSError as e:
             log.warning("could not swap %s and %s: %s", held, copied, e)
             self.app.add_display_notification("Couldn't swap the slots")
         finally:
             self._swapping = False
         await self._refresh_after_replacing(dict.fromkeys((held[0], copied[0])))
+        return swapped
 
     async def _save_surge_slots(self, places):
         """Have Surge save what it plays into these slots, and wait until the
@@ -628,7 +641,7 @@ class PresetSelectionMode(definitions.PyshaMode):
             self.reset_slots.pop((kind, *place), None)
             self._play_replaced_slot(kind, *place)
         self.set_knob_postions()
-        self.update_pads()
+        self.refresh_pads()
         self.app.add_display_notification(
             f"Swapped {held[0]} slot {held[1] + 1} with {copied[0]} slot {copied[1] + 1}")
 
@@ -649,6 +662,104 @@ class PresetSelectionMode(definitions.PyshaMode):
         await asyncio.sleep(SURGE_BROWSED_LOAD_SECONDS)
         for name in instrument_short_names:
             await self._refresh_devices_after_preset_load(name)
+
+    # --------------------------------- by track and slot (the web page)
+    # The Push's buttons work on the held slot and what was copied; these name
+    # both places. Each returns what was done, in words (also shown on the
+    # Push), or raises definitions.ActionRefused.
+
+    def _places_problem(self, places):
+        if len({self.slot_kind(track) for track, _ in places}) > 1:
+            return "Can't mix Surge and mono2k slots"
+        if self._swapping:
+            return "Still working on the last one"
+        return None
+
+    def _done(self, text):
+        self.app.add_display_notification(text)
+        return text
+
+    def select_slot(self, track, slot):
+        """Put the track on the slot and play it, as its pad does."""
+        self.load_matching_preset(track, (slot, self.last_pad_in_column_pressed[track][1]))
+        self.refresh_pads()
+        return f"{track} plays slot {slot + 1}"
+
+    async def copy_slot_to(self, source, target):
+        """The source slot's sound, as it plays now, into the target slot."""
+        problem = "That's the same slot" if source == target else self._places_problem((source, target))
+        if problem:
+            raise definitions.ActionRefused(problem)
+        kind = self.slot_kind(source[0])
+        name = self.slot_names(kind, source[0])[source[1]]
+        playing = self.current_slot(source[0]) == source[1]
+        self._swapping = True
+        try:
+            if kind == "mono2k":
+                if playing:
+                    self.save_m2k_slot(self.m2k_instrument(source[0]), source[1])
+                sound = self.m2k_sounds.read(self.m2k_slot_path(*source))
+                path = self.m2k_slot_path(*target)
+                if sound is not None:
+                    self.m2k_sounds.write(path, sound)
+                elif os.path.isfile(path):        # (an empty slot: its machine's INIT)
+                    os.remove(path)
+            else:
+                if not await self._save_surge_slots([source] if playing else []):
+                    raise definitions.ActionRefused("Couldn't copy: Surge didn't save the sound")
+                self._write_surge_slot(*target, self._read_patch(self.surge_slot_path(*source)),
+                                       audio_in_state.load(self.audio_in_path(*source)))
+            self._slot_files_replaced(kind, *target, name)
+        except OSError as e:
+            log.warning("could not copy %s to %s: %s", source, target, e)
+            raise definitions.ActionRefused("Couldn't copy the sound") from e
+        finally:
+            self._swapping = False
+        return self._done(f"Copied {source[0]} slot {source[1] + 1} to {target[0]} slot {target[1] + 1}")
+
+    async def swap_slots(self, a, b):
+        """Exchange two slots' sounds and names."""
+        problem = "That's the same slot" if a == b else self._places_problem((a, b))
+        if problem:
+            raise definitions.ActionRefused(problem)
+        if self.slot_kind(a[0]) == "mono2k":
+            swapped = self._swap_m2k_slots(a, b)
+        else:
+            self._swapping = True
+            self._slot_replaced = bool(self.app.steps_held)
+            swapped = await self._swap_surge_slots(a, b)
+        if not swapped:
+            raise definitions.ActionRefused("Couldn't swap the slots")
+        return f"Swapped {a[0]} slot {a[1] + 1} with {b[0]} slot {b[1] + 1}"
+
+    def reset_slot_at(self, track, slot):
+        """The slot back to its default sound, as DELETE does (without the undo:
+        the page asks first)."""
+        if self._swapping:
+            raise definitions.ActionRefused("Still working on the last one")
+        kind = self.slot_kind(track)
+        try:
+            if kind == "mono2k":
+                path = self.m2k_slot_path(track, slot)
+                if os.path.isfile(path):
+                    os.remove(path)
+                self._slot_files_replaced(kind, track, slot, None)
+            else:
+                self._write_surge_slot(track, slot, self._read_patch(self.DEFAULT_PRESET), None)
+                self._slot_files_replaced(kind, track, slot, self.DEFAULT_PRESET)
+        except OSError as e:
+            log.warning("could not reset %s slot %s: %s", track, slot, e)
+            raise definitions.ActionRefused("Couldn't reset this slot") from e
+        return self._done(f"Reset {track} slot {slot + 1}")
+
+    def rename_slot_preset(self, track, slot, new_name):
+        """Rename the slot's user preset (and every slot using it)."""
+        if self.rename_target(track, slot) is None:
+            raise definitions.ActionRefused("Only user presets can be renamed")
+        problem = self.rename_preset(track, new_name, slot)
+        if problem:
+            raise definitions.ActionRefused(problem)
+        return f"Renamed to {new_name.strip()}"
 
     def browser_tree(self):
         """The preset browser's tree for the current track's engine."""

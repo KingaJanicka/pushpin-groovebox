@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pushpin</title>
+<style>
+  :root {
+    --bg: #111; --panel: #1b1b1b; --line: #2c2c2c; --text: #eee; --dim: #888;
+    --accent: #fff100; --target: #00bcf2; --bad: #e81123;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+           border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; letter-spacing: .02em; }
+  header .version { color: var(--dim); }
+  header .spacer { flex: 1; }
+  button { background: #2a2a2a; color: var(--text); border: 1px solid #3a3a3a; border-radius: 6px;
+           padding: 6px 11px; font: inherit; cursor: pointer; }
+  button:hover:not(:disabled) { background: #353535; }
+  button:disabled { opacity: .4; cursor: default; }
+  button.danger { border-color: #6b1b20; }
+  button.primary { background: #3a3a20; border-color: #6a6420; }
+  input[type=text], input[type=password] { background: #0c0c0c; color: var(--text); border: 1px solid #3a3a3a;
+           border-radius: 6px; padding: 6px 9px; font: inherit; }
+  main { padding: 14px 16px 190px; }
+  #login { max-width: 360px; margin: 12vh auto; text-align: center; }
+  #login input { font-size: 28px; letter-spacing: .3em; width: 9em; text-align: center; margin: 12px 0; }
+  .hint { color: var(--dim); }
+  .grid { display: grid; grid-template-columns: 34px repeat(8, minmax(92px, 1fr)); gap: 4px; overflow-x: auto; }
+  .head { padding: 4px 6px 6px; font-weight: 600; border-bottom: 3px solid; white-space: nowrap;
+          overflow: hidden; text-overflow: ellipsis; }
+  .head small { display: block; font-weight: 400; color: var(--dim); }
+  .num { color: var(--dim); display: flex; align-items: center; justify-content: center; }
+  .cell { background: var(--panel); border: 2px solid transparent; border-radius: 6px; padding: 5px 7px;
+          cursor: pointer; min-height: 52px; user-select: none; overflow: hidden; }
+  .cell:hover { border-color: #444; }
+  .cell.source { border-color: var(--accent); }
+  .cell.target { border-color: var(--target); }
+  .cell .clip, .cell .sound { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cell .clip.empty, .cell .sound.empty { color: #555; }
+  .cell .sound { color: #bbb; font-size: 12px; margin-top: 2px; }
+  .cell .on { color: #000; background: var(--c); border-radius: 3px; padding: 0 4px; }
+  .cell .tag { font-size: 10px; color: var(--dim); margin-right: 4px; }
+  #panel { position: fixed; left: 0; right: 0; bottom: 0; background: #181818f2; border-top: 1px solid var(--line);
+           padding: 10px 16px; display: flex; flex-direction: column; gap: 7px; backdrop-filter: blur(4px); }
+  #panel .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  #panel .label { color: var(--dim); min-width: 58px; }
+  #panel .what { font-weight: 600; }
+  #message { min-height: 1.3em; }
+  #message.error { color: #ff6b74; }
+  .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; }
+  dialog { background: var(--panel); color: var(--text); border: 1px solid #444; border-radius: 10px; max-width: 460px; }
+  dialog::backdrop { background: #000a; }
+  dialog .buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Pushpin</h1><span class="version" id="version"></span>
+  <span id="playing" class="hint"></span>
+  <span class="spacer"></span>
+  <span id="tools" class="hidden">
+    <button id="refresh" title="Read the set again">Refresh</button>
+    <button id="download">Download backup</button>
+    <button id="upload" class="danger">Restore a backup…</button>
+    <input type="file" id="file" accept=".tar.gz,.tgz,application/gzip" class="hidden">
+  </span>
+</header>
+
+<main>
+  <section id="login" class="hidden">
+    <h2>Type the code the Push shows</h2>
+    <p class="hint">On the Push: SETUP, then the About page. WEB PAGE shows this page's address and its code.</p>
+    <form id="login-form"><input id="code" type="password" inputmode="numeric" autocomplete="one-time-code"
+      maxlength="6" autofocus><br><button class="primary">Open</button></form>
+    <p id="login-error" class="hint"></p>
+  </section>
+
+  <section id="set" class="hidden">
+    <p class="hint">Click a place to pick it (yellow). Click another to pick a target (blue). Each place is a clip
+      and the preset slot with its number. ▶ is what a track plays now.</p>
+    <div class="grid" id="grid"></div>
+  </section>
+</main>
+
+<div id="panel" class="hidden">
+  <div id="message"></div>
+  <div class="row" id="clip-row"></div>
+  <div class="row" id="sound-row"></div>
+  <div class="row" id="both-row"></div>
+</div>
+
+<dialog id="dialog"><form method="dialog">
+  <div id="dialog-text"></div>
+  <div id="dialog-input-row" class="hidden" style="margin-top:10px"><input type="text" id="dialog-input" style="width:100%"></div>
+  <div class="buttons"><button type="button" id="dialog-cancel">Cancel</button><button value="ok" class="primary" id="dialog-ok">OK</button></div>
+</form></dialog>
+
+<script>
+"use strict";
+let set = null, source = null, target = null, busy = false;
+const $ = id => document.getElementById(id);
+
+async function api(path, options = {}) {
+  const headers = {"X-Pushpin": "1", ...(options.headers || {})};
+  const response = await fetch(path, {credentials: "same-origin", ...options, headers});
+  let data = null;
+  if ((response.headers.get("Content-Type") || "").startsWith("application/json")) data = await response.json();
+  if (response.status === 401 && path !== "/api/login") { showLogin(); throw new Error(data && data.error); }
+  if (!response.ok) { const e = new Error((data && data.error) || response.statusText); e.data = data; throw e; }
+  return {response, data};
+}
+
+function showLogin(text) {
+  $("login").classList.remove("hidden");
+  ["set", "panel", "tools"].forEach(id => $(id).classList.add("hidden"));
+  $("login-error").textContent = text || "";
+  $("code").value = ""; $("code").focus();
+}
+
+$("login-form").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  try {
+    await api("/api/login", {method: "POST", body: JSON.stringify({code: $("code").value})});
+    await load();
+  } catch (e) { $("login-error").textContent = e.message; $("code").select(); }
+});
+
+async function load() {
+  try {
+    const {data} = await api("/api/state");
+    show(data);
+  } catch (e) { if (set) say(e.message, true); }
+}
+
+function show(data) {
+  set = data;
+  $("login").classList.add("hidden");
+  ["set", "panel", "tools"].forEach(id => $(id).classList.remove("hidden"));
+  $("version").textContent = data.version;
+  $("playing").textContent = data.playing ? "● playing" : "";
+  draw();
+}
+
+const track = name => set.tracks.find(t => t.name === name);
+const same = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
+const place = p => `${p[0]} · ${p[1] + 1}`;
+const clipLabel = (t, n) => t.clips[n].name || (t.clips[n].full ? `Clip ${n + 1}` : "–");
+
+function draw() {
+  const grid = $("grid");
+  grid.replaceChildren(document.createElement("div"));
+  for (const t of set.tracks) {
+    const h = document.createElement("div");
+    h.className = "head"; h.style.borderColor = t.color;
+    h.textContent = t.name;
+    const s = document.createElement("small"); s.textContent = t.engine; h.append(s);
+    grid.append(h);
+  }
+  for (let n = 0; n < 8; n++) {
+    const num = document.createElement("div"); num.className = "num"; num.textContent = n + 1; grid.append(num);
+    for (const t of set.tracks) {
+      const cell = document.createElement("div");
+      cell.className = "cell"; cell.style.setProperty("--c", t.color);
+      if (same(source, [t.name, n])) cell.classList.add("source");
+      if (same(target, [t.name, n])) cell.classList.add("target");
+      const clip = document.createElement("div");
+      clip.className = "clip" + (t.clips[n].full || t.clips[n].name ? "" : " empty");
+      clip.innerHTML = '<span class="tag">clip</span>';
+      const cl = document.createElement("span"); cl.textContent = clipLabel(t, n);
+      if (t.clip === n) { cl.className = "on"; cl.textContent = "▶ " + cl.textContent; }
+      clip.append(cl);
+      const sound = document.createElement("div");
+      sound.className = "sound" + (t.slots[n].empty ? " empty" : "");
+      sound.innerHTML = '<span class="tag">sound</span>';
+      const sl = document.createElement("span"); sl.textContent = t.slots[n].label;
+      if (t.slot === n) { sl.className = "on"; sl.textContent = "▶ " + sl.textContent; }
+      sound.append(sl);
+      cell.append(clip, sound);
+      cell.addEventListener("click", () => pick([t.name, n]));
+      grid.append(cell);
+    }
+  }
+  drawPanel();
+}
+
+function pick(p) {
+  if (same(p, source)) { source = target; target = null; }
+  else if (same(p, target)) target = null;
+  else if (!source) source = p;
+  else target = p;
+  draw();
+}
+
+function button(text, fn, {danger = false, disabled = false, title = ""} = {}) {
+  const b = document.createElement("button");
+  b.textContent = text; b.disabled = disabled || busy; b.title = title;
+  if (danger) b.classList.add("danger");
+  b.addEventListener("click", fn);
+  return b;
+}
+function label(text) { const s = document.createElement("span"); s.className = "label"; s.textContent = text; return s; }
+function what(text) { const s = document.createElement("span"); s.className = "what"; s.textContent = text; return s; }
+
+function drawPanel() {
+  const clipRow = $("clip-row"), soundRow = $("sound-row"), bothRow = $("both-row");
+  [clipRow, soundRow, bothRow].forEach(r => r.replaceChildren());
+  if (!source) { clipRow.append(label(""), what("Pick a place on the grid")); return; }
+  const s = track(source[0]), n = source[1];
+  const c = s.clips[n], slot = s.slots[n];
+  clipRow.append(label("Clip"), what(`${place(source)}: ${clipLabel(s, n)}`),
+    button("Play", () => act({action: "play_clip", place: source}), {disabled: s.clip === n}),
+    button("Rename…", () => renameClip(source)),
+    c.restorable ? button("Bring back", () => act({action: "delete_clip", place: source}))
+                 : button("Delete", () => confirmThen(`Delete ${place(source)}'s clip?`, {action: "delete_clip", place: source}),
+                          {danger: true, disabled: !c.full && !c.name}));
+  soundRow.append(label("Sound"), what(`${place(source)}: ${slot.label}`),
+    button("Play", () => act({action: "play_sound", place: source}), {disabled: s.slot === n}),
+    button("Rename preset…", () => renameSound(source), {disabled: !slot.renamable,
+      title: slot.renamable ? "Renames the user preset, in every slot that uses it" : "Only user presets can be renamed"}),
+    button("Reset", () => confirmThen(`Reset ${place(source)}'s sound to the default? Its edits are lost.`,
+      {action: "reset_sound", place: source}), {danger: true}));
+  if (!target) { bothRow.append(label(""), what("Pick a second place to copy or swap")); return; }
+  const t = track(target[0]), m = target[1];
+  const mix = slot.kind !== t.slots[m].kind;
+  const mixTitle = mix ? "Surge and mono2k slots can't be mixed" : "";
+  clipRow.append(
+    button(`Copy to ${place(target)}`, () => overwrite(t.clips[m].full || t.clips[m].name,
+      `Replace ${place(target)}'s clip with ${place(source)}'s?`, {action: "copy_clip", from: source, to: target})),
+    button(`Swap with ${place(target)}`, () => act({action: "swap_clips", a: source, b: target})));
+  soundRow.append(
+    button(`Copy to ${place(target)}`, () => confirmThen(`Replace ${place(target)}'s sound with ${place(source)}'s?`,
+      {action: "copy_sound", from: source, to: target}), {disabled: mix, title: mixTitle}),
+    button(`Swap with ${place(target)}`, () => act({action: "swap_sounds", a: source, b: target}), {disabled: mix, title: mixTitle}));
+  bothRow.append(label("Both"), what(`${place(source)} ⇄ ${place(target)}`),
+    button("Swap sound and clip", () => act({action: "swap_sound_and_clip", a: source, b: target}),
+      {disabled: mix, title: mix ? mixTitle : "The two places trade their sounds and their clips"}));
+}
+
+function say(text, error = false) { const m = $("message"); m.textContent = text || ""; m.classList.toggle("error", error); }
+
+async function act(request) {
+  busy = true; drawPanel(); say("…");
+  try {
+    const {data} = await api("/api/action", {method: "POST", body: JSON.stringify(request)});
+    busy = false; show(data.state); say(data.message);
+  } catch (e) {
+    busy = false;
+    if (e.data && e.data.state) show(e.data.state); else drawPanel();
+    say(e.message, true);
+  }
+}
+
+function ask(text, {input = null, ok = "OK"} = {}) {
+  return new Promise(resolve => {
+    const d = $("dialog");
+    $("dialog-text").textContent = text;
+    $("dialog-ok").textContent = ok;
+    $("dialog-input-row").classList.toggle("hidden", input === null);
+    if (input !== null) { $("dialog-input").value = input; $("dialog-input").maxLength = set.name_length; }
+    d.returnValue = "";
+    d.onclose = () => resolve(d.returnValue === "ok" ? (input === null ? true : $("dialog-input").value) : null);
+    d.showModal();
+    if (input !== null) $("dialog-input").select();
+  });
+}
+async function confirmThen(text, request) { if (await ask(text)) act(request); }
+async function overwrite(full, text, request) { if (!full || await ask(text)) act(request); }
+async function renameClip(p) {
+  const t = track(p[0]);
+  const name = await ask(`Name ${place(p)}'s clip (empty: no name)`, {input: t.clips[p[1]].name || "", ok: "Rename"});
+  if (name !== null) act({action: "rename_clip", place: p, name});
+}
+async function renameSound(p) {
+  const t = track(p[0]);
+  const name = await ask(`Rename the user preset in ${place(p)} (every slot using it follows)`,
+    {input: t.slots[p[1]].label, ok: "Rename"});
+  if (name !== null) act({action: "rename_sound", place: p, name});
+}
+
+$("dialog-cancel").addEventListener("click", () => $("dialog").close("cancel"));
+$("refresh").addEventListener("click", load);
+
+$("download").addEventListener("click", async () => {
+  say("Saving everything and making the backup…");
+  try {
+    const {response} = await api("/api/backup");
+    const blob = await response.blob();
+    const name = (/filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") || "") || [])[1] || "pushpin-backup.tar.gz";
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    say(`Downloaded ${name}`);
+  } catch (e) { say(e.message, true); }
+});
+
+$("upload").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", async () => {
+  const file = $("file").files[0];
+  $("file").value = "";
+  if (!file) return;
+  const ok = await ask(`Restore ${file.name}? Playback stops and Pushpin restarts with the backup's clips, sounds ` +
+    "and settings. The set as it is now is kept on the Pushpin first (in its backups folder).", {ok: "Restore"});
+  if (!ok) return;
+  say("Uploading…");
+  try {
+    const {data} = await api("/api/restore", {method: "POST", body: file, headers: {"Content-Type": "application/gzip"}});
+    say(data.message);
+    busy = true; drawPanel();
+    ["download", "upload", "refresh"].forEach(id => $(id).disabled = true);
+  } catch (e) { say(e.message, true); }
+});
+
+// What the Push changes shows here too, every few seconds while this tab is in front
+setInterval(() => { if (set && !busy && !document.hidden && !$("dialog").open) load(); }, 4000);
+load().then(() => { if (!set) showLogin(); });
+</script>
+</body>
+</html>
