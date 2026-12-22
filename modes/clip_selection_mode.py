@@ -154,39 +154,75 @@ class ClipSelectionMode(definitions.PyshaMode):
     def copy_clip(self):
         """Upper button 4: copy the held clip as it is now."""
         track, clip = self.held_clip
-        self.clipboard = {
+        self.clipboard = self.clip_as_copied(track, clip)
+        return f"Copied {track} clip {clip + 1}"
+
+    def clip_as_copied(self, track, clip):
+        return {
             "track": track, "clip": clip, "engine": self.engine_name(track),
             "name": self.clip_name(track, clip), "text": self.read_clip(track, clip),
         }
-        return f"Copied {track} clip {clip + 1}"
 
     def paste_clip(self):
-        """Upper button 5: the copied clip into the held one. On another synth
-        its parameter locks would turn unrelated controls, so they stay behind
-        (as they do when a track changes engine)."""
+        """Upper button 5: the copied clip into the held one."""
         if self.clipboard is None:
             return "Nothing copied yet"
-        track, clip = self.held_clip
-        text, note = self.clipboard["text"], ""
-        if self.clipboard["engine"] != self.engine_name(track) and has_locks(text):
+        return self.paste_into(self.clipboard, *self.held_clip)
+
+    def paste_into(self, copied, track, clip):
+        """A copied clip (clip_as_copied) into this one. On another synth its
+        parameter locks would turn unrelated controls, so they stay behind (as
+        they do when a track changes engine)."""
+        text, note = copied["text"], ""
+        if copied["engine"] != self.engine_name(track) and has_locks(text):
             text, note = without_locks(text), " without its locks (another synth)"
-        self.replace_clip(track, clip, text, self.clipboard["name"])
+        self.replace_clip(track, clip, text, copied["name"])
         return f"Pasted into {track} clip {clip + 1}{note}"
 
     def swap_with_copy(self):
         """Upper button 6: exchange the held clip with the one that was copied."""
         if self.clipboard is None:
             return "Nothing copied yet"
-        held, copied = self.held_clip, (self.clipboard["track"], self.clipboard["clip"])
-        if held == copied:
+        try:
+            return self.swap_clips(self.held_clip, (self.clipboard["track"], self.clipboard["clip"]))
+        except definitions.ActionRefused as e:
+            return str(e)
+
+    def swap_problem(self, a, b):
+        """Why two clips can't be swapped, or None."""
+        if a == b:
             return "This is the copied clip"
-        texts = [self.read_clip(*held), self.read_clip(*copied)]
-        if self.engine_name(held[0]) != self.engine_name(copied[0]) and any(map(has_locks, texts)):
+        if self.engine_name(a[0]) != self.engine_name(b[0]) and any(
+                has_locks(self.read_clip(*place)) for place in (a, b)):
             return "Can't swap locks between different synths"
-        names = [self.clip_name(*held), self.clip_name(*copied)]
-        self.replace_clip(*held, texts[1], names[1])
-        self.replace_clip(*copied, texts[0], names[0])
-        return f"Swapped {held[0]} clip {held[1] + 1} with {copied[0]} clip {copied[1] + 1}"
+        return None
+
+    def swap_clips(self, a, b):
+        """Exchange two clips and their names (a and b: (track, clip))."""
+        problem = self.swap_problem(a, b)
+        if problem:
+            raise definitions.ActionRefused(problem)
+        texts = [self.read_clip(*a), self.read_clip(*b)]
+        names = [self.clip_name(*a), self.clip_name(*b)]
+        self.replace_clip(*a, texts[1], names[1])
+        self.replace_clip(*b, texts[0], names[0])
+        return f"Swapped {a[0]} clip {a[1] + 1} with {b[0]} clip {b[1] + 1}"
+
+    def select_clip(self, track, clip):
+        """Put the track on the clip, as its pad does."""
+        column = self.last_pad_in_column_pressed[track][1]
+        if self.last_pad_in_column_pressed[track][0] != clip:
+            self.switch_clip(track, (clip, column))
+        self.refresh_pads()
+        return f"{track} plays clip {clip + 1}"
+
+    def refresh_pads(self):
+        """The clip grid, if it's on the pads; else whatever is."""
+        self.list_clips()
+        if self.app.is_mode_active(self):
+            self.update_pads()
+        else:
+            self.app.pads_need_update = True
 
     def delete_clip(self, track, clip):
         """DELETE: empty a clip and drop its name. On a clip that's still

@@ -571,6 +571,12 @@ class OSCControl(object):
             self.value = round(self.value + scaled, FINE_DECIMAL_PLACES)
         self.send_osc_func(self.address, float(self.value))
 
+    def set_to(self, value: float) -> None:
+        """Set the value itself (the web page's slider), within min..max."""
+        self.turns += 1
+        self.value = round(min(max(float(value), self.min), self.max), FINE_DECIMAL_PLACES)
+        self.send_osc_func(self.address, float(self.value))
+
 
 class OSCSpacerAddress(object):
     name = "SpacerAddress"
@@ -671,6 +677,13 @@ class OSCControlMacro(object):
         else:
             self.value = round(self.value + scaled, FINE_DECIMAL_PLACES)
 
+        for param in self.params:
+            self.send_osc_func(param["address"], float(self.value))
+
+    def set_to(self, value: float) -> None:
+        """Set the value itself (the web page's slider), 0..1."""
+        self.turns += 1
+        self.value = round(min(max(float(value), self.min), self.max), FINE_DECIMAL_PLACES)
         for param in self.params:
             self.send_osc_func(param["address"], float(self.value))
 
@@ -817,21 +830,34 @@ class OSCControlSwitch(object):
         self.value = min(max(self.value + scaled, 0.0), last)
         self.knob_value = self.value
         if int(self.value) != prev_idx:
-            active = self.get_active_group()
-            if active:
-                if active.message:
-                    self.send_osc_func(
-                        active.message["address"], float(active.message["value"])
-                    )
-                elif self.family_address is not None:
-                    # Without this, select() below only *queried* Surge, which
-                    # answered with the old type, and set_state() moved the
-                    # switch straight back: the filter type couldn't be changed.
-                    item = self._family_menu(active).get_active_menu_item()
-                    if item is not None:
-                        self.recent_sends.add(item.value)
-                        item.select()
-                active.select()
+            self._group_chosen()
+
+    def set_to(self, index: int) -> None:
+        """Show group ``index`` (the web page's menu), as turning to it does."""
+        self.turns += 1
+        prev_idx = int(self.value)
+        self.value = float(min(max(int(index), 0), max(len(self.groups) - 1, 0)))
+        self.knob_value = self.value
+        if int(self.value) != prev_idx:
+            self._group_chosen()
+
+    def _group_chosen(self) -> None:
+        """The switch moved to another group: tell the synth, and ask for its values."""
+        active = self.get_active_group()
+        if active:
+            if active.message:
+                self.send_osc_func(
+                    active.message["address"], float(active.message["value"])
+                )
+            elif self.family_address is not None:
+                # Without this, select() below only *queried* Surge, which
+                # answered with the old type, and set_state() moved the
+                # switch straight back: the filter type couldn't be changed.
+                item = self._family_menu(active).get_active_menu_item()
+                if item is not None:
+                    self.recent_sends.add(item.value)
+                    item.select()
+            active.select()
 
     def _family_menu(self, group: "OSCGroup") -> "OSCControlMenu":
         return group.controls[0]
@@ -1248,6 +1274,16 @@ class OSCControlMenu(object):
         # Only tell Surge when the selected item actually changes (as
         # OSCControlSwitch does). Sending the same item on every encoder click
         # made Surge echo it straight back, and each echo reset the menu.
+        active_item = self.get_active_menu_item()
+        if active_item is not None and active_item is not prev_item:
+            self.recent_sends.add(active_item.value)
+            active_item.select()
+
+    def set_to(self, index: int) -> None:
+        """Choose item ``index`` (the web page's menu)."""
+        self.turns += 1
+        prev_item = self.get_active_menu_item()
+        self.value = min(max(int(index), 0), max(len(self.items) - 1, 0))
         active_item = self.get_active_menu_item()
         if active_item is not None and active_item is not prev_item:
             self.recent_sends.add(active_item.value)
