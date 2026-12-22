@@ -86,6 +86,7 @@
   .pulse.off { background: #3a3a3a; }
   .pulse.tie { background: repeating-linear-gradient(90deg, var(--c, #ddd) 0 6px, #3a3a3a 6px 9px); }
   .pulse:hover { outline: 1px solid #888; }
+  button.fewer { width: 100%; margin-top: 4px; padding: 0 4px; line-height: 16px; font-size: 13px; }
   .lockdot { color: var(--accent); }
   .legend { display: flex; gap: 14px; color: var(--dim); margin: 6px 0 0; flex-wrap: wrap; align-items: center; }
   .legend .pulse { display: inline-block; width: 22px; height: 11px; vertical-align: middle; margin-right: 4px; }
@@ -611,7 +612,7 @@ function drawClip(message) {
     el("span", {}, el("span", {class: "pulse on", style: `--c:${color}`}), "on"),
     el("span", {}, el("span", {class: "pulse off"}), "rest"),
     el("span", {}, el("span", {class: "pulse tie", style: `--c:${color}`}), "tied to the one before"),
-    el("span", {}, "Click a pulse to change it: on → rest → tie. Click above a stage to add pulses; right-click the top one to take it away."));
+    el("span", {}, "Click a pulse to change it: on → rest → tie. Click above a stage to add pulses; − (or a right-click on the top one) takes one away."));
   ed.replaceChildren(top, el("div", {style: "overflow-x:auto"}, table), legend);
   editorSay(message || "");
 }
@@ -634,7 +635,10 @@ function gateStack(pulses, s) {
     });
     stack.append(cell);
   });
-  return stack;
+  // (for a touch screen, which has no right-click)
+  const fewer = el("button", {class: "fewer", textContent: "−", title: "One pulse fewer", disabled: height <= 1,
+    onclick: () => { const next = [...pulses]; next[height - 1] = "none"; editClip({layer: "gate", stage: s, value: next}); }});
+  return el("div", {}, stack, fewer);
 }
 
 // ----------------------------------------- a sound, as its device pages
