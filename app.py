@@ -28,7 +28,7 @@ from pythonosc.udp_client import SimpleUDPClient
 from pythonosc.osc_server import AsyncIOOSCUDPServer
 from pythonosc.dispatcher import Dispatcher
 
-from engine import disconnectPipewireLink, puredata_args, spawn_logged
+from engine import AUDIO_BLOCK, disconnectPipewireLink, puredata_args, spawn_logged
 from engine import MONO2K_ENGINE, route_m2k_return
 from m2k_reverb import M2KReverb
 from master_bus import MasterBus
@@ -1084,7 +1084,7 @@ class PyshaApp(object):
     async def start_pd_node(self, file_index = 8):
         self.pd_process = await spawn_logged(
             f"puredata-{file_index}",
-            *puredata_args(128, f"./puredata_nodes/passthrough_{file_index}.pd"),
+            *puredata_args(AUDIO_BLOCK, f"./puredata_nodes/passthrough_{file_index}.pd"),
         )
         
         self.puredata_process_id = self.pd_process.pid
