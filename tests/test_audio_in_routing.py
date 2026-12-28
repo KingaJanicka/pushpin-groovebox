@@ -470,7 +470,9 @@ def test_instrument_definition_duplex_port_matches_its_patch(n):
 
 @pytest.mark.parametrize("n", range(9))
 def test_pd_patch_vol_k_scales_channel_k_straight_through(n):
-    """adc~ channel k goes through one *~ whose level is /vol_k, out to dac~ channel k."""
+    """adc~ channel k goes through one *~ whose level is /vol_k, out to dac~ channel k.
+    The level ramps there over 20 ms (route -> "$1 20" -> line~), so a fader
+    moved while the track plays doesn't click."""
     objects, connects = read_patch(n)
     idx = {i: o for i, o in enumerate(objects)}
     adc = next(i for i, o in idx.items() if " adc~ " in o)
@@ -478,12 +480,21 @@ def test_pd_patch_vol_k_scales_channel_k_straight_through(n):
     routes = {i: re.search(r"route (vol_\d+)", o).group(1) for i, o in idx.items() if "route vol_" in o}
     mult_of_adc = {outlet: dst for src, outlet, dst, _ in connects if src == adc}
     dac_of_mult = {src: inlet for src, _, dst, inlet in connects if dst == dac}
-    vol_of_mult = {dst: routes[src] for src, outlet, dst, inlet in connects
-                   if src in routes and outlet == 0 and inlet == 1}
+    feeds = {(dst, inlet): (src, outlet) for src, outlet, dst, inlet in connects}
+
+    def vol_of(mult):
+        line, _ = feeds[(mult, 1)]
+        assert objects[line].endswith(" line~"), objects[line]
+        msg, _ = feeds[(line, 0)]
+        assert objects[msg].startswith("#X msg") and objects[msg].endswith(r" \$1 20"), objects[msg]
+        route, outlet = feeds[(msg, 0)]
+        assert outlet == 0
+        return routes[route]
+
     for k in range(16):
         mult = mult_of_adc[k]
         assert dac_of_mult[mult] == k, f"channel {k} comes out on {dac_of_mult[mult]}"
-        assert vol_of_mult[mult] == f"vol_{k}"
+        assert vol_of(mult) == f"vol_{k}"
 
 
 # ---------------------------------------------- saved with the Surge slot

@@ -106,7 +106,7 @@ def test_surge_start_sends_output_to_instrument_log(app, log_dir):
         asyncio.run(eng.start())
 
     args, kwargs = exec_mock.call_args
-    assert args[:4] == ("pw-jack", "-p", "128", "surge-xt-cli")
+    assert args[:4] == ("pw-jack", "-p", "256", "surge-xt-cli")
     assert "--osc-in-port=1033" in args
     assert kwargs["stdout"] is not asyncio.subprocess.PIPE
     assert kwargs["stderr"] is asyncio.subprocess.STDOUT
@@ -193,7 +193,7 @@ def test_m2k_tracks_share_one_m2k_jack(app, log_dir, monkeypatch):
     exec_mock.assert_called_once()
     args, kwargs = exec_mock.call_args
     assert args == (
-        "pw-jack", "-p", "128", "/opt/m2k/m2k-jack",
+        "pw-jack", "-p", "256", "/opt/m2k/m2k-jack",
         "--name", "M2K",
         "--enable", "2,5",
         "--midi-connect", "2=Pushpin 1 m2k",
@@ -490,15 +490,36 @@ def test_list_surge_midi_devices_parses_process_output():
     assert devices["Pushpin 3"] == 3
 
 
+# ------------------------------------ the block size every audio client asks for
+
+
+def test_every_engine_asks_for_256_sample_blocks(app):
+    # PipeWire runs the graph at the smallest block any client asks for: at 128
+    # a Pi 5 missed about two deadlines a second (clicks), at 256 none
+    import inspect
+    assert engine.AUDIO_BLOCK == 256
+    for cls in (engine.Engine, SurgeXTEngine, engine.M2KEngine, engine.ExternalEngine):
+        assert inspect.signature(cls.__init__).parameters["buffer_size"].default == engine.AUDIO_BLOCK, cls
+
+
+def test_the_volume_node_asks_for_the_same_block(app, monkeypatch):
+    import app as app_module
+    started = AsyncMock(return_value=MagicMock(pid=1))
+    monkeypatch.setattr(app_module, "spawn_logged", started)
+    asyncio.run(app_module.PyshaApp.start_pd_node(app))
+    args = started.call_args.args
+    assert args[1:4] == ("pw-jack", "-p", "256")
+
+
 # --------------------------- Pure Data scheduler (latency of each Pd node)
 
 
 def test_pd_runs_in_callback_mode_by_default(monkeypatch):
     monkeypatch.delenv(engine.PD_SCHEDULER_ENV, raising=False)
-    args = engine.puredata_args(128, "patch.pd")
+    args = engine.puredata_args(engine.AUDIO_BLOCK, "patch.pd")
     assert "-callback" in args
     assert "-nocallback" not in args
-    assert args[:3] == ["pw-jack", "-p", "128"]
+    assert args[:3] == ["pw-jack", "-p", "256"]
     assert args[-1] == "patch.pd"
 
 

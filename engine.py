@@ -74,6 +74,14 @@ async def spawn_logged(name: str, *args: str) -> asyncio.subprocess.Process:
 # -audiobuf ms deep; every Pd node on the path adds that much latency (audio-in
 # tracks pass through two). Set PUSHPIN_PD_SCHEDULER=nocallback if Pd proves
 # unstable in callback mode; PUSHPIN_PD_AUDIOBUF sets its FIFO (ms).
+# Samples in each block of audio that PipeWire asks of every synth, Pd node and
+# the master bus. Every client asks for the same, and PipeWire runs the whole
+# graph at the smallest asked for. At 48 kHz 256 is 5.3 ms. A Pi 5 misses its
+# deadline about twice a second at 128 (2.7 ms), heard as clicks, though the
+# work takes under a fifth of the block: the block passes through a dozen
+# processes in turn. At 256 it missed none in a minute of a full set.
+AUDIO_BLOCK = 256
+
 PD_SCHEDULER_ENV = "PUSHPIN_PD_SCHEDULER"
 PD_AUDIOBUF_ENV = "PUSHPIN_PD_AUDIOBUF"
 DEFAULT_PD_AUDIOBUF_MS = 5
@@ -231,7 +239,7 @@ class Engine(ABC):
         self,
         app,
         sample_rate=44100,
-        buffer_size=128,
+        buffer_size=AUDIO_BLOCK,
         midi_device_idx=None,
         instrument_definition=None,
     ):
@@ -431,7 +439,7 @@ class SurgeXTEngine(Engine):
         self,
         app,
         sample_rate=48000,
-        buffer_size=128,
+        buffer_size=AUDIO_BLOCK,
         midi_device_idx=None,
         instrument_definition=None,
         
@@ -991,7 +999,7 @@ class M2KEngine(SurgeXTEngine):
         self,
         app,
         sample_rate=48000,
-        buffer_size=128,
+        buffer_size=AUDIO_BLOCK,
         midi_device_idx=None,
         instrument_definition=None,
     ):
@@ -1078,7 +1086,7 @@ class ExternalEngine(Engine):
         self,
         app,
         sample_rate=44100,
-        buffer_size=128,
+        buffer_size=AUDIO_BLOCK,
         midi_device_idx=None,
         instrument_definition={},  
         # TODO: create stub instrument def
