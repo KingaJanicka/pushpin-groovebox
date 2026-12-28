@@ -28,6 +28,7 @@ from pythonosc.udp_client import SimpleUDPClient
 from pythonosc.osc_server import AsyncIOOSCUDPServer
 from pythonosc.dispatcher import Dispatcher
 
+import cpu_speed
 from engine import AUDIO_BLOCK, disconnectPipewireLink, puredata_args, spawn_logged
 from engine import MONO2K_ENGINE, route_m2k_return
 from m2k_reverb import M2KReverb
@@ -1364,6 +1365,8 @@ async def main():
     # Initialise OSC sockets
     loop = asyncio.get_event_loop()
 
+    # Before any audio starts: a core slowing down mid-block is a click
+    cpu_speed.hold_full_speed()
     app.startup_stage("Starting the synths", 0.3)
     await app.start_pd_node()
     for index, instrument in enumerate(app.instruments):
