@@ -126,6 +126,16 @@ summary() {
         else check FAIL "get_throttled=$t (under-voltage/throttling; check the PSU)"; fi
     fi
 
+    # Pushpin sets "performance" at start (cpu_speed.py): ondemand slows the
+    # cores between notes, and a core speeding up mid-block can make a click
+    local gov
+    gov=$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_governor 2>/dev/null)
+    case "$gov" in
+        performance) check OK "CPU held at full speed (performance)" ;;
+        "") check WARN "CPU speed setting not found" ;;
+        *) check WARN "CPU speed setting is $gov, not performance; Pushpin sets it at start" ;;
+    esac
+
     local hdmi=""
     for s in /sys/class/drm/card*-HDMI-A-*/status; do
         [ -e "$s" ] && [ "$(cat "$s")" = connected ] && hdmi="$hdmi $(basename "$(dirname "$s")")"

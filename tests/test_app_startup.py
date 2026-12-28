@@ -61,6 +61,7 @@ def pysha(no_sleep, monkeypatch):
     a.run_loop = run_loop
     monkeypatch.setattr(app_module, "app", a, raising=False)
     monkeypatch.setattr(app_module, "mono2k_clock_port", lambda instruments: None)
+    monkeypatch.setattr(app_module.cpu_speed, "hold_full_speed", lambda: a.log.append("full speed"))
     return a
 
 
@@ -74,6 +75,13 @@ def test_master_bus_starts_after_every_synth_and_before_the_routing(pysha):
         assert pysha.log.index(f"{name} start") < bus
         assert pysha.log.index(f"{name} late") < bus
         assert bus < pysha.log.index(f"{name} route")
+
+
+def test_the_cpu_goes_to_full_speed_before_any_audio_starts(pysha):
+    with pytest.raises(Started):
+        asyncio.run(app_module.main())
+    assert pysha.log[0] == "full speed"
+    assert pysha.log.index("full speed") < pysha.log.index("pd start")
 
 
 def test_a_track_with_no_sound_card_output_does_not_stop_the_app_starting(pysha, caplog):
