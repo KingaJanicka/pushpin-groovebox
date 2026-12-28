@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pushpin</title>
+<style>
+  :root {
+    --bg: #111; --panel: #1b1b1b; --line: #2c2c2c; --text: #eee; --dim: #888;
+    --accent: #fff100; --target: #00bcf2; --bad: #e81123;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+           border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; letter-spacing: .02em; }
+  header .version { color: var(--dim); }
+  header .spacer { flex: 1; }
+  button { background: #2a2a2a; color: var(--text); border: 1px solid #3a3a3a; border-radius: 6px;
+           padding: 6px 11px; font: inherit; cursor: pointer; }
+  button:hover:not(:disabled) { background: #353535; }
+  button:disabled { opacity: .4; cursor: default; }
+  button.danger { border-color: #6b1b20; }
+  button.primary { background: #3a3a20; border-color: #6a6420; }
+  input[type=text], input[type=password] { background: #0c0c0c; color: var(--text); border: 1px solid #3a3a3a;
+           border-radius: 6px; padding: 6px 9px; font: inherit; }
+  main { padding: 0 16px 170px; }
+  #login { max-width: 360px; margin: 12vh auto; text-align: center; }
+  #login input { font-size: 28px; letter-spacing: .3em; width: 9em; text-align: center; margin: 12px 0; }
+  .hint { color: var(--dim); }
+
+  .tabs { display: flex; gap: 2px; margin: 14px 0 0; border-bottom: 1px solid var(--line); align-items: flex-end; }
+  .tabs button { border: 1px solid transparent; border-bottom: none; border-radius: 8px 8px 0 0; background: none;
+                 padding: 8px 18px; font-size: 15px; color: var(--dim); margin-bottom: -1px; }
+  .tabs button[aria-selected=true] { background: var(--bg); color: var(--text); border-color: var(--line);
+                                     border-bottom: 1px solid var(--bg); font-weight: 600; }
+  .tabs .options { margin-left: auto; padding: 0 0 8px; color: var(--dim); }
+  .tabs .options label { cursor: pointer; }
+  #how { margin: 10px 0; }
+
+  .grid { display: grid; grid-template-columns: 30px repeat(8, minmax(92px, 1fr)); gap: 4px; overflow-x: auto;
+          padding-bottom: 4px; }
+  .head { padding: 4px 6px 6px; font-weight: 600; border-bottom: 3px solid; white-space: nowrap;
+          overflow: hidden; text-overflow: ellipsis; }
+  .head small { display: block; font-weight: 400; color: var(--dim); }
+  .num { color: var(--dim); display: flex; align-items: center; justify-content: center; }
+  .cell { background: var(--panel); border: 2px solid transparent; border-radius: 6px; padding: 8px 8px;
+          cursor: grab; min-height: 42px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+          overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: flex; align-items: center; }
+  .cell:hover { border-color: #444; }
+  .cell:focus-visible { outline: 2px solid #777; outline-offset: 1px; }
+  .cell.empty { color: #555; }
+  .cell.source { border-color: var(--accent); }
+  .cell.target { border-color: var(--target); }
+  .cell .text { overflow: hidden; text-overflow: ellipsis; }
+  .cell .on { color: #000; background: var(--c); border-radius: 3px; padding: 0 4px; }
+  .cell.dragging { opacity: .35; }
+  .cell.drop-ok { border-color: var(--target); background: #12303a; }
+  .cell.drop-bad { border-color: var(--bad); cursor: not-allowed; }
+  body.is-dragging, body.is-dragging .cell { cursor: grabbing; }
+  #ghost { position: fixed; z-index: 10; pointer-events: none; padding: 8px 10px; border-radius: 6px;
+           background: #2b2b2b; border: 2px solid var(--accent); box-shadow: 0 6px 20px #000c;
+           white-space: nowrap; transform: translate(-50%, -120%); }
+  #ghost .verb { color: var(--dim); font-size: 12px; margin-left: 8px; }
+
+  /* the editors */
+  #editor { padding-top: 12px; }
+  #editor .top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  #editor h2 { font-size: 17px; margin: 0; }
+  #editor .note { color: var(--dim); }
+  .pages { display: flex; gap: 4px; }
+  .pages button[aria-pressed=true] { background: #3a3a20; border-color: #6a6420; }
+  table.steps { border-collapse: separate; border-spacing: 4px; }
+  table.steps th { text-align: right; font-weight: 500; color: #bbb; padding-right: 6px; white-space: nowrap; }
+  table.steps th small { display: block; font-weight: 400; color: var(--dim); }
+  table.steps td { background: var(--panel); border-radius: 6px; padding: 4px; text-align: center; min-width: 70px; }
+  table.steps td.past { opacity: .35; }
+  table.steps thead th { text-align: center; padding: 0; }
+  table.steps select { width: 100%; background: #0c0c0c; color: var(--text); border: 1px solid #333;
+                       border-radius: 4px; padding: 3px; font: inherit; }
+  .stack { display: flex; flex-direction: column-reverse; gap: 2px; align-items: stretch; }
+  /* as the Push's gate page lights its pads (colours from the server) */
+  .pulse { height: 15px; border-radius: 3px; border: 1px solid #2a2a2a; cursor: pointer; background: var(--none, #000); }
+  .pulse.on { background: var(--gate, #00b294); border-color: transparent; }
+  .pulse.off { background: var(--rest, #1e1e1e); border-color: #4a4a4a; }
+  .pulse.tie { background: var(--tie, #009e49); border-color: transparent; }
+  .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  .pulse:hover { outline: 1px solid #888; }
+  button.fewer { width: 100%; margin-top: 4px; padding: 0 4px; line-height: 16px; font-size: 13px; }
+  .lockdot { color: #fff; }
+  .legend { display: flex; gap: 14px; color: var(--dim); margin: 6px 0 0; flex-wrap: wrap; align-items: center; }
+  .legend .pulse { display: inline-block; width: 22px; height: 11px; vertical-align: middle; margin-right: 4px; }
+  .devices { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 12px; }
+  .devices button[aria-pressed=true] { background: #3a3a20; border-color: #6a6420; }
+  .page-title { color: var(--dim); margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+  .controls { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+  .control { background: var(--panel); border-radius: 6px; padding: 7px 9px; }
+  .control .name { display: flex; justify-content: space-between; gap: 8px; color: #ccc; }
+  .control .name .val { color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .control input[type=range] { width: 100%; margin: 6px 0 2px; accent-color: var(--c, #ddd); }
+  .control select { width: 100%; margin-top: 5px; background: #0c0c0c; color: var(--text); border: 1px solid #333;
+                    border-radius: 4px; padding: 4px; font: inherit; }
+  .control.switch { grid-column: 1 / -1; background: #161616; border: 1px solid #2a2a2a; }
+  .control.switch > .controls { margin-top: 8px; }
+  #panel { position: fixed; left: 0; right: 0; bottom: 0; background: #181818f2; border-top: 1px solid var(--line);
+           padding: 10px 16px; display: flex; flex-direction: column; gap: 7px; backdrop-filter: blur(4px); }
+  #panel .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-height: 32px; }
+  #panel .what { font-weight: 600; margin-right: 4px; }
+  #message { min-height: 1.3em; }
+  #message.error { color: #ff6b74; }
+  dialog { background: var(--panel); color: var(--text); border: 1px solid #444; border-radius: 10px; max-width: 460px; }
+  dialog::backdrop { background: #000a; }
+  dialog .buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Pushpin</h1><span class="version" id="version"></span>
+  <span id="playing" class="hint"></span>
+  <span class="spacer"></span>
+  <span id="tools" class="hidden">
+    <button id="refresh" title="Read the set again">Refresh</button>
+    <button id="download">Download backup</button>
+    <button id="upload" class="danger">Restore a backup…</button>
+    <input type="file" id="file" accept=".tar.gz,.tgz,application/gzip" class="hidden">
+  </span>
+</header>
+
+<main>
+  <section id="login" class="hidden">
+    <h2>Type the code the Push shows</h2>
+    <p class="hint">On the Push: SETUP, then the About page. WEB PAGE shows this page's address and its code.</p>
+    <form id="login-form"><input id="code" type="password" inputmode="numeric" autocomplete="one-time-code"
+      maxlength="6" autofocus><br><button class="primary">Open</button></form>
+    <p id="login-error" class="hint"></p>
+  </section>
+
+  <section id="set" class="hidden">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-clips" data-tab="clips">Clips</button>
+      <button role="tab" id="tab-presets" data-tab="presets">Presets</button>
+      <span class="options" id="clip-options">
+        <label title="Dragging a clip also swaps the preset slots with the same numbers">
+          <input type="checkbox" id="with-sounds"> Sounds go with their clips</label>
+      </span>
+    </div>
+    <p class="hint" id="how"></p>
+    <div class="grid" id="grid" role="tabpanel"></div>
+  </section>
+
+  <section id="editor-main" class="hidden"><div id="editor"></div></section>
+</main>
+
+<div id="panel" class="hidden">
+  <div id="message"></div>
+  <div class="row" id="actions"></div>
+  <div class="row" id="pair"></div>
+</div>
+
+<div id="ghost" class="hidden"></div>
+
+<dialog id="dialog"><form method="dialog">
+  <div id="dialog-text"></div>
+  <div id="dialog-input-row" class="hidden" style="margin-top:10px"><input type="text" id="dialog-input" style="width:100%"></div>
+  <div class="buttons"><button type="button" id="dialog-cancel">Cancel</button><button value="ok" class="primary" id="dialog-ok">OK</button></div>
+</form></dialog>
+
+<script>
+"use strict";
+let set = null, source = null, target = null, busy = false, drag = null, editing = null;
+let tab = location.hash === "#presets" ? "presets" : "clips";
+const $ = id => document.getElementById(id);
+const LONG_PRESS_MS = 250, DRAG_PX = 6;
+
+async function api(path, options = {}) {
+  const headers = {"X-Pushpin": "1", ...(options.headers || {})};
+  const response = await fetch(path, {credentials: "same-origin", ...options, headers});
+  let data = null;
+  if ((response.headers.get("Content-Type") || "").startsWith("application/json")) data = await response.json();
+  if (response.status === 401 && path !== "/api/login") { showLogin(); throw new Error(data && data.error); }
+  if (!response.ok) { const e = new Error((data && data.error) || response.statusText); e.data = data; throw e; }
+  return {response, data};
+}
+
+function showLogin(text) {
+  $("login").classList.remove("hidden");
+  ["set", "panel", "tools", "editor-main"].forEach(id => $(id).classList.add("hidden"));
+  editing = null;
+  $("login-error").textContent = text || "";
+  $("code").value = ""; $("code").focus();
+}
+
+$("login-form").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  try {
+    await api("/api/login", {method: "POST", body: JSON.stringify({code: $("code").value})});
+    await load();
+  } catch (e) { $("login-error").textContent = e.message; $("code").select(); }
+});
+
+async function load() {
+  try {
+    const {data} = await api("/api/state");
+    show(data);
+  } catch (e) { if (set) say(e.message, true); }
+}
+
+function show(data) {
+  set = data;
+  $("login").classList.add("hidden");
+  ["panel", "tools"].forEach(id => $(id).classList.remove("hidden"));
+  $("set").classList.toggle("hidden", !!editing);
+  $("version").textContent = data.version;
+  $("playing").textContent = data.playing ? "● playing" : "";
+  draw();
+}
+
+// ------------------------------------------------------------------ the tabs
+
+for (const b of document.querySelectorAll(".tabs [data-tab]")) {
+  b.addEventListener("click", () => { tab = b.dataset.tab; history.replaceState(null, "", "#" + tab);
+                                      source = target = null; say(""); draw(); });
+}
+
+const track = name => set.tracks.find(t => t.name === name);
+const same = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
+const place = p => `${p[0]} · ${p[1] + 1}`;
+const clipLabel = (t, n) => t.clips[n].name || (t.clips[n].full ? `Clip ${n + 1}` : "–");
+const withSounds = () => tab === "clips" && $("with-sounds").checked;
+const isClips = () => tab === "clips";
+
+// What a place shows on this tab, whether it's empty, and whether the track plays it
+function look(t, n) {
+  if (isClips()) return {text: clipLabel(t, n), empty: !t.clips[n].full && !t.clips[n].name, on: t.clip === n};
+  return {text: t.slots[n].label, empty: t.slots[n].empty, on: t.slot === n};
+}
+
+// Why two places can't trade (or be copied), or null
+function problem(a, b, copying = false) {
+  if (same(a, b)) return "That's the same place";
+  const ka = track(a[0]).slots[a[1]].kind, kb = track(b[0]).slots[b[1]].kind;
+  if ((!isClips() || (withSounds() && !copying)) && ka !== kb) return "Surge and mono2k sounds can't be mixed";
+  return null;
+}
+
+function draw() {
+  for (const b of document.querySelectorAll(".tabs [data-tab]")) b.setAttribute("aria-selected", b.dataset.tab === tab);
+  $("clip-options").classList.toggle("hidden", !isClips());
+  $("how").textContent = isClips()
+    ? "Drag a clip onto another to swap them (hold Alt/Option as you drop to copy instead). Click one for more. ▶ is the clip a track plays."
+    : "Drag a sound onto another slot to swap them (hold Alt/Option as you drop to copy instead). Click one for more. ▶ is the slot a track plays.";
+  const grid = $("grid");
+  grid.replaceChildren(document.createElement("div"));
+  for (const t of set.tracks) {
+    const h = document.createElement("div");
+    h.className = "head"; h.style.borderColor = t.color;
+    h.textContent = t.name;
+    const s = document.createElement("small"); s.textContent = t.engine; h.append(s);
+    grid.append(h);
+  }
+  for (let n = 0; n < 8; n++) {
+    const num = document.createElement("div"); num.className = "num"; num.textContent = n + 1; grid.append(num);
+    for (const t of set.tracks) {
+      const p = [t.name, n], l = look(t, n);
+      const cell = document.createElement("div");
+      cell.className = "cell" + (l.empty ? " empty" : "");
+      cell.tabIndex = 0;
+      cell.dataset.track = t.name; cell.dataset.n = n;
+      cell.style.setProperty("--c", t.color);
+      if (same(source, p)) cell.classList.add("source");
+      if (same(target, p)) cell.classList.add("target");
+      const text = document.createElement("span");
+      text.className = "text" + (l.on ? " on" : "");
+      text.textContent = (l.on ? "▶ " : "") + l.text;
+      cell.title = `${place(p)}: ${l.text}`;
+      cell.append(text);
+      cell.addEventListener("pointerdown", ev => pointerDown(ev, p, cell));
+      cell.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pick(p); } });
+      cell.addEventListener("contextmenu", ev => ev.preventDefault());
+      cell.addEventListener("dblclick", () => isClips() ? openClip(p) : openSound(p));
+      grid.append(cell);
+    }
+  }
+  drawPanel();
+}
+
+function pick(p) {
+  if (same(p, source)) { source = target; target = null; }
+  else if (same(p, target)) target = null;
+  else if (!source) source = p;
+  else target = p;
+  draw();
+}
+
+// -------------------------------------------------------------- dragging
+// Pointer events, so a mouse and a finger both work. A mouse drags once it
+// moves a few pixels; a finger has to rest a moment first, so the grid still
+// scrolls under a quick swipe.
+
+function pointerDown(ev, p, cell) {
+  if (busy || ev.button !== 0) return;
+  drag = {from: p, cell, x: ev.clientX, y: ev.clientY, id: ev.pointerId, active: false, over: null,
+          touch: ev.pointerType !== "mouse", ready: ev.pointerType === "mouse", timer: null};
+  if (drag.touch) drag.timer = setTimeout(() => { if (drag) { drag.ready = true; startDrag(drag.x, drag.y); } }, LONG_PRESS_MS);
+}
+
+function startDrag(x, y) {
+  drag.active = true;
+  drag.cell.classList.add("dragging");
+  document.body.classList.add("is-dragging");
+  const t = track(drag.from[0]);
+  const ghost = $("ghost");
+  ghost.textContent = look(t, drag.from[1]).text || "–";
+  const verb = document.createElement("span"); verb.className = "verb"; ghost.append(verb);
+  ghost.style.borderColor = t.color;
+  ghost.classList.remove("hidden");
+  moveGhost(x, y, false);
+}
+
+function moveGhost(x, y, copying) {
+  const ghost = $("ghost");
+  ghost.style.left = x + "px"; ghost.style.top = y + "px";
+  const el = document.elementFromPoint(x, y), cell = el && el.closest(".cell");
+  if (drag.over && drag.over !== cell) drag.over.classList.remove("drop-ok", "drop-bad");
+  drag.over = cell && cell !== drag.cell ? cell : null;
+  let verb = "";
+  if (drag.over) {
+    const to = [drag.over.dataset.track, +drag.over.dataset.n];
+    const why = problem(drag.from, to, copying);
+    drag.over.classList.toggle("drop-ok", !why);
+    drag.over.classList.toggle("drop-bad", !!why);
+    verb = why || `${copying ? "copy to" : withSounds() ? "swap, with sounds," : "swap with"} ${place(to)}`;
+  }
+  ghost.querySelector(".verb").textContent = verb;
+}
+
+document.addEventListener("pointermove", ev => {
+  if (!drag || ev.pointerId !== drag.id) return;
+  if (!drag.active) {
+    const far = Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) > DRAG_PX;
+    if (drag.touch && !drag.ready) { if (far) cancelDrag(); return; }       // (a swipe: let it scroll)
+    if (far) startDrag(ev.clientX, ev.clientY);
+    return;
+  }
+  moveGhost(ev.clientX, ev.clientY, ev.altKey);
+});
+
+// While a finger drags, the page mustn't scroll instead
+document.addEventListener("touchmove", ev => { if (drag && (drag.active || drag.ready)) ev.preventDefault(); },
+                          {passive: false});
+
+document.addEventListener("pointerup", ev => {
+  if (!drag || ev.pointerId !== drag.id) return;
+  const d = drag;
+  if (!d.active) { cancelDrag(); pick(d.from); return; }       // a click (or a tap)
+  const over = d.over && [d.over.dataset.track, +d.over.dataset.n];
+  cancelDrag();
+  if (over) drop(d.from, over, ev.altKey);
+});
+document.addEventListener("pointercancel", ev => { if (drag && ev.pointerId === drag.id) cancelDrag(); });
+document.addEventListener("keydown", ev => { if (ev.key === "Escape" && drag) cancelDrag(); });
+
+function cancelDrag() {
+  if (!drag) return;
+  clearTimeout(drag.timer);
+  drag.cell.classList.remove("dragging");
+  if (drag.over) drag.over.classList.remove("drop-ok", "drop-bad");
+  document.body.classList.remove("is-dragging");
+  $("ghost").classList.add("hidden");
+  drag = null;
+}
+
+function drop(from, to, copying) {
+  const why = problem(from, to, copying);
+  if (why) { say(why, true); return; }
+  source = from; target = to;
+  if (copying) copy(from, to); else swap(from, to);
+}
+
+function swap(a, b) {
+  if (!isClips()) return act({action: "swap_sounds", a, b});
+  act(withSounds() ? {action: "swap_sound_and_clip", a, b} : {action: "swap_clips", a, b});
+}
+
+function copy(from, to) {
+  const t = track(to[0]), n = to[1];
+  if (isClips()) return overwrite(t.clips[n].full || t.clips[n].name,
+    `Replace ${place(to)}'s clip with ${place(from)}'s?`, {action: "copy_clip", from, to});
+  confirmThen(`Replace ${place(to)}'s sound with ${place(from)}'s?`, {action: "copy_sound", from, to});
+}
+
+// ---------------------------------------------------------------- the panel
+
+function button(text, fn, {danger = false, disabled = false, title = ""} = {}) {
+  const b = document.createElement("button");
+  b.textContent = text; b.disabled = disabled || busy; b.title = title;
+  if (danger) b.classList.add("danger");
+  b.addEventListener("click", fn);
+  return b;
+}
+function what(text) { const s = document.createElement("span"); s.className = "what"; s.textContent = text; return s; }
+
+function drawPanel() {
+  const row = $("actions"), pair = $("pair");
+  row.replaceChildren(); pair.replaceChildren();
+  if (!source) { row.append(what(isClips() ? "Drag clips to swap them, or click one" : "Drag sounds to swap them, or click one")); return; }
+  const s = track(source[0]), n = source[1];
+  if (isClips()) {
+    const c = s.clips[n];
+    row.append(what(`${place(source)}: ${clipLabel(s, n)}`),
+      button("Play", () => act({action: "play_clip", place: source}), {disabled: s.clip === n}),
+      button("Edit steps…", () => openClip(source)),
+      button("Rename…", () => renameClip(source)),
+      c.restorable ? button("Bring back", () => act({action: "delete_clip", place: source}))
+                   : button("Delete", () => confirmThen(`Delete ${place(source)}'s clip?`, {action: "delete_clip", place: source}),
+                            {danger: true, disabled: !c.full && !c.name}));
+  } else {
+    const slot = s.slots[n];
+    row.append(what(`${place(source)}: ${slot.label}`),
+      button("Play", () => act({action: "play_sound", place: source}), {disabled: s.slot === n}),
+      button(s.slot === n ? "Edit sound…" : "Play and edit sound…", () => openSound(source),
+        {title: "The sound editor changes what the track plays, as the encoders do"}),
+      button("Rename preset…", () => renameSound(source), {disabled: !slot.renamable,
+        title: slot.renamable ? "Renames the user preset, in every slot that uses it" : "Only user presets can be renamed"}),
+      button("Reset", () => confirmThen(`Reset ${place(source)}'s sound to the default? Its edits are lost.`,
+        {action: "reset_sound", place: source}), {danger: true}));
+  }
+  if (!target) { pair.append(what("Click a second one to copy or swap without dragging")); return; }
+  const swapWhy = problem(source, target), copyWhy = problem(source, target, true);
+  pair.append(what(`${place(source)} → ${place(target)}`),
+    button("Copy", () => copy(source, target), {disabled: !!copyWhy, title: copyWhy || ""}),
+    button(withSounds() ? "Swap, with sounds" : "Swap", () => swap(source, target), {disabled: !!swapWhy, title: swapWhy || ""}));
+}
+
+function say(text, error = false) { const m = $("message"); m.textContent = text || ""; m.classList.toggle("error", error); }
+
+async function act(request) {
+  busy = true; drawPanel(); say("…");
+  try {
+    const {data} = await api("/api/action", {method: "POST", body: JSON.stringify(request)});
+    busy = false; show(data.state); say(data.message);
+  } catch (e) {
+    busy = false;
+    if (e.data && e.data.state) show(e.data.state); else drawPanel();
+    say(e.message, true);
+  }
+}
+
+function ask(text, {input = null, ok = "OK"} = {}) {
+  return new Promise(resolve => {
+    const d = $("dialog");
+    $("dialog-text").textContent = text;
+    $("dialog-ok").textContent = ok;
+    $("dialog-input-row").classList.toggle("hidden", input === null);
+    if (input !== null) { $("dialog-input").value = input; $("dialog-input").maxLength = set.name_length; }
+    d.returnValue = "";
+    d.onclose = () => resolve(d.returnValue === "ok" ? (input === null ? true : $("dialog-input").value) : null);
+    d.showModal();
+    if (input !== null) $("dialog-input").select();
+  });
+}
+async function confirmThen(text, request) { if (await ask(text)) act(request); }
+async function overwrite(full, text, request) { if (!full || await ask(text)) act(request); }
+async function renameClip(p) {
+  const t = track(p[0]);
+  const name = await ask(`Name ${place(p)}'s clip (empty: no name)`, {input: t.clips[p[1]].name || "", ok: "Rename"});
+  if (name !== null) act({action: "rename_clip", place: p, name});
+}
+async function renameSound(p) {
+  const t = track(p[0]);
+  const name = await ask(`Rename the user preset in ${place(p)} (every slot using it follows)`,
+    {input: t.slots[p[1]].label, ok: "Rename"});
+  if (name !== null) act({action: "rename_sound", place: p, name});
+}
+
+// --------------------------------------------------------------- the editors
+
+const DEGREES = ["1", "1♯", "2", "2♯", "3", "4", "4♯", "5", "5♯", "6", "6♯", "7", "8"];
+const PROBABILITY = ["never", "1 in 6", "2 in 6", "3 in 6", "4 in 6", "5 in 6", "always"];
+let sliding = false;
+const editorBusy = () => sliding || (document.activeElement && document.activeElement.closest &&
+                                       document.activeElement.closest("#editor select"));
+
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "class") e.className = v; else if (k === "style") e.style.cssText = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e[k] = v;
+  }
+  e.append(...kids.filter(k => k !== null && k !== undefined));
+  return e;
+}
+
+function showEditor() {
+  $("set").classList.add("hidden");
+  $("editor-main").classList.remove("hidden");
+  $("panel").classList.add("hidden");
+  window.scrollTo(0, 0);
+}
+
+function closeEditor() {
+  editing = null;
+  $("editor-main").classList.add("hidden");
+  $("panel").classList.remove("hidden");
+  load();
+}
+
+async function reloadEditor() {
+  if (!editing) return;
+  try {
+    if (editing.kind === "clip") {
+      const {data} = await api(`/api/clip?track=${encodeURIComponent(editing.track)}&clip=${editing.clip}`);
+      if (editing && editing.kind === "clip") { editing.data = data; drawClip(); }
+    } else {
+      const {data} = await api(`/api/sound?track=${encodeURIComponent(editing.track)}`);
+      if (editing && editing.kind === "sound" && !sliding) { editing.data = data; drawSound(); }
+    }
+  } catch (e) { say(e.message, true); }
+}
+
+// -------------------------------------------- a clip, as a table of stages
+
+async function openClip(p) {
+  editing = {kind: "clip", track: p[0], clip: p[1], page: 0, data: null};
+  showEditor();
+  $("editor").replaceChildren(el("p", {class: "hint"}, "…"));
+  await reloadEditor();
+}
+
+async function editClip(change) {
+  try {
+    const {data} = await api("/api/clip", {method: "POST",
+      body: JSON.stringify({track: editing.track, clip: editing.clip, change})});
+    editing.data = data.clip; drawClip(data.message);
+  } catch (e) {
+    if (e.data && e.data.clip) { editing.data = e.data.clip; drawClip(); }
+    editorSay(e.message, true);
+  }
+}
+
+function editorSay(text, error = false) {
+  const m = $("editor-message");
+  if (m) { m.textContent = text || ""; m.style.color = error ? "#ff6b74" : "var(--dim)"; }
+}
+
+function choose(options, value, onchange) {
+  const s = el("select", {onchange: () => onchange(+s.value)});
+  options.forEach((label, i) => s.append(el("option", {value: i, textContent: label, selected: i === value})));
+  return s;
+}
+
+function drawClip(message) {
+  const d = editing.data;
+  const ed = $("editor");
+  const pageButtons = el("div", {class: "pages"});
+  for (let pg = 0; pg < d.pages; pg++)
+    pageButtons.append(el("button", {textContent: `Page ${pg + 1}`, ariaPressed: String(pg === editing.page),
+                                     onclick: () => { editing.page = pg; drawClip(); }}));
+  const top = el("div", {class: "top"},
+    el("button", {textContent: "← Back", onclick: closeEditor}),
+    el("h2", {textContent: `${d.track} · clip ${d.clip + 1}${d.name ? ": " + d.name : ""}`}),
+    el("span", {class: "note", textContent: d.playing ? "The track plays this clip: you hear each change."
+                                                        : "Not playing: changes go to the clip's file."}),
+    d.pages > 1 ? pageButtons : null,
+    el("span", {id: "editor-message", class: "note"}));
+  if (editing.page >= d.pages) editing.page = 0;
+  const first = editing.page * 8, stages = [...Array(8).keys()].map(i => first + i);
+
+  const table = el("table", {class: "steps"});
+  const colors = d.colors || {};
+  for (const [k, v] of Object.entries({gate: colors.gate, rest: colors.rest, tie: colors.tie, none: colors.none}))
+    if (v) table.style.setProperty("--" + k, v);
+  const head = el("tr", {}, el("th"));
+  for (const s of stages) head.append(el("th", {textContent: `${s + 1}`},
+    d.locks[s] ? el("span", {class: "lockdot", textContent: " ●",
+                             title: "This stage has parameter locks (the Push blinks them white)"}) : null));
+  table.append(el("thead", {}, head));
+  const body = el("tbody");
+
+  // Each row in the colour of its page on the Push
+  const ROW_COLOR = {gate: "gate", pitch: "pitch", octave: "octave", velocity: "velocity",
+                     mutes_skips: "mutes_skips", skip: "mutes_skips", lock_scale: "lock_scale"};
+  function row(name, layer, cell) {
+    const length = d.lengths[layer];
+    const th = el("th", {}, el("span", {class: "swatch", style: `background:${colors[ROW_COLOR[layer]] || "#888"}`}), name);
+    if (length !== undefined) {
+      const options = [...Array(d.stages).keys()].map(i => `plays ${i + 1}`);
+      const sel = choose(options, length - 1, v => editClip({length: layer, value: v + 1}));
+      sel.title = "How many stages this row plays before it loops";
+      th.append(el("small", {}, sel));
+    }
+    const tr = el("tr", {}, th);
+    for (const s of stages) {
+      const td = el("td", {}, cell(s));
+      if (length !== undefined && s >= length) { td.classList.add("past"); td.title = "Past this row's length"; }
+      tr.append(td);
+    }
+    body.append(tr);
+  }
+
+  row("Gate", "gate", s => gateStack(d.gate[s], s));
+  row("Pitch", "pitch", s => choose(DEGREES, d.pitch[s], v => editClip({layer: "pitch", stage: s, value: v})));
+  row("Octave", "octave", s => choose([...Array(8).keys()].map(String), d.octave[s],
+                                     v => editClip({layer: "octave", stage: s, value: v})));
+  row("Velocity", "velocity", s => choose([...Array(8).keys()].map(v => String((v + 1) * 16 - 1)), d.velocity[s],
+                                         v => editClip({layer: "velocity", stage: s, value: v})));
+  row("Chance", "mutes_skips", s => choose(PROBABILITY, d.probability[s],
+                                          v => editClip({layer: "probability", stage: s, value: v})));
+  row("Skip", "skip", s => el("input", {type: "checkbox", checked: d.skip[s], title: "Skip this stage",
+                                        onchange: e => editClip({layer: "skip", stage: s, value: e.target.checked})}));
+  row("Lock amount", "lock_scale", s => choose([...Array(8).keys()].map(v => `${Math.round(v / 7 * 100)}%`), d.lock_scale[s],
+                                               v => editClip({layer: "lock_scale", stage: s, value: v})));
+  table.append(body);
+
+  const legend = el("div", {class: "legend"},
+    el("span", {}, el("span", {class: "pulse on"}), "note"),
+    el("span", {}, el("span", {class: "pulse off"}), "rest"),
+    el("span", {}, el("span", {class: "pulse tie"}), "tied to the one before"),
+    el("span", {}, el("span", {class: "pulse"}), "no pulse"),
+    el("span", {}, "Colours as on the Push's gate page. Click a pulse to change it: note → rest → tie. Click above a stage to add pulses; − (or a right-click on the top one) takes one away."));
+  for (const [k, v] of Object.entries({gate: colors.gate, rest: colors.rest, tie: colors.tie, none: colors.none}))
+    if (v) legend.style.setProperty("--" + k, v);
+  ed.replaceChildren(top, el("div", {style: "overflow-x:auto"}, table), legend);
+  editorSay(message || "");
+}
+
+function gateStack(pulses, s) {
+  const stack = el("div", {class: "stack"});
+  const height = pulses.indexOf("none") === -1 ? 8 : pulses.indexOf("none");
+  pulses.forEach((p, k) => {
+    const cell = el("div", {class: "pulse " + (p === "none" ? "" : p),
+      title: p === "none" ? `Add pulses up to ${k + 1}` : `Pulse ${k + 1}: ${{on: "note", off: "rest", tie: "tie"}[p]}`});
+    cell.addEventListener("click", () => {
+      const next = [...pulses];
+      if (p === "none") { for (let i = height; i <= k; i++) next[i] = i === k ? "on" : "off"; }
+      else next[k] = {on: "off", off: "tie", tie: "on"}[p];
+      editClip({layer: "gate", stage: s, value: next});
+    });
+    cell.addEventListener("contextmenu", ev => {
+      ev.preventDefault();
+      if (k === height - 1 && height > 1) { const next = [...pulses]; next[k] = "none"; editClip({layer: "gate", stage: s, value: next}); }
+    });
+    stack.append(cell);
+  });
+  // (for a touch screen, which has no right-click)
+  const fewer = el("button", {class: "fewer", textContent: "−", title: "One pulse fewer", disabled: height <= 1,
+    onclick: () => { const next = [...pulses]; next[height - 1] = "none"; editClip({layer: "gate", stage: s, value: next}); }});
+  return el("div", {}, stack, fewer);
+}
+
+// ----------------------------------------- a sound, as its device pages
+
+async function openSound(p) {
+  const t = track(p[0]);
+  if (t.slot !== p[1]) await act({action: "play_sound", place: p});
+  editing = {kind: "sound", track: p[0], device: 0, data: null};
+  showEditor();
+  $("editor").replaceChildren(el("p", {class: "hint"}, "…"));
+  try {
+    const {data} = await api(`/api/sound?track=${encodeURIComponent(p[0])}&refresh=1`);
+    editing.data = data; drawSound();
+    setTimeout(reloadEditor, 700);           // (the synth's answers to the refresh)
+  } catch (e) { say(e.message, true); }
+}
+
+// (a slider pressed and let go without moving sends no change event)
+document.addEventListener("pointerup", () => { if (sliding) setTimeout(() => { sliding = false; }, 0); });
+
+let pending = null, sendTimer = null;
+function sendControl(c, value, final) {
+  pending = {track: editing.track, path: c.path, label: c.label, value};
+  if (sendTimer && !final) return;
+  const go = async () => {
+    sendTimer = null;
+    const body = pending; pending = null;
+    if (!body) return;
+    try {
+      const {data} = await api("/api/sound", {method: "POST", body: JSON.stringify(body)});
+      if (!sliding && editing && editing.kind === "sound") { editing.data = data.sound; drawSound(); }
+    } catch (e) {
+      if (e.data && e.data.sound && editing) { editing.data = e.data.sound; drawSound(); }
+      editorSay(e.message, true);
+    }
+  };
+  if (final) { clearTimeout(sendTimer); go(); } else sendTimer = setTimeout(go, 80);
+}
+
+function controlView(c, color) {
+  if (c.kind === "range") {
+    const val = el("span", {class: "val", textContent: c.text});
+    const input = el("input", {type: "range", min: c.min, max: c.max, step: c.step || "any", value: c.value});
+    input.style.setProperty("--c", color);
+    input.addEventListener("pointerdown", () => { sliding = true; });
+    input.addEventListener("input", () => { val.textContent = (+input.value).toFixed(c.step >= 1 ? 0 : 2); sendControl(c, +input.value, false); });
+    input.addEventListener("change", () => { sliding = false; sendControl(c, +input.value, true); });
+    return el("div", {class: "control"}, el("div", {class: "name"}, el("span", {textContent: c.label}), val), input);
+  }
+  if (c.kind === "menu" || c.kind === "switch") {
+    const box = el("div", {class: "control" + (c.kind === "switch" ? " switch" : "")},
+      el("div", {class: "name"}, el("span", {textContent: c.title || (c.kind === "switch" ? "Type" : c.label)})),
+      choose(c.items, c.index, v => sendControl(c, v, true)));
+    if (c.children && c.children.length) box.append(controlsView(c.children, color));
+    return box;
+  }
+  if (c.kind === "group") return controlsView(c.children, color);
+  return null;
+}
+
+function controlsView(list, color) {
+  const grid = el("div", {class: "controls"});
+  for (const c of list) { const v = controlView(c, color); if (v) grid.append(v); }
+  return grid;
+}
+
+function drawSound() {
+  const d = editing.data, t = track(d.track), color = t ? t.color : "#ddd";
+  if (editing.device >= d.devices.length) editing.device = 0;
+  const top = el("div", {class: "top"},
+    el("button", {textContent: "← Back", onclick: closeEditor}),
+    el("h2", {textContent: `${d.track} · slot ${d.slot + 1}: ${d.sound}`}),
+    el("span", {class: "note", textContent: `${d.engine}. You hear each change; it's kept in the slot as the Push's edits are.`}),
+    el("span", {id: "editor-message", class: "note"}));
+  const tabs = el("div", {class: "devices"});
+  d.devices.forEach((dev, i) => tabs.append(el("button", {textContent: dev.label, ariaPressed: String(i === editing.device),
+    onclick: () => { editing.device = i; drawSound(); }})));
+  const dev = d.devices[editing.device];
+  const body = el("div");
+  if (!dev) body.append(el("p", {class: "hint", textContent: "This track has no device pages."}));
+  else if (!dev.editable) body.append(el("p", {class: "hint", textContent: `${dev.label} can only be changed on the Push for now.`}));
+  else dev.pages.forEach((page, i) => {
+    if (dev.pages.length > 1) body.append(el("div", {class: "page-title", textContent: `Page ${i + 1}`}));
+    body.append(controlsView(page, color));
+  });
+  $("editor").replaceChildren(top, tabs, body);
+}
+
+$("with-sounds").addEventListener("change", drawPanel);
+$("dialog-cancel").addEventListener("click", () => $("dialog").close("cancel"));
+$("refresh").addEventListener("click", load);
+
+$("download").addEventListener("click", async () => {
+  say("Saving everything and making the backup…");
+  try {
+    const {response} = await api("/api/backup");
+    const blob = await response.blob();
+    const name = (/filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") || "") || [])[1] || "pushpin-backup.tar.gz";
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    say(`Downloaded ${name}`);
+  } catch (e) { say(e.message, true); }
+});
+
+$("upload").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", async () => {
+  const file = $("file").files[0];
+  $("file").value = "";
+  if (!file) return;
+  const ok = await ask(`Restore ${file.name}? Playback stops and Pushpin restarts with the backup's clips, sounds ` +
+    "and settings. The set as it is now is kept on the Pushpin first (in its backups folder).", {ok: "Restore"});
+  if (!ok) return;
+  say("Uploading…");
+  try {
+    const {data} = await api("/api/restore", {method: "POST", body: file, headers: {"Content-Type": "application/gzip"}});
+    say(data.message);
+    busy = true; drawPanel();
+    ["download", "upload", "refresh"].forEach(id => $(id).disabled = true);
+  } catch (e) { say(e.message, true); }
+});
+
+// What the Push changes shows here too, every few seconds while this tab is in front
+setInterval(() => {
+  if (!set || busy || drag || document.hidden || $("dialog").open) return;
+  if (!editing) load();
+  else if (editing.kind === "clip" && editing.data && editing.data.playing && !editorBusy()) reloadEditor();
+  else if (editing.kind === "sound" && !editorBusy()) reloadEditor();
+}, 4000);
+load().then(() => { if (!set) showLogin(); });
+</script>
+</body>
+</html>

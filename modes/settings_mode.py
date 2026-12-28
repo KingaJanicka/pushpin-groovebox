@@ -213,7 +213,8 @@ class SettingsMode(definitions.PyshaMode):
                 push2_python.constants.BUTTON_UPPER_ROW_5, definitions.WHITE
             )
             self.push.buttons.set_button_color(
-                push2_python.constants.BUTTON_UPPER_ROW_6, definitions.OFF_BTN_COLOR
+                push2_python.constants.BUTTON_UPPER_ROW_6,
+                definitions.GREEN if self.app.web_page.on else definitions.WHITE,
             )
             self.push.buttons.set_button_color(
                 push2_python.constants.BUTTON_UPPER_ROW_7, definitions.OFF_BTN_COLOR
@@ -482,12 +483,20 @@ class SettingsMode(definitions.PyshaMode):
                     show_title(ctx, part_x, h, "WI-FI")
                     show_value(ctx, part_x, h, "Set up", color)
 
+                elif i == 5:
+                    show_title(ctx, part_x, h, "WEB PAGE")
+                    show_value(ctx, part_x, h, "On" if self.app.web_page.on else "Off", color)
+
         # After drawing all labels and values, draw other stuff if required
         if self.current_page == 2:
             # SW UPDATE's status: across the page, so after every column's background
             status = self.update_button.status if self.update_button else self.app.update_note
             if status:
                 draw_text_at(ctx, 3, 80, status, 18)
+            elif self.app.web_page.on:
+                # Where to go, and the code the page asks for
+                web = self.app.web_page
+                draw_text_at(ctx, 3, 80, f"Web page: {web.address}   code {web.code}", 18)
 
         if self.current_page == 0:  # Performance settings
 
@@ -778,6 +787,11 @@ class SettingsMode(definitions.PyshaMode):
 
             elif button_name == push2_python.constants.BUTTON_UPPER_ROW_5:
                 self.app.wifi_mode.open()
+                return True
+
+            elif button_name == push2_python.constants.BUTTON_UPPER_ROW_6:
+                self.app.web_page.toggle()
+                self.app.buttons_need_update = True
                 return True
 
 

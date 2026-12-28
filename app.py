@@ -51,6 +51,7 @@ from modes.engine_selection_mode import EngineSelectionMode
 from modes.mixer_mode import MixerMode
 from modes.rename_mode import RenameMode
 from modes.wifi_mode import WifiMode
+from web_page import WebPage
 from modes.mute_mode import MuteMode
 from user_interface.display_utils import show_notification
 from user_interface.recording_context import RecordingContext
@@ -243,6 +244,8 @@ class PyshaApp(object):
             self.startup_stage("Loading tracks", 0.1)
             self.startup_screen.start()
         self.init_modes(settings)
+        # Managing the set from a browser: off until turned on in Settings
+        self.web_page = WebPage(self)
         # The clips, presets, volumes and mutes Pushpin was left on
         self.session = SessionState(self)
         try:

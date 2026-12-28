@@ -36,6 +36,17 @@
         "."
       ],
       "port": 8413
+    },
+    {
+      "name": "web-page",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "PYENV_VERSION=pushpin",
+        "python",
+        "tools/web_page_preview.py",
+        "8414"
+      ],
+      "port": 8414
     }
   ]
 }

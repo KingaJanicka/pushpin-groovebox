@@ -192,6 +192,10 @@ def track_label(name: str) -> str:
     return name
 
 
+class ActionRefused(Exception):
+    """An action that can't be done, and why, in words for the player."""
+
+
 class PyshaMode(object):
     """ """
 
